@@ -17,6 +17,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
+import { useState } from 'react';
 
 const navItems = [
     { href: "/dashboard/wines", icon: Wine, label: "Wines" },
@@ -28,9 +29,11 @@ const navItems = [
 
 export function AppHeader() {
     const pathname = usePathname();
+    const [isSheetOpen, setIsSheetOpen] = useState(false);
+
     return (
         <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:hidden">
-            <Sheet>
+            <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
                 <SheetTrigger asChild>
                     <Button
                         variant="outline"
@@ -46,6 +49,7 @@ export function AppHeader() {
                         <Link
                           href="/dashboard"
                           className="flex items-center gap-2 text-lg font-semibold mb-4"
+                          onClick={() => setIsSheetOpen(false)}
                         >
                           <Wine className="h-6 w-6 text-primary" />
                           <span className="font-headline">Schmoopie</span>
@@ -54,6 +58,7 @@ export function AppHeader() {
                             <Link
                                 key={item.href}
                                 href={item.href}
+                                onClick={() => setIsSheetOpen(false)}
                                 className={cn(
                                     "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
                                     pathname.startsWith(item.href) && "bg-muted text-primary"
@@ -67,6 +72,7 @@ export function AppHeader() {
                     <nav className="mt-auto grid gap-2 text-lg font-medium">
                         <Link
                             href="/dashboard/account"
+                            onClick={() => setIsSheetOpen(false)}
                             className={cn(
                                 "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
                                 pathname.startsWith('/dashboard/account') && "bg-muted text-primary"
