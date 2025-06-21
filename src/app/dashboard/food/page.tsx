@@ -12,7 +12,7 @@ export default function FoodPage() {
           <Button asChild>
             <Link href="/dashboard/food/add">
               <PlusCircle className="h-4 w-4 mr-2" />
-              Add New Dish
+              Add Restaurant
             </Link>
           </Button>
         </div>

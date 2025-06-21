@@ -13,7 +13,7 @@ export default function AddFoodPage() {
                 <span className="sr-only">Back</span>
             </Link>
         </Button>
-        <h1 className="font-headline text-3xl font-bold tracking-tight">Log a New Food Dish</h1>
+        <h1 className="font-headline text-3xl font-bold tracking-tight">Add a New Restaurant</h1>
       </div>
       <div className="max-w-3xl mx-auto">
         <AddFoodForm />
