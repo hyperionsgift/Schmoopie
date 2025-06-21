@@ -22,7 +22,7 @@ import { useState } from 'react';
 const navItems = [
     { href: "/dashboard/wines", icon: Wine, label: "Wines" },
     { href: "/dashboard/cocktails", icon: GlassWater, label: "Cocktails" },
-    { href: "/dashboard/food", icon: Utensils, label: "Food" },
+    { href: "/dashboard/food", icon: Utensils, label: "Restaurants" },
     { href: "/dashboard/movies", icon: Film, label: "Movies" },
     { href: "/dashboard/todos", icon: ListTodo, label: "To-Dos" },
   ];

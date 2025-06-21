@@ -8,7 +8,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
-import { Utensils } from "lucide-react";
 
 // Mock data, to be replaced with Firestore data
 const mockFood = [
@@ -28,17 +27,24 @@ const mockFood = [
     photoUrl: "https://placehold.co/150x100.png",
     addedAt: "April 1, 2024",
   },
+  {
+    id: "3",
+    dishName: "Hot Dog",
+    venueName: "Giordano's",
+    rating: 3.0,
+    photoUrl: "https://placehold.co/150x100.png",
+    addedAt: "April 1, 2024",
+  },
 ];
 
-export function FoodList() {
-  // In a real app, you would fetch this data from Firestore.
-  const foodItems = mockFood;
+export function DishList({ restaurantName }: { restaurantName: string }) {
+  // In a real app, you would fetch this data from Firestore and filter it.
+  const foodItems = mockFood.filter(dish => dish.venueName === restaurantName);
 
   if (foodItems.length === 0) {
     return (
-      <Card className="flex flex-col items-center justify-center py-20">
-          <Utensils className="w-16 h-16 text-muted-foreground/50 mb-4" />
-          <h3 className="text-xl font-semibold font-headline">Your food log is empty.</h3>
+      <Card className="flex flex-col items-center justify-center py-20 text-center">
+          <h3 className="text-xl font-semibold font-headline">No dishes logged for {restaurantName} yet.</h3>
           <p className="text-muted-foreground mt-2">Add your first dish to get started!</p>
       </Card>
     );
@@ -52,7 +58,7 @@ export function FoodList() {
             <TableHead className="hidden w-[100px] sm:table-cell">
               Image
             </TableHead>
-            <TableHead>Name & Venue</TableHead>
+            <TableHead>Dish</TableHead>
             <TableHead>Rating</TableHead>
             <TableHead className="hidden md:table-cell">Added</TableHead>
           </TableRow>
@@ -72,9 +78,6 @@ export function FoodList() {
               </TableCell>
               <TableCell className="font-medium">
                 <div className="font-bold">{food.dishName}</div>
-                <div className="text-sm text-muted-foreground">
-                  {food.venueName}
-                </div>
               </TableCell>
               <TableCell>
                  <div className="flex items-center gap-1" title={`${food.rating} out of 5`}>

@@ -28,7 +28,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 
-export function AddFoodForm() {
+export function AddFoodForm({ venueName: venueNameProp }: { venueName?: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -41,7 +41,7 @@ export function AddFoodForm() {
     resolver: zodResolver(FoodSchema),
     defaultValues: {
       dishName: "",
-      venueName: "",
+      venueName: venueNameProp || "",
       locationCity: "",
       locationState: "",
       rating: 3,
@@ -162,7 +162,7 @@ export function AddFoodForm() {
                     <FormField control={form.control} name="venueName" render={({ field }) => (
                         <FormItem>
                             <FormLabel>Venue Name</FormLabel>
-                            <FormControl><Input placeholder="e.g., Alinea" {...field} /></FormControl>
+                            <FormControl><Input placeholder="e.g., Alinea" {...field} readOnly={!!venueNameProp} /></FormControl>
                             <FormMessage />
                         </FormItem>
                     )} />
