@@ -47,3 +47,7 @@ export const CreateRestaurantSchema = z.object({
   locationCity: z.string().optional(),
   locationState: z.string().optional(),
 });
+
+export const MovieSchema = z.object({
+  title: z.string().min(1, { message: "Movie title cannot be empty." }),
+});
