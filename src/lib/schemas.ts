@@ -1,0 +1,23 @@
+import { z } from "zod";
+
+export const LoginSchema = z.object({
+  email: z.string().email({ message: "Please enter a valid email address." }),
+  password: z.string().min(1, { message: "Password is required." }),
+});
+
+export const SignUpSchema = z.object({
+  name: z.string().min(2, { message: "Name must be at least 2 characters." }),
+  email: z.string().email({ message: "Please enter a valid email address." }),
+  password: z.string().min(8, { message: "Password must be at least 8 characters." }),
+});
+
+export const WineSchema = z.object({
+  wineName: z.string().min(1, 'Wine name is required'),
+  winery: z.string().min(1, 'Winery is required'),
+  vintage: z.string().refine(val => val === '' || /^\d{4}$/.test(val), {
+    message: "Vintage must be a 4-digit year",
+  }).optional(),
+  rating: z.coerce.number().min(0).max(5).default(0),
+  notes: z.string().optional(),
+  photo: z.any().optional(), // for file upload
+});
