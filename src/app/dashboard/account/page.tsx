@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
@@ -22,14 +22,15 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { User, Mail, LogOut, Heart, Loader2, Send } from 'lucide-react';
+import { User, Mail, LogOut, Heart, Loader2, Send, Save } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { PartnerInvitationSchema } from '@/lib/schemas';
+import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Label } from '@/components/ui/label';
 
 // Mock data - in a real app, this would come from a user context/store
-const MOCK_USER = {
+const MOCK_USER_DATA = {
   name: 'Alex (Placeholder)',
   email: 'user@example.com',
   profilePictureUrl: null,
@@ -41,7 +42,9 @@ const MOCK_PARTNER = {
 };
 
 export default function AccountPage() {
-  const [isLoading, setIsLoading] = useState(false);
+  const [isInviteLoading, setIsInviteLoading] = useState(false);
+  const [isProfileLoading, setIsProfileLoading] = useState(false);
+  const [user, setUser] = useState(MOCK_USER_DATA);
   // 'pending', 'accepted', or null
   const [invitationStatus, setInvitationStatus] = useState<
     'pending' | 'accepted' | null
@@ -51,15 +54,26 @@ export default function AccountPage() {
 
   const isPaired = invitationStatus === 'accepted';
 
-  const form = useForm<z.infer<typeof PartnerInvitationSchema>>({
+  const invitationForm = useForm<z.infer<typeof PartnerInvitationSchema>>({
     resolver: zodResolver(PartnerInvitationSchema),
     defaultValues: {
       email: '',
     },
   });
 
-  async function onSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
-    setIsLoading(true);
+  const profileForm = useForm<z.infer<typeof ProfileSchema>>({
+    resolver: zodResolver(ProfileSchema),
+    defaultValues: {
+      name: user.name,
+    },
+  });
+
+  useEffect(() => {
+    profileForm.reset({ name: user.name });
+  }, [user, profileForm]);
+
+  async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
+    setIsInviteLoading(true);
     setInviteeEmail(values.email);
 
     // Simulate calling the sendPartnerInvitation Firebase Function
@@ -72,8 +86,19 @@ export default function AccountPage() {
       title: 'Invitation Sent!',
       description: `Your invitation has been sent to ${values.email}.`,
     });
-    form.reset();
-    setIsLoading(false);
+    invitationForm.reset();
+    setIsInviteLoading(false);
+  }
+
+  async function onProfileSubmit(values: z.infer<typeof ProfileSchema>) {
+    setIsProfileLoading(true);
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    setUser((prev) => ({ ...prev, name: values.name }));
+    toast({
+      title: 'Profile Updated',
+      description: 'Your name has been successfully changed.',
+    });
+    setIsProfileLoading(false);
   }
 
   return (
@@ -123,17 +148,17 @@ export default function AccountPage() {
                 </AlertDescription>
               </Alert>
             ) : (
-              <Form {...form}>
+              <Form {...invitationForm}>
                 <form
-                  onSubmit={form.handleSubmit(onSubmit)}
+                  onSubmit={invitationForm.handleSubmit(onInviteSubmit)}
                   className="space-y-4"
                 >
                   <FormField
-                    control={form.control}
+                    control={invitationForm.control}
                     name="email"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Partner&apos;s Email</FormLabel>
+                        <FormLabel>Schmoopie&apos;s Email</FormLabel>
                         <FormControl>
                           <Input
                             type="email"
@@ -145,8 +170,8 @@ export default function AccountPage() {
                       </FormItem>
                     )}
                   />
-                  <Button type="submit" disabled={isLoading}>
-                    {isLoading ? (
+                  <Button type="submit" disabled={isInviteLoading}>
+                    {isInviteLoading ? (
                       <Loader2 className="animate-spin" />
                     ) : (
                       <>
@@ -168,37 +193,63 @@ export default function AccountPage() {
           )}
         </Card>
         <Card>
-          <CardHeader>
-            <CardTitle>Your Profile</CardTitle>
-            <CardDescription>Manage your account details.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-4">
-              <Avatar className="h-16 w-16">
-                <AvatarImage
-                  src={MOCK_USER.profilePictureUrl ?? undefined}
-                  alt="Your profile picture"
+          <Form {...profileForm}>
+            <form onSubmit={profileForm.handleSubmit(onProfileSubmit)}>
+              <CardHeader>
+                <CardTitle>Your Profile</CardTitle>
+                <CardDescription>Manage your account details.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-6">
+                <div className="flex items-center gap-4">
+                  <Avatar className="h-16 w-16">
+                    <AvatarImage
+                      src={user.profilePictureUrl ?? undefined}
+                      alt="Your profile picture"
+                    />
+                    <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <Button variant="outline" size="sm">
+                      Change Photo
+                    </Button>
+                    <p className="text-xs text-muted-foreground mt-2">
+                      JPG, GIF or PNG. 1MB max.
+                    </p>
+                  </div>
+                </div>
+                <FormField
+                  control={profileForm.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Your first and last name" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
                 />
-                <AvatarFallback>{MOCK_USER.name.charAt(0)}</AvatarFallback>
-              </Avatar>
-              <div>
-                <Button variant="outline" size="sm">
-                  Change Photo
+                <div>
+                  <Label>Email</Label>
+                  <div className="flex items-center gap-4 mt-2">
+                    <Mail className="w-5 h-5 text-muted-foreground" />
+                    <p className="text-muted-foreground">{user.email}</p>
+                  </div>
+                </div>
+                <Button type="submit" className="w-full" disabled={isProfileLoading}>
+                  {isProfileLoading ? (
+                    <Loader2 className="animate-spin" />
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4 mr-2" />
+                      Save Changes
+                    </>
+                  )}
                 </Button>
-                <p className="text-xs text-muted-foreground mt-2">
-                  JPG, GIF or PNG. 1MB max.
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-4">
-              <User className="w-5 h-5 text-muted-foreground" />
-              <p className="font-semibold">{MOCK_USER.name}</p>
-            </div>
-            <div className="flex items-center gap-4">
-              <Mail className="w-5 h-5 text-muted-foreground" />
-              <p className="text-muted-foreground">{MOCK_USER.email}</p>
-            </div>
-          </CardContent>
+              </CardContent>
+            </form>
+          </Form>
           <CardFooter className="border-t pt-6">
             <Button variant="destructive" className="ml-auto">
               <LogOut className="w-4 h-4 mr-2" />

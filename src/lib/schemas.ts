@@ -15,6 +15,10 @@ export const PartnerInvitationSchema = z.object({
   email: z.string().email({ message: "Please enter a valid partner's email address." }),
 });
 
+export const ProfileSchema = z.object({
+  name: z.string().min(2, { message: "Name must be at least 2 characters long." }),
+});
+
 export const WineSchema = z.object({
   wineName: z.string().min(1, 'Wine name is required'),
   winery: z.string().min(1, 'Winery is required'),
