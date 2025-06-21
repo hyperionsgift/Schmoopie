@@ -8,6 +8,8 @@ import {
   ListTodo,
   Settings,
   Menu,
+  LogOut,
+  User,
 } from 'lucide-react';
 import {
   Sheet,
@@ -20,6 +22,16 @@ import { Button } from '@/components/ui/button';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+
 
 const navItems = [
     { href: "/dashboard/wines", icon: Wine, label: "Wines" },
@@ -34,13 +46,13 @@ export function AppHeader() {
     const [isSheetOpen, setIsSheetOpen] = useState(false);
 
     return (
-        <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:hidden">
+        <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:h-[60px] sm:justify-end sm:px-6">
             <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
                 <SheetTrigger asChild>
                     <Button
                         variant="outline"
                         size="icon"
-                        className="shrink-0"
+                        className="shrink-0 sm:hidden"
                     >
                         <Menu className="h-5 w-5" />
                         <span className="sr-only">Toggle navigation menu</span>
@@ -90,15 +102,32 @@ export function AppHeader() {
                 </SheetContent>
             </Sheet>
             
-            <Link
-                href="/dashboard"
-                className="text-xl font-semibold font-headline"
-            >
-                Schmoopie
-            </Link>
-
-            {/* This empty div is for spacing to center the title */}
-            <div className="w-8"></div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                  <Button variant="secondary" size="icon" className="rounded-full">
+                      <Avatar className="h-8 w-8">
+                          <AvatarImage src={undefined} alt="User's profile picture" />
+                          <AvatarFallback>A</AvatarFallback>
+                      </Avatar>
+                      <span className="sr-only">Toggle user menu</span>
+                  </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                  <DropdownMenuLabel>My Account</DropdownMenuLabel>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                      <Link href="/dashboard/account">
+                          <User className="mr-2 h-4 w-4" />
+                          <span>Profile</span>
+                      </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem>
+                      <LogOut className="mr-2 h-4 w-4" />
+                      <span>Log Out</span>
+                  </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
         </header>
     )
 }
