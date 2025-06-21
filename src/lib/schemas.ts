@@ -11,6 +11,10 @@ export const SignUpSchema = z.object({
   password: z.string().min(8, { message: "Password must be at least 8 characters." }),
 });
 
+export const PartnerInvitationSchema = z.object({
+  email: z.string().email({ message: "Please enter a valid partner's email address." }),
+});
+
 export const WineSchema = z.object({
   wineName: z.string().min(1, 'Wine name is required'),
   winery: z.string().min(1, 'Winery is required'),
