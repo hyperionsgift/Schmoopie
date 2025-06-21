@@ -27,7 +27,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Label } from '@/components/ui/label';
 import { useUser } from '@/context/user-context';
 
 // Mock data for partner - in a real app, this would come from a user context/store
@@ -226,13 +225,15 @@ export default function AccountPage() {
                     </FormItem>
                   )}
                 />
-                <div>
-                  <Label>Email</Label>
-                  <div className="flex items-center gap-4 mt-2">
-                    <Mail className="w-5 h-5 text-muted-foreground" />
-                    <p className="text-muted-foreground">{user.email}</p>
-                  </div>
-                </div>
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl>
+                    <div className="relative">
+                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                      <Input value={user.email} readOnly className="pl-10" />
+                    </div>
+                  </FormControl>
+                </FormItem>
                 <Button type="submit" className="w-full" disabled={isProfileLoading}>
                   {isProfileLoading ? (
                     <Loader2 className="animate-spin" />
