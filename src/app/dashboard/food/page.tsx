@@ -1,16 +1,23 @@
-import { Utensils } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { PlusCircle } from "lucide-react";
+import Link from "next/link";
+import { FoodList } from "@/components/food/food-list";
 
 export default function FoodPage() {
   return (
-    <main className="flex-1 p-4 md:p-8 flex flex-col items-center justify-center text-center">
-        <Card className="w-full max-w-md p-12">
-            <CardContent className="flex flex-col items-center justify-center">
-                <Utensils className="w-20 h-20 text-muted-foreground/30 mb-6" />
-                <h1 className="font-headline text-3xl font-bold">Food Log</h1>
-                <p className="text-muted-foreground mt-2 max-w-sm">This feature is coming soon! A space for all your shared culinary adventures is being prepared.</p>
-            </CardContent>
-        </Card>
+    <main className="flex flex-1 flex-col gap-4 p-4 md:gap-8 md:p-8">
+      <div className="flex items-center">
+        <h1 className="font-headline text-3xl font-bold">Food Log</h1>
+        <div className="ml-auto flex items-center gap-2">
+          <Button asChild>
+            <Link href="/dashboard/food/add">
+              <PlusCircle className="h-4 w-4 mr-2" />
+              Add Food
+            </Link>
+          </Button>
+        </div>
+      </div>
+      <FoodList />
     </main>
   );
 }

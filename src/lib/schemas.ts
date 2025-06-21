@@ -21,3 +21,23 @@ export const WineSchema = z.object({
   notes: z.string().optional(),
   photo: z.any().optional(), // for file upload
 });
+
+export const CocktailSchema = z.object({
+  cocktailName: z.string().min(1, 'Cocktail name is required'),
+  venueName: z.string().min(1, 'Venue name is required'),
+  locationCity: z.string().optional(),
+  locationState: z.string().optional(),
+  rating: z.coerce.number().min(0).max(5).default(0),
+  notes: z.string().optional(),
+  photo: z.any().optional(),
+});
+
+export const FoodSchema = z.object({
+  dishName: z.string().min(1, 'Dish name is required'),
+  venueName: z.string().min(1, 'Venue name is required'),
+  locationCity: z.string().optional(),
+  locationState: z.string().optional(),
+  rating: z.coerce.number().min(0).max(5).default(0),
+  notes: z.string().optional(),
+  photo: z.any().optional(),
+});
