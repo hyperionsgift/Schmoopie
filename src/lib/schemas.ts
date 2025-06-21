@@ -51,3 +51,7 @@ export const CreateRestaurantSchema = z.object({
 export const MovieSchema = z.object({
   title: z.string().min(1, { message: "Movie title cannot be empty." }),
 });
+
+export const TodoSchema = z.object({
+  task: z.string().min(1, { message: "Task cannot be empty." }),
+});
