@@ -28,13 +28,9 @@ import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Label } from '@/components/ui/label';
+import { useUser } from '@/context/user-context';
 
-// Mock data - in a real app, this would come from a user context/store
-const MOCK_USER_DATA = {
-  name: 'Alex (Placeholder)',
-  email: 'user@example.com',
-  profilePictureUrl: null,
-};
+// Mock data for partner - in a real app, this would come from a user context/store
 const MOCK_PARTNER = {
   name: 'Jordan (Placeholder)',
   email: 'partner@example.com',
@@ -44,7 +40,7 @@ const MOCK_PARTNER = {
 export default function AccountPage() {
   const [isInviteLoading, setIsInviteLoading] = useState(false);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
-  const [user, setUser] = useState(MOCK_USER_DATA);
+  const { user, setUser } = useUser();
   // 'pending', 'accepted', or null
   const [invitationStatus, setInvitationStatus] = useState<
     'pending' | 'accepted' | null
@@ -93,7 +89,7 @@ export default function AccountPage() {
   async function onProfileSubmit(values: z.infer<typeof ProfileSchema>) {
     setIsProfileLoading(true);
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    setUser((prev) => ({ ...prev, name: values.name }));
+    setUser({ ...user, name: values.name });
     toast({
       title: 'Profile Updated',
       description: 'Your name has been successfully changed.',

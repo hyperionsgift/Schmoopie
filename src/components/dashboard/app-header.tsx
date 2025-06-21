@@ -31,6 +31,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { useUser } from '@/context/user-context';
 
 
 const navItems = [
@@ -44,6 +45,7 @@ const navItems = [
 export function AppHeader() {
     const pathname = usePathname();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
+    const { user } = useUser();
 
     return (
         <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:h-[60px] sm:justify-end sm:px-6">
@@ -106,8 +108,8 @@ export function AppHeader() {
               <DropdownMenuTrigger asChild>
                   <Button variant="secondary" size="icon" className="rounded-full">
                       <Avatar className="h-8 w-8">
-                          <AvatarImage src={undefined} alt="User's profile picture" />
-                          <AvatarFallback>A</AvatarFallback>
+                          <AvatarImage src={user.profilePictureUrl ?? undefined} alt="User's profile picture" />
+                          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
                       </Avatar>
                       <span className="sr-only">Toggle user menu</span>
                   </Button>
