@@ -41,3 +41,9 @@ export const FoodSchema = z.object({
   notes: z.string().optional(),
   photo: z.any().optional(),
 });
+
+export const CreateRestaurantSchema = z.object({
+  venueName: z.string().min(1, 'Venue name is required'),
+  locationCity: z.string().optional(),
+  locationState: z.string().optional(),
+});

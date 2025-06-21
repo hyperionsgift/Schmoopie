@@ -1,9 +1,9 @@
-import { AddFoodForm } from "@/components/food/add-food-form";
+import { CreateRestaurantForm } from "@/components/restaurant/create-restaurant-form";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
-export default function AddFoodPage() {
+export default function AddRestaurantPage() {
   return (
     <main className="flex-1 p-4 md:p-8">
       <div className="flex items-center gap-4 mb-8">
@@ -16,7 +16,7 @@ export default function AddFoodPage() {
         <h1 className="font-headline text-3xl font-bold tracking-tight">Add a New Restaurant</h1>
       </div>
       <div className="max-w-3xl mx-auto">
-        <AddFoodForm />
+        <CreateRestaurantForm />
       </div>
     </main>
   );
