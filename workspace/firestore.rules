@@ -35,12 +35,18 @@ service cloud.firestore {
                 (
                     request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
                     (
-                        // User can update their own pairing status
+                        // User can always update their own pairing status
                         isOwner(userId) ||
-                        // A user can update their partner's status for un-pairing
-                        (resource.data.partnerUid == request.auth.uid) ||
-                        // A user can update another's status if that user isn't paired yet (for accepting an invite)
-                        (resource.data.partnerUid == null)
+                        // To update someone else (the partner), two cases:
+                        (
+                            // 1. Pairing: The target user is not yet paired. The requester must also not be paired.
+                            resource.data.partnerUid == null &&
+                            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null
+                        ) ||
+                        (
+                            // 2. Un-pairing: The requester's doc must point to the user being updated. This handles inconsistent states.
+                            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId
+                        )
                     )
                 )
             );

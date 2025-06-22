@@ -143,7 +143,7 @@ export default function AccountPage() {
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
-        toast({ variant: 'destructive', title: 'Error fetching partner data' });
+        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
       });
       return unsubscribe;
     } else {
@@ -381,7 +381,10 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.coupleId || !partner) return;
+    if (!user || !user.partnerUid) {
+      toast({ variant: "destructive", title: "Cannot Unpair", description: "Your account is not fully synced. Please refresh and try again." });
+      return;
+    }
     
     try {
         const batch = writeBatch(db);
@@ -390,8 +393,8 @@ export default function AccountPage() {
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId: null, partnerUid: null });
 
-        // Update partner's document
-        const partnerRef = doc(db, "users", partner.uid);
+        // Update partner's document using the stored partnerUid
+        const partnerRef = doc(db, "users", user.partnerUid);
         batch.update(partnerRef, { coupleId: null, partnerUid: null });
 
         await batch.commit();
@@ -399,7 +402,7 @@ export default function AccountPage() {
         toast({ title: "Unpaired Successfully", description: "You are no longer connected to your partner." });
     } catch (error) {
         console.error("Error unpairing:", error);
-        toast({ variant: "destructive", title: "Failed to unpair." });
+        toast({ variant: "destructive", title: "Failed to unpair.", description: "Please check your connection and security rules." });
     }
   };
 
