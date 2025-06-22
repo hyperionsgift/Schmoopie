@@ -138,7 +138,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
              break;
           default:
             title = "Authentication Failed";
-            description = error.message;
+            description = "An unexpected error occurred. Please try again.";
         }
       }
       
@@ -189,21 +189,21 @@ export default function AuthForm({ mode }: AuthFormProps) {
           toast({
               variant: "destructive",
               title: "Domain Not Authorized",
-              description: `Please add "${window.location.hostname}" to the list of authorized domains in your Firebase project's Authentication settings.`,
+              description: `This app's domain is not authorized for sign-in. Please add it in your Firebase project's Authentication settings.`,
               duration: 9000,
           });
       } else if (error.code === 'permission-denied') {
            toast({
               variant: "destructive",
-              title: "Firestore Rules Error",
-              description: "Could not access user data. Please ensure your Firestore security rules allow users to read/write their own profile.",
+              title: "Firestore Security Issue",
+              description: "Could not access user data. Please ensure your Firestore security rules are configured correctly.",
               duration: 9000,
           });
       } else {
          toast({
           variant: "destructive",
-          title: "An Error Occurred During Sign-In",
-          description: `Details: ${error.message || 'An unknown error occurred. Check the console for more information.'}`,
+          title: "Sign-In Failed",
+          description: `An unexpected error occurred. Please try again.`,
           duration: 9000,
         });
       }
