@@ -3,60 +3,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // --- Helper Functions ---
-    function isUserAuthenticated() {
-      return request.auth != null;
-    }
-    
-    function isOwner(docData) {
-      return request.auth.uid == docData.userId;
-    }
-    
-    function isCoupleMember(docData) {
-      // Ensure coupleId exists on the doc before trying to compare it
-      if (!('coupleId' in docData) || docData.coupleId == null) {
-        return false;
-      }
-      let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-      return userCoupleId != null && userCoupleId == docData.coupleId;
-    }
-    
-    // --- Collection Rules ---
-
-    match /users/{userId} {
-      allow get, list: if isUserAuthenticated();
-      
-      allow create: if isUserAuthenticated() && request.auth.uid == userId;
-
-      allow update: if isUserAuthenticated() &&
-        (
-          // Allow user to update their own name or profile picture
-          (request.auth.uid == userId && request.resource.data.diff(resource.data).affectedKeys().hasAny(['name', 'profilePictureUrl'])) ||
-          // Allow another authenticated user to update ONLY the coupleId for pairing/unpairing.
-          // This is a pragmatic choice to enable the batch write for pairing.
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']))
-        );
-    }
-    
-    match /invitations/{inviteId} {
-      allow read: if isUserAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
-      allow create: if isUserAuthenticated() && request.auth.uid == request.resource.data.senderUid;
-      allow update: if isUserAuthenticated() && request.auth.uid == resource.data.recipientUid;
-      allow delete: if false;
-    }
-
-    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'movies', 'todos', 'foods'] {
-        allow create: if isUserAuthenticated() && isOwner(request.resource.data);
-        allow read: if isUserAuthenticated() && (isOwner(resource.data) || isCoupleMember(resource.data));
-        allow update: if isUserAuthenticated() && isOwner(resource.data);
-        allow delete: if isUserAuthenticated() && (isOwner(resource.data) || isCoupleMember(resource.data));
-    }
-    
-    match /significant_dates/{dateId} {
-        allow read, delete: if isUserAuthenticated() && isCoupleMember(resource.data);
-        allow create: if isUserAuthenticated() && isCoupleMember(request.resource.data);
-        allow update: if false;
+    // DANGER: These are intentionally permissive rules for debugging.
+    // This allows any authenticated user to read or write any document.
+    // This is NOT secure and must be replaced with secure rules before production.
+    match /{document=**} {
+      allow read, write: if request.auth != null;
     }
   }
 }
