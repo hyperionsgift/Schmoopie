@@ -1,0 +1,85 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function to get a user's couple ID from their profile
+    function getUserCoupleId(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.coupleId;
+    }
+
+    // Helper function to check if a user is part of a couple
+    function isCoupleMember(coupleId) {
+      return coupleId != null && coupleId == getUserCoupleId(request.auth.uid);
+    }
+
+    // Users can create and update their own profile.
+    // They can read their partner's profile if they are coupled.
+    match /users/{userId} {
+      allow read: if request.auth != null && 
+                    (request.auth.uid == userId || 
+                    (getUserCoupleId(request.auth.uid) != null && getUserCoupleId(request.auth.uid) == resource.data.coupleId));
+      allow create: if request.auth.uid == userId;
+      allow update: if request.auth.uid == userId;
+    }
+
+    // Invitations can be read by the sender or recipient.
+    // They can only be created by the sender and updated by the recipient.
+    match /invitations/{invitationId} {
+      allow read: if request.auth != null && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      allow create: if request.auth != null && request.auth.uid == request.resource.data.senderUid;
+      allow update: if request.auth != null && request.auth.uid == resource.data.recipientUid;
+    }
+
+    // Helper function to check if a user can create a specific item
+    function canCreateItem() {
+      return request.resource.data.userId == request.auth.uid;
+    }
+
+    // Helper function to check if a user can access a specific item
+    function canAccessItem() {
+      // Access is allowed if the item belongs to the user directly,
+      // or if the item belongs to a couple the user is a member of.
+      return resource.data.userId == request.auth.uid || isCoupleMember(resource.data.coupleId);
+    }
+    
+    // Wines collection rules
+    match /wines/{wineId} {
+      allow create: if request.auth != null && canCreateItem();
+      allow read, delete: if request.auth != null && canAccessItem();
+    }
+    
+    // Cocktails collection rules
+    match /cocktails/{cocktailId} {
+      allow create: if request.auth != null && canCreateItem();
+      allow read, delete: if request.auth != null && canAccessItem();
+    }
+    
+    // Foods collection rules
+    match /foods/{foodId} {
+      allow create: if request.auth != null && canCreateItem();
+      allow read, delete: if request.auth != null && canAccessItem();
+      // Only the user who wrote a review can edit it
+      allow update: if request.auth != null && request.auth.uid == resource.data.userId;
+    }
+    
+    // Movies collection rules
+    match /movies/{movieId} {
+      allow create: if request.auth != null && canCreateItem();
+      allow read, delete: if request.auth != null && canAccessItem();
+    }
+    
+    // Todos collection rules
+    match /todos/{todoId} {
+      allow create: if request.auth != null && canCreateItem();
+      // Any member of the couple can read, update, or delete a shared to-do
+      allow read, update, delete: if request.auth != null && canAccessItem();
+    }
+    
+    // Significant Dates collection rules (only has coupleId)
+    match /significant_dates/{dateId} {
+      allow create: if request.auth != null && isCoupleMember(request.resource.data.coupleId);
+      allow read, delete: if request.auth != null && isCoupleMember(resource.data.coupleId);
+    }
+  }
+}
