@@ -1,3 +1,7 @@
+
+'use client';
+
+import { useState, useEffect } from 'react';
 import Image from "next/image";
 import {
   Table,
@@ -9,47 +13,74 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { Wine } from "lucide-react";
+import { Loader2, Wine as WineIcon } from "lucide-react";
+import { useUser } from '@/context/user-context';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
 
-// Mock data, to be replaced with Firestore data
-const mockWines = [
-  {
-    id: "1",
-    wineName: "Chateau Montelena Chardonnay",
-    winery: "Chateau Montelena",
-    vintage: 2021,
-    rating: 4.5,
-    photoUrl: "https://placehold.co/100x150.png",
-    addedAt: "May 10, 2024",
-  },
-  {
-    id: "2",
-    wineName: "Caymus Cabernet Sauvignon",
-    winery: "Caymus Vineyards",
-    vintage: 2020,
-    rating: 5,
-    photoUrl: "https://placehold.co/100x150.png",
-    addedAt: "April 22, 2024",
-  },
-  {
-    id: "3",
-    wineName: "Whispering Angel Rosé",
-    winery: "Château d'Esclans",
-    vintage: 2022,
-    rating: 4.0,
-    photoUrl: "https://placehold.co/100x150.png",
-    addedAt: "March 15, 2024",
-  },
-];
+interface Wine {
+    id: string;
+    wineName: string;
+    winery: string;
+    vintage: string;
+    rating: number;
+    photoUrl?: string;
+    createdAt: Timestamp;
+}
 
 export function WineList() {
-  // In a real app, you would fetch this data from Firestore.
-  const wines = mockWines;
+  const [wines, setWines] = useState<Wine[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (!user) {
+      // If there's no user, we might not want to query at all,
+      // or wait until the user object is available.
+      // For now, let's just stop loading and show an empty list.
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    
+    // If the user is paired, fetch wines for the couple. Otherwise, fetch for the individual user.
+    const winesQuery = user.coupleId
+      ? query(
+          collection(db, 'wines'),
+          where('coupleId', '==', user.coupleId),
+          orderBy('createdAt', 'desc')
+        )
+      : query(
+          collection(db, 'wines'),
+          where('userId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+
+    const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
+      const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
+      setWines(winesData);
+      setIsLoading(false);
+    }, (error) => {
+        console.error("Error fetching wines: ", error);
+        setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  if (isLoading) {
+    return (
+        <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+    )
+  }
 
   if (wines.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20">
-          <Wine className="w-16 h-16 text-muted-foreground/50 mb-4" />
+          <WineIcon className="w-16 h-16 text-muted-foreground/50 mb-4" />
           <h3 className="text-xl font-semibold font-headline">Your wine catalog is empty.</h3>
           <p className="text-muted-foreground mt-2">Add your first wine to get started!</p>
       </Card>
@@ -78,7 +109,7 @@ export function WineList() {
                   alt={wine.wineName}
                   className="aspect-[2/3] rounded-md object-cover"
                   height="96"
-                  src={wine.photoUrl}
+                  src={wine.photoUrl || "https://placehold.co/100x150.png"}
                   width="64"
                   data-ai-hint="wine bottle"
                 />
@@ -109,7 +140,7 @@ export function WineList() {
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {wine.addedAt}
+                {wine.createdAt.toDate().toLocaleDateString()}
               </TableCell>
             </TableRow>
           ))}

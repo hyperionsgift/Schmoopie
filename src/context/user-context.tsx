@@ -3,13 +3,15 @@
 import type { ReactNode } from 'react';
 import { createContext, useState, useContext, useEffect } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 export interface User {
     uid: string;
     name: string | null;
     email: string | null;
     profilePictureUrl: string | null;
+    coupleId: string | null;
 }
 
 interface UserContextType {
@@ -27,17 +29,34 @@ export function UserProvider({ children }: { children: ReactNode }) {
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
             if (firebaseUser) {
-                const { uid, displayName, email, photoURL } = firebaseUser;
-                setUser({
-                    uid,
-                    name: displayName,
-                    email,
-                    profilePictureUrl: photoURL,
+                const userDocRef = doc(db, "users", firebaseUser.uid);
+                const unsubFromUserDoc = onSnapshot(userDocRef, (docSnap) => {
+                    if (docSnap.exists()) {
+                        const userData = docSnap.data();
+                        setUser({
+                            uid: firebaseUser.uid,
+                            name: userData.name,
+                            email: userData.email,
+                            profilePictureUrl: userData.profilePictureUrl,
+                            coupleId: userData.coupleId,
+                        });
+                    } else {
+                         setUser({
+                            uid: firebaseUser.uid,
+                            name: firebaseUser.displayName,
+                            email: firebaseUser.email,
+                            profilePictureUrl: firebaseUser.photoURL,
+                            coupleId: null
+                        });
+                    }
+                    setIsLoading(false);
                 });
+
+                return () => unsubFromUserDoc();
             } else {
                 setUser(null);
+                setIsLoading(false);
             }
-            setIsLoading(false);
         });
 
         return () => unsubscribe();

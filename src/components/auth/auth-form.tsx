@@ -11,7 +11,9 @@ import {
   updateProfile,
   AuthErrorCodes,
 } from "firebase/auth";
-import { auth } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
+import { doc, setDoc, serverTimestamp } from "firebase/firestore";
+
 
 import { Button } from "@/components/ui/button";
 import {
@@ -54,11 +56,25 @@ export default function AuthForm({ mode }: AuthFormProps) {
     try {
       if (mode === 'signup') {
         const signUpValues = values as z.infer<typeof SignUpSchema>;
-        await createUserWithEmailAndPassword(auth, signUpValues.email, signUpValues.password);
+        const userCredential = await createUserWithEmailAndPassword(auth, signUpValues.email, signUpValues.password);
         
-        if (auth.currentUser) {
-          await updateProfile(auth.currentUser, {
+        const firebaseUser = userCredential.user;
+        if (firebaseUser) {
+          await updateProfile(firebaseUser, {
             displayName: signUpValues.name,
+          });
+
+          await setDoc(doc(db, "users", firebaseUser.uid), {
+            uid: firebaseUser.uid,
+            name: signUpValues.name,
+            email: signUpValues.email,
+            createdAt: serverTimestamp(),
+            coupleId: null,
+            profilePictureUrl: null,
+            preferences: {
+              enableNotifications: true,
+              theme: 'light'
+            }
           });
         }
         
