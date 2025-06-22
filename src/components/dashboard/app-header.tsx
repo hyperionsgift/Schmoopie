@@ -11,6 +11,7 @@ import {
   Menu,
   LogOut,
   User as UserIcon,
+  Bug,
 } from 'lucide-react';
 import {
   Sheet,
@@ -114,6 +115,17 @@ export function AppHeader() {
                         >
                             <Settings className="h-4 w-4" />
                             Account
+                        </Link>
+                        <Link
+                            href="/dashboard/error-logs"
+                            onClick={() => setIsSheetOpen(false)}
+                            className={cn(
+                                "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                                pathname.startsWith('/dashboard/error-logs') && "bg-muted text-primary"
+                            )}
+                        >
+                            <Bug className="h-4 w-4" />
+                            Error Logs
                         </Link>
                     </nav>
                 </SheetContent>

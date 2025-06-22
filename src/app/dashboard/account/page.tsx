@@ -64,6 +64,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 type Invitation = {
   id: string;
@@ -93,11 +94,13 @@ export default function AccountPage() {
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const invitationForm = useForm<z.infer<typeof PartnerInvitationSchema>>({
     resolver: zodResolver(PartnerInvitationSchema),
@@ -137,15 +140,14 @@ export default function AccountPage() {
           setPartner(null);
         }
       }, (error) => {
-        console.error("Error fetching partner data:", error);
-        toast({ variant: "destructive", title: "Error fetching partner data", description: "Please check your connection and security rules."});
+        logAndToastError(error, "fetchPartnerData", { title: "Error fetching partner data" });
         setPartner(null);
       });
       return () => unsubscribe();
     } else {
       setPartner(null);
     }
-  }, [user?.partnerUid, toast]);
+  }, [user?.partnerUid, logAndToastError]);
 
   useEffect(() => {
     if (user && !user.coupleId) {
@@ -162,13 +164,13 @@ export default function AccountPage() {
           setSentInvitation(null);
         }
       }, (error) => {
-        console.error("Error fetching sent invitations:", error);
+        logAndToastError(error, "fetchSentInvitations", { title: "Error fetching sent invitations" });
       });
       return () => unsubscribe();
     } else {
        setSentInvitation(null);
     }
-  }, [user?.uid, user?.coupleId]);
+  }, [user?.uid, user?.coupleId, logAndToastError]);
 
   useEffect(() => {
     if (user && !user.coupleId) {
@@ -185,13 +187,13 @@ export default function AccountPage() {
           setReceivedInvitation(null);
         }
       }, (error) => {
-        console.error("Error fetching received invitations:", error);
+        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations" });
       });
       return () => unsubscribe();
     } else {
       setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.coupleId]);
+  }, [user?.uid, user?.coupleId, logAndToastError]);
 
 
   useEffect(() => {
@@ -213,13 +215,12 @@ export default function AccountPage() {
       setSignificantDates(datesData);
       setIsDatesLoading(false);
     }, (error) => {
-      console.error("Error fetching significant dates:", error);
-      toast({ variant: 'destructive', title: 'Error fetching dates' });
+      logAndToastError(error, "fetchSignificantDates", { title: 'Error fetching dates' });
       setIsDatesLoading(false);
     });
 
     return () => unsubscribe();
-  }, [user?.coupleId, toast]);
+  }, [user?.coupleId, logAndToastError]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
     if (!user || !user.email) {
@@ -263,8 +264,7 @@ export default function AccountPage() {
       });
       invitationForm.reset();
     } catch (error) {
-      console.error('Error sending invitation:', error);
-      toast({ variant: 'destructive', title: 'Failed to send invitation' });
+      logAndToastError(error, 'onInviteSubmit', { title: 'Failed to send invitation' });
     } finally {
       setIsInviteLoading(false);
     }
@@ -292,12 +292,7 @@ export default function AccountPage() {
         description: 'Your name has been successfully changed.',
       });
     } catch (error) {
-       toast({
-        variant: 'destructive',
-        title: 'Error updating profile',
-        description: 'Could not update your profile. Please try again.',
-      });
-      console.error('Profile update error:', error);
+       logAndToastError(error, 'onProfileSubmit', { title: 'Error updating profile' });
     } finally {
       setIsProfileLoading(false);
     }
@@ -326,8 +321,7 @@ export default function AccountPage() {
 
         toast({ title: 'Profile Photo Updated!', description: 'Your new photo has been saved.' });
     } catch (error) {
-        console.error("Error uploading profile photo:", error);
-        toast({ variant: 'destructive', title: 'Upload Failed', description: 'Could not update your profile photo.' });
+        logAndToastError(error, 'handlePhotoChange', { title: 'Upload Failed' });
     } finally {
         setIsPhotoUploading(false);
     }
@@ -356,8 +350,7 @@ export default function AccountPage() {
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
     } catch (error) {
-        console.error("Error accepting invitation:", error);
-        toast({ variant: "destructive", title: "Failed to accept invitation", description: "Please check your Firestore rules and connection."});
+        logAndToastError(error, 'handleAcceptInvitation', { title: "Failed to accept invitation" });
     } finally {
         setIsAccepting(false);
     }
@@ -370,8 +363,7 @@ export default function AccountPage() {
       await updateDoc(invitationRef, { status: 'declined' });
       toast({ title: 'Invitation declined.' });
     } catch (error) {
-      console.error('Error declining invitation:', error);
-      toast({ variant: 'destructive', title: 'Failed to decline invitation' });
+      logAndToastError(error, 'handleDeclineInvitation', { title: 'Failed to decline invitation' });
     }
   };
 
@@ -402,8 +394,7 @@ export default function AccountPage() {
         });
 
     } catch (error) {
-        console.error("Error during unpairing:", error);
-        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your accounts. Please try again." });
+        logAndToastError(error, 'handleUnpair', { title: "Failed to unpair." });
     }
   };
 
@@ -424,8 +415,7 @@ export default function AccountPage() {
         dateForm.reset();
         setIsDateDialogOpen(false);
     } catch (error) {
-        console.error('Error adding date:', error);
-        toast({ variant: 'destructive', title: 'Failed to add date' });
+        logAndToastError(error, 'onDateSubmit', { title: 'Failed to add date' });
     } finally {
         setIsSubmittingDate(false);
     }
@@ -436,48 +426,46 @@ export default function AccountPage() {
         await deleteDoc(doc(db, 'significant_dates', dateId));
         toast({ title: 'Date removed' });
     } catch (error) {
-        console.error('Error removing date:', error);
-        toast({ variant: 'destructive', title: 'Failed to remove date' });
+        logAndToastError(error, 'handleDeleteDate', { title: 'Failed to remove date' });
     }
   }
 
   const handleDeleteAccount = async () => {
     const firebaseUser = auth.currentUser;
     if (!firebaseUser || !user) {
-        toast({ variant: 'destructive', title: 'Authentication Error' });
-        return;
+      toast({ variant: 'destructive', title: 'Authentication Error' });
+      return;
     }
     setIsDeletingAccount(true);
 
     try {
-        // Attempt to unpair partner first, but don't block deletion if it fails.
-        if (user.partnerUid) {
-            try {
-                const partnerDocRef = doc(db, 'users', user.partnerUid);
-                await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
-            } catch (partnerError) {
-                console.error("Could not update partner during account deletion. This can be ignored, as the primary account will still be deleted.", partnerError);
-            }
+      if (user.partnerUid) {
+        try {
+          const partnerDocRef = doc(db, 'users', user.partnerUid);
+          await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
+        } catch (partnerError) {
+          logAndToastError(partnerError, 'handleDeleteAccount:unpairPartner', {
+            title: 'Partner Unpair Failed',
+            description: 'Could not update partner during deletion. This is non-critical and the account deletion will proceed.',
+          });
         }
-        
-        // Delete the user's document from Firestore.
-        const userDocRef = doc(db, 'users', firebaseUser.uid);
-        await deleteDoc(userDocRef);
+      }
 
-        // Delete the user from Firebase Auth.
-        await deleteUser(firebaseUser);
-        
-        toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
-        router.push('/login');
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      await deleteDoc(userDocRef);
+      
+      await deleteUser(firebaseUser);
+
+      toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
+      router.push('/login');
 
     } catch (error: any) {
-        console.error("Error deleting account:", error);
-        let description = 'An error occurred while deleting your account. Check permissions and try again.';
-        if (error.code === 'auth/requires-recent-login') {
-            description = 'This is a sensitive operation. Please log out and log back in before trying again.';
-        }
-        toast({ variant: 'destructive', title: 'Failed to Delete Account', description, duration: 8000 });
-        setIsDeletingAccount(false);
+      let description = 'An error occurred while deleting your account.';
+      if (error.code === 'auth/requires-recent-login') {
+        description = 'This is a sensitive operation. Please log out and log back in before trying again.';
+      }
+      logAndToastError(error, 'handleDeleteAccount', { title: 'Failed to Delete Account', description });
+      setIsDeletingAccount(false);
     }
   };
 
@@ -490,8 +478,7 @@ export default function AccountPage() {
       await signOut(auth);
       router.push('/login');
     } catch (error) {
-      console.error("Error signing out: ", error);
-      toast({ variant: 'destructive', title: 'Logout Failed' });
+      logAndToastError(error, 'handleLogout', { title: 'Logout Failed' });
     }
   };
 
@@ -700,11 +687,12 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6 flex justify-between items-center">
-             <AlertDialog>
+             <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
                 <AlertDialogTrigger asChild>
                     <Button
                         variant="ghost" 
                         className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        onClick={() => setIsDeleteDialogOpen(true)}
                     >
                         <Trash2 className="mr-2 h-4 w-4" />
                         Delete Account

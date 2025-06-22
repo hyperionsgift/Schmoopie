@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -7,6 +8,8 @@ import {
   Utensils,
   Film,
   ListTodo,
+  Settings,
+  Bug,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -45,6 +48,30 @@ export function AppSidebar() {
                         {item.label}
                     </Link>
                 ))}
+            </nav>
+        </div>
+        <div className="mt-auto border-t p-2">
+            <nav className="grid items-start px-2 text-sm font-medium">
+                <Link
+                    href="/dashboard/account"
+                    className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                        pathname.startsWith('/dashboard/account') && "bg-muted text-primary"
+                    )}
+                    >
+                    <Settings className="h-4 w-4" />
+                    Account
+                </Link>
+                <Link
+                    href="/dashboard/error-logs"
+                    className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                        pathname.startsWith('/dashboard/error-logs') && "bg-muted text-primary"
+                    )}
+                    >
+                    <Bug className="h-4 w-4" />
+                    Error Logs
+                </Link>
             </nav>
         </div>
     </aside>
