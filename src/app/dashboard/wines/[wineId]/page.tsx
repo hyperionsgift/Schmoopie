@@ -9,8 +9,8 @@ import type { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, writeBatch, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Wine } from 'lucide-react';
+import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -73,7 +73,7 @@ export default function WineDetailPage() {
     const form = useForm<z.infer<typeof WineExperienceSchema>>({
         resolver: zodResolver(WineExperienceSchema),
         defaultValues: {
-            rating: 0,
+            rating: 3,
             notes: "",
         },
     });
@@ -84,6 +84,11 @@ export default function WineDetailPage() {
                 rating: currentUserExperience.rating,
                 notes: currentUserExperience.notes,
             });
+        } else {
+            form.reset({
+                rating: 3,
+                notes: "",
+            })
         }
     }, [currentUserExperience, form]);
     
@@ -124,14 +129,11 @@ export default function WineDetailPage() {
         if (!wine) return;
         setIsDeleting(true);
         try {
-            // Firestore doesn't support recursive deletes from the client,
-            // so we delete the subcollection documents first.
-            const experiencesQuery = query(collection(db, "wines", wine.id, "experiences"));
+            const experiencesQuery = collection(db, "wines", wine.id, "experiences");
             const expSnapshot = await getDocs(experiencesQuery);
             const batch = writeBatch(db);
             expSnapshot.forEach(doc => batch.delete(doc.ref));
             
-            // Then delete the main wine document
             batch.delete(doc(db, "wines", wine.id));
             
             await batch.commit();
@@ -150,27 +152,21 @@ export default function WineDetailPage() {
 
         setIsSubmitting(true);
         try {
-            const batch = writeBatch(db);
-
-            // 1. Add/update the experience document in the subcollection
             const experienceRef = doc(db, 'wines', wine.id, 'experiences', user.uid);
-            batch.set(experienceRef, {
+            await setDoc(experienceRef, {
                 ...values,
                 userId: user.uid,
                 userName: user.name || user.email,
                 updatedAt: serverTimestamp()
             }, { merge: true });
 
-            // 2. Update the denormalized ratings summary on the parent wine doc
             const wineRef = doc(db, 'wines', wine.id);
-            batch.update(wineRef, {
+            await updateDoc(wineRef, {
                 [`ratingsSummary.${user.uid}`]: {
                     name: user.name || user.email,
                     rating: values.rating,
                 }
             });
-            
-            await batch.commit();
 
             toast({ title: 'Review Saved!', description: 'Your experience has been updated.' });
 
@@ -211,28 +207,30 @@ export default function WineDetailPage() {
                     <h1 className="font-headline text-3xl font-bold tracking-tight">{wine.wineName}</h1>
                     <p className="text-lg text-muted-foreground">{wine.winery} - {wine.vintage}</p>
                 </div>
-                <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                        <Button variant="destructive" size="icon">
-                            <Trash2 className="h-4 w-4" />
-                            <span className="sr-only">Delete Wine</span>
-                        </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>Delete this wine log?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                This will permanently delete "{wine.wineName}" and all of its reviews for you and your partner. This action cannot be undone.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction onClick={handleDeleteWine} disabled={isDeleting}>
-                                {isDeleting ? <Loader2 className="animate-spin" /> : "Delete Wine Log"}
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                { wine.userId === user?.uid && (
+                    <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                            <Button variant="destructive" size="icon">
+                                <Trash2 className="h-4 w-4" />
+                                <span className="sr-only">Delete Wine</span>
+                            </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                            <AlertDialogHeader>
+                                <AlertDialogTitle>Delete this wine log?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    This will permanently delete "{wine.wineName}" and all of its reviews for you and your partner. This action cannot be undone.
+                                </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                <AlertDialogAction onClick={handleDeleteWine} disabled={isDeleting}>
+                                    {isDeleting ? <Loader2 className="animate-spin" /> : "Delete Wine Log"}
+                                </AlertDialogAction>
+                            </AlertDialogFooter>
+                        </AlertDialogContent>
+                    </AlertDialog>
+                )}
             </div>
 
              <div className="grid md:grid-cols-3 gap-8">
@@ -255,7 +253,7 @@ export default function WineDetailPage() {
                                                     <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
                                                 ))}
                                             </div>
-                                            <p className="text-sm text-muted-foreground mt-4">{exp.notes || "No notes provided."}</p>
+                                            {exp.notes && <p className="text-sm text-muted-foreground mt-4 whitespace-pre-wrap">{exp.notes}</p>}
                                             <p className="text-xs text-muted-foreground/80 mt-2">Last updated: {exp.updatedAt.toDate().toLocaleDateString()}</p>
                                         </div>
                                     </div>

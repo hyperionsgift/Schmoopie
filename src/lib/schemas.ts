@@ -33,7 +33,7 @@ export const WineSchema = z.object({
   vintage: z.string().refine(val => val === '' || /^\d{4}$/.test(val), {
     message: "Vintage must be a 4-digit year",
   }).optional(),
-  rating: z.coerce.number().min(0).max(5).default(0),
+  rating: z.coerce.number().min(0.5, "A rating is required to save a wine.").max(5),
   notes: z.string().optional(),
   photo: z.any().optional(), // for file upload
 });

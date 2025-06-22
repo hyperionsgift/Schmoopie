@@ -10,7 +10,7 @@ import Image from "next/image";
 import { Camera, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db, storage } from "@/lib/firebase";
-import { collection, writeBatch, doc, serverTimestamp } from "firebase/firestore";
+import { collection, addDoc, setDoc, doc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 import { Button } from "@/components/ui/button";
@@ -115,11 +115,8 @@ export function AddWineForm() {
             toast({ description: "Photo uploaded successfully." });
         }
         
-        const batch = writeBatch(db);
-        const wineRef = doc(collection(db, "wines"));
-
-        // 1. Create the main wine document with a denormalized summary for the list view
-        batch.set(wineRef, {
+        // 1. Create the main wine document first
+        const wineDocData = {
             wineName: values.wineName,
             winery: values.winery,
             vintage: values.vintage,
@@ -134,11 +131,12 @@ export function AddWineForm() {
                     rating: values.rating,
                 }
             }
-        });
+        };
+        const wineRef = await addDoc(collection(db, "wines"), wineDocData);
 
-        // 2. Create the first experience sub-document for the creator
-        const experienceRef = doc(collection(db, "wines", wineRef.id, "experiences"), user.uid);
-        batch.set(experienceRef, {
+        // 2. Then, create the experience sub-document
+        const experienceRef = doc(db, "wines", wineRef.id, "experiences", user.uid);
+        await setDoc(experienceRef, {
             rating: values.rating,
             notes: values.notes,
             userId: user.uid,
@@ -146,8 +144,6 @@ export function AddWineForm() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
         });
-
-        await batch.commit();
         
         toast({
             title: "Wine Added!",

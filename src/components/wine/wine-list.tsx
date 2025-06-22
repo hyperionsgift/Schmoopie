@@ -27,7 +27,7 @@ interface Wine {
     vintage: string;
     photoUrl?: string;
     createdAt: Timestamp;
-    ratingsSummary: {
+    ratingsSummary?: {
         [userId: string]: {
             name: string;
             rating: number;
@@ -96,16 +96,18 @@ export function WineList() {
         </TableHeader>
         <TableBody>
           {wines.map((wine) => (
-            <TableRow key={wine.id}>
+            <TableRow key={wine.id} className="hover:bg-muted/50">
               <TableCell className="hidden sm:table-cell">
-                <Image
-                  alt={wine.wineName}
-                  className="aspect-[2/3] rounded-md object-cover"
-                  height="96"
-                  src={wine.photoUrl || "https://placehold.co/100x150.png"}
-                  width="64"
-                  data-ai-hint="wine bottle"
-                />
+                <Link href={`/dashboard/wines/${wine.id}`}>
+                  <Image
+                    alt={wine.wineName}
+                    className="aspect-[2/3] rounded-md object-cover"
+                    height="96"
+                    src={wine.photoUrl || "https://placehold.co/100x150.png"}
+                    width="64"
+                    data-ai-hint="wine bottle"
+                  />
+                </Link>
               </TableCell>
               <TableCell className="font-medium">
                 <Link href={`/dashboard/wines/${wine.id}`} className="font-bold hover:underline">
