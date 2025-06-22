@@ -160,7 +160,7 @@ export default function AccountPage() {
       );
       const unsubSent = onSnapshot(sentInvitesQuery, (snapshot) => {
         if (!snapshot.empty) {
-          setSentInvitation(snapshot.docs[0].data() as Invitation);
+          setSentInvitation({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation);
         } else {
           setSentInvitation(null);
         }
