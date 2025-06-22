@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -176,11 +177,20 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
     } catch (error: any) {
       console.error("Google sign-in error:", error);
-       toast({
-        variant: "destructive",
-        title: "Google Sign-In Failed",
-        description: "Could not sign in with Google. Please try again.",
-      });
+      if (error.code === 'auth/unauthorized-domain') {
+          toast({
+              variant: "destructive",
+              title: "Domain Not Authorized",
+              description: `Please add "${window.location.hostname}" to the list of authorized domains in your Firebase project's Authentication settings.`,
+              duration: 9000,
+          });
+      } else {
+         toast({
+          variant: "destructive",
+          title: "Google Sign-In Failed",
+          description: "Could not sign in with Google. Please try again.",
+        });
+      }
     } finally {
       setIsGoogleLoading(false);
     }
