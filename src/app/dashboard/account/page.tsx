@@ -86,6 +86,7 @@ export default function AccountPage() {
   const [isProfileLoading, setIsProfileLoading] = useState(false);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
   const [partner, setPartner] = useState<User | null>(null);
   const [sentInvitation, setSentInvitation] = useState<Invitation | null>(null);
   const [receivedInvitation, setReceivedInvitation] = useState<Invitation | null>(null);
@@ -172,10 +173,10 @@ export default function AccountPage() {
   }, [user?.uid, user?.coupleId, logAndToastError]);
 
   useEffect(() => {
-    if (user && !user.coupleId) {
+    if (user?.email && !user.coupleId) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
-        where('recipientUid', '==', user.uid),
+        where('recipientEmail', '==', user.email),
         where('status', '==', 'pending'),
         limit(1)
       );
@@ -192,7 +193,7 @@ export default function AccountPage() {
     } else {
       setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.coupleId, logAndToastError]);
+  }, [user?.uid, user?.email, user?.coupleId, logAndToastError]);
 
 
   useEffect(() => {
@@ -395,6 +396,19 @@ export default function AccountPage() {
     }
   };
 
+  const handleCancelInvitation = async () => {
+    if (!sentInvitation) return;
+    setIsCancelling(true);
+    try {
+        await deleteDoc(doc(db, 'invitations', sentInvitation.id));
+        toast({ title: 'Invitation cancelled.' });
+    } catch (error) {
+        logAndToastError(error, 'handleCancelInvitation', { title: 'Failed to cancel invitation' });
+    } finally {
+        setIsCancelling(false);
+    }
+  };
+
   const handleUnpair = async () => {
     if (!user || !user.uid) {
         toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not logged in." });
@@ -585,12 +599,36 @@ export default function AccountPage() {
               </Card>
             ) : sentInvitation ? (
               <Alert>
-                <AlertTitle>Invitation Pending</AlertTitle>
-                <AlertDescription>
-                  An invitation has been sent to{' '}
-                  <span className="font-semibold">{sentInvitation.recipientEmail}</span>. They
-                  need to accept it from their account.
-                </AlertDescription>
+                  <div className="flex justify-between items-start">
+                      <div>
+                          <AlertTitle>Invitation Pending</AlertTitle>
+                          <AlertDescription>
+                              An invitation has been sent to{' '}
+                              <span className="font-semibold">{sentInvitation.recipientEmail}</span>.
+                          </AlertDescription>
+                      </div>
+                      <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                              <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 -mr-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10">
+                                  <Trash2 className="h-4 w-4" />
+                              </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent>
+                              <AlertDialogHeader>
+                                  <AlertDialogTitle>Cancel Invitation?</AlertDialogTitle>
+                                  <AlertDialogDescription>
+                                      This will withdraw your invitation to {sentInvitation.recipientEmail}. They will not be notified.
+                                  </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                  <AlertDialogCancel>Keep It</AlertDialogCancel>
+                                  <AlertDialogAction onClick={handleCancelInvitation} disabled={isCancelling}>
+                                      {isCancelling ? <Loader2 className="animate-spin" /> : "Yes, Cancel"}
+                                  </AlertDialogAction>
+                              </AlertDialogFooter>
+                          </AlertDialogContent>
+                      </AlertDialog>
+                  </div>
               </Alert>
             ) : (
               <Form {...invitationForm}>
