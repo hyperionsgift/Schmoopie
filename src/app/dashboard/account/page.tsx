@@ -228,6 +228,10 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You must be logged in.' });
       return;
     }
+    if (user.coupleId) {
+      toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
+      return;
+    }
     if (values.email === user.email) {
       toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
       return;
