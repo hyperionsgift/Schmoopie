@@ -3,129 +3,126 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // =============================================
+    
+    //----------------------------------------------------------------//
     // Helper Functions
-    // =============================================
+    //----------------------------------------------------------------//
+    
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isUser(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    function isUser(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
 
-    function currentUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
     }
     
-    // Checks if the requesting user is the owner (by userId) or part of the couple (by coupleId)
-    function isOwnerOrInCouple(docData) {
-      let userCoupleId = currentUserData().coupleId;
-      return docData.userId == request.auth.uid || (docData.coupleId != null && docData.coupleId == userCoupleId);
+    function isOwnerOrPartner(docData) {
+      if (!isSignedIn()) { return false; }
+      let userDoc = getUserData(request.auth.uid);
+      // Case 1: Paired users accessing shared data
+      let isCoupleData = docData.coupleId != null && userDoc.coupleId == docData.coupleId;
+      // Case 2: Unpaired user accessing their own pre-pairing data
+      let isOwnData = userDoc.coupleId == null && docData.userId == request.auth.uid;
+      return isCoupleData || isOwnData;
     }
     
-    // =============================================
+    //----------------------------------------------------------------//
     // User Profiles
-    // =============================================
+    //----------------------------------------------------------------//
+
     match /users/{userId} {
-      allow get: if isSignedIn();
+      // New users can create their own profile.
       allow create: if isUser(userId);
+
+      // Any signed-in user can read profile data (for partner details).
+      allow read: if isSignedIn();
+
+      // Users can update their own profile, or their partner can unpair them.
+      allow update: if isUser(userId) || wasPartner(userId, resource.data);
+      
+      // Users can delete their own account.
       allow delete: if isUser(userId);
       
-      allow update: if
-        // A user can update their own profile
-        isUser(userId) || 
-        // A user can unpair their partner, which involves setting their partner's coupleId and partnerUid to null.
-        // We verify that the user *was* the partner before the update.
-        (resource.data.partnerUid == request.auth.uid && 
-         request.resource.data.partnerUid == null && 
-         request.resource.data.coupleId == null);
+      function wasPartner(partnerId, oldData) {
+        // Checks if the person making the request was the partner of the user being updated.
+        // This is specifically for the un-pairing operation.
+        let requestorOldData = getUserData(request.auth.uid);
+        let isActuallyUnpairing = request.resource.data.coupleId == null && request.resource.data.partnerUid == null;
+        
+        return requestorOldData.partnerUid == partnerId && isActuallyUnpairing;
+      }
     }
 
-    // =============================================
+    //----------------------------------------------------------------//
     // Invitations
-    // =============================================
+    //----------------------------------------------------------------//
+
     match /invitations/{invitationId} {
-      allow get: if isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
-      allow create: if isSignedIn() && request.resource.data.senderUid == request.auth.uid;
-      allow update: if isSignedIn() && resource.data.recipientUid == request.auth.uid && request.resource.data.status != 'pending';
-      allow delete: if isSignedIn() && resource.data.senderUid == request.auth.uid;
+      allow read: if isUser(resource.data.senderUid) || isUser(resource.data.recipientUid);
+      
+      allow create: if isUser(request.resource.data.senderUid)
+                    && request.resource.data.status == 'pending'
+                    && getUserData(request.auth.uid).coupleId == null
+                    && exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid))
+                    && getUserData(request.resource.data.recipientUid).coupleId == null;
+
+      allow update: if isUser(resource.data.recipientUid)
+                    && resource.data.status == 'pending'
+                    && (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined');
+
+      allow delete: if isUser(resource.data.senderUid) && resource.data.status == 'pending';
     }
 
-    // =============================================
-    // Wines
-    // =============================================
-    match /wines/{wineId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      
-      match /experiences/{experienceUserId} {
-        allow get: if isSignedIn() && isOwnerOrInCouple(get(/databases/$(database)/documents/wines/$(wineId)).data);
-        allow create, update: if isUser(experienceUserId);
-        allow delete: if isSignedIn() && isOwnerOrInCouple(get(/databases/$(database)/documents/wines/$(wineId)).data);
-      }
-    }
+    //----------------------------------------------------------------//
+    // Shared Data Collections (Wines, Cocktails, etc.)
+    //----------------------------------------------------------------//
     
-    // =============================================
-    // Cocktails
-    // =============================================
-    match /cocktails/{cocktailId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      
-      match /experiences/{experienceUserId} {
-        allow get: if isSignedIn() && isOwnerOrInCouple(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
-        allow create, update: if isUser(experienceUserId);
-        allow delete: if isSignedIn() && isOwnerOrInCouple(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+    function collectionRules() {
+      return {
+        'read': isOwnerOrPartner(resource.data),
+        'create': isOwnerOrPartner(request.resource.data),
+        'update': isOwnerOrPartner(resource.data),
+        'delete': isOwnerOrPartner(resource.data)
       }
     }
 
-    // =============================================
-    // Foods
-    // =============================================
-    match /foods/{foodId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-    }
+    match /wines/{docId} { allow request.method: if collectionRules()[request.method]; }
+    match /cocktails/{docId} { allow request.method: if collectionRules()[request.method]; }
+    match /foods/{docId} { allow request.method: if collectionRules()[request.method]; }
+    match /movies/{docId} { allow request.method: if collectionRules()[request.method]; }
+    match /todos/{docId} { allow request.method: if collectionRules()[request.method]; }
+    match /significant_dates/{docId} { allow request.method: if collectionRules()[request.method]; }
     
-    // =============================================
-    // Movies
-    // =============================================
-    match /movies/{movieId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-    }
-    
-    // =============================================
-    // To-Dos
-    // =============================================
-    match /todos/{todoId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-    }
-    
-    // =============================================
-    // Significant Dates
-    // =============================================
-    match /significant_dates/{dateId} {
-      allow get, list: if isSignedIn() && isOwnerOrInCouple(resource.data);
-      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if isSignedIn() && isOwnerOrInCouple(resource.data);
-    }
+    //----------------------------------------------------------------//
+    // Subcollections (Reviews/Experiences)
+    //----------------------------------------------------------------//
 
-    // =============================================
-    // Error Logs
-    // =============================================
+    function experienceCollectionRules(parentCollection, parentId) {
+       let parentDoc = get(/databases/$(database)/documents/$(parentCollection)/$(parentId)).data;
+       return {
+         'read': isOwnerOrPartner(parentDoc),
+         'create': isOwnerOrPartner(parentDoc) && isUser(request.resource.data.userId),
+         'update': isOwnerOrPartner(parentDoc) && isUser(request.resource.data.userId),
+         'delete': isOwnerOrPartner(parentDoc) // Allows deletion for batch deletes.
+       }
+    }
+    
+    match /wines/{wineId}/experiences/{experienceId} {
+      allow request.method: if experienceCollectionRules('wines', wineId)[request.method];
+    }
+    
+    match /cocktails/{cocktailId}/experiences/{experienceId} {
+      allow request.method: if experienceCollectionRules('cocktails', cocktailId)[request.method];
+    }
+    
+    // Error logs should be write-only for any user.
     match /error_logs/{logId} {
       allow create: if isSignedIn();
-      allow read: if isSignedIn();
-      allow update, delete: if false;
+      allow read, update, delete: if false; // Or restrict to admin role
     }
   }
 }

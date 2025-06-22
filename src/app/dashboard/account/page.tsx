@@ -267,7 +267,7 @@ export default function AccountPage() {
       });
       invitationForm.reset();
     } catch (error) {
-      logAndToastError(error, 'onInviteSubmit', { title: 'Failed to send invitation' });
+      logAndToastError(error, 'onInviteSubmit', { title: 'Failed to send invitation', description: "This is often due to a security rule. Please ensure your Firestore security rules allow creating documents in the 'invitations' collection." });
     } finally {
       setIsInviteLoading(false);
     }
