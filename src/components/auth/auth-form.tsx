@@ -109,6 +109,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       console.error("Authentication error:", error);
       let title = "An error occurred";
       let description = "Please try again.";
+      let duration: number | undefined;
 
       if (error.code) {
         switch (error.code) {
@@ -130,6 +131,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
              title = "Invalid Credentials";
              description = "The email or password you entered is incorrect.";
              break;
+          case 'permission-denied':
+             title = "Firestore Rules Error";
+             description = "Could not create user profile. Please ensure your Firestore security rules allow new user documents to be created.";
+             duration = 9000;
+             break;
           default:
             title = "Authentication Failed";
             description = error.message;
@@ -140,6 +146,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         variant: "destructive",
         title: title,
         description: description,
+        duration: duration,
       });
     } finally {
       setIsLoading(false);
@@ -183,6 +190,13 @@ export default function AuthForm({ mode }: AuthFormProps) {
               variant: "destructive",
               title: "Domain Not Authorized",
               description: `Please add "${window.location.hostname}" to the list of authorized domains in your Firebase project's Authentication settings.`,
+              duration: 9000,
+          });
+      } else if (error.code === 'permission-denied') {
+           toast({
+              variant: "destructive",
+              title: "Firestore Rules Error",
+              description: "Could not access user data. Please ensure your Firestore security rules allow users to read/write their own profile.",
               duration: 9000,
           });
       } else {
