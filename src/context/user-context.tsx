@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { ReactNode } from 'react';
@@ -31,42 +32,56 @@ export function UserProvider({ children }: { children: ReactNode }) {
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
             if (firebaseUser) {
                 const userDocRef = doc(db, "users", firebaseUser.uid);
+                
                 const unsubFromUserDoc = onSnapshot(userDocRef, async (docSnap) => {
-                    if (docSnap.exists()) {
-                        const userData = docSnap.data();
-                        
-                        let partnerUid: string | null = null;
-                        if (userData.coupleId) {
-                             const usersRef = collection(db, "users");
-                             const partnerQuery = query(
-                                usersRef,
-                                where("coupleId", "==", userData.coupleId),
-                                where("uid", "!=", firebaseUser.uid),
-                                limit(1)
-                             );
-                             const partnerSnap = await getDocs(partnerQuery);
-                             if (!partnerSnap.empty) {
-                                 partnerUid = partnerSnap.docs[0].id;
-                             }
+                    try {
+                        if (docSnap.exists()) {
+                            const userData = docSnap.data();
+                            
+                            let partnerUid: string | null = null;
+                            if (userData.coupleId) {
+                                 const usersRef = collection(db, "users");
+                                 const partnerQuery = query(
+                                    usersRef,
+                                    where("coupleId", "==", userData.coupleId),
+                                    where("uid", "!=", firebaseUser.uid),
+                                    limit(1)
+                                 );
+                                 const partnerSnap = await getDocs(partnerQuery);
+                                 if (!partnerSnap.empty) {
+                                     partnerUid = partnerSnap.docs[0].id;
+                                 }
+                            }
+    
+                            setUser({
+                                uid: firebaseUser.uid,
+                                name: userData.name,
+                                email: userData.email,
+                                profilePictureUrl: userData.profilePictureUrl,
+                                coupleId: userData.coupleId,
+                                partnerUid: partnerUid,
+                            });
+                        } else {
+                            // This might happen right after signup before the doc is created.
+                            // We should still provide a user object and stop loading.
+                             setUser({
+                                uid: firebaseUser.uid,
+                                name: firebaseUser.displayName,
+                                email: firebaseUser.email,
+                                profilePictureUrl: firebaseUser.photoURL,
+                                coupleId: null,
+                                partnerUid: null,
+                            });
                         }
-
-                        setUser({
-                            uid: firebaseUser.uid,
-                            name: userData.name,
-                            email: userData.email,
-                            profilePictureUrl: userData.profilePictureUrl,
-                            coupleId: userData.coupleId,
-                            partnerUid: partnerUid,
-                        });
-                    } else {
-                         setUser({
-                            uid: firebaseUser.uid,
-                            name: firebaseUser.displayName,
-                            email: firebaseUser.email,
-                            profilePictureUrl: firebaseUser.photoURL,
-                            coupleId: null
-                        });
+                    } catch (error) {
+                        console.error("Error processing user data:", error);
+                        setUser(null);
+                    } finally {
+                        setIsLoading(false);
                     }
+                }, (error) => {
+                    console.error("Error listening to user document:", error);
+                    setUser(null);
                     setIsLoading(false);
                 });
 
