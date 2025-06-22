@@ -31,15 +31,16 @@ service cloud.firestore {
                 // Allow user to update their own name and photo
                 (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
                 
-                // Allow updates to coupleId under specific conditions
+                // Allow updates for pairing/unpairing
                 (
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']) &&
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
                     (
+                        // User can update their own pairing status
                         isOwner(userId) ||
-                        // A partner can update the coupleId (for un-pairing)
-                        (get(/databases/$(database)/documents/users/$(userId)).data.coupleId != null && get(/databases/$(database)/documents/users/$(userId)).data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId) ||
-                        // Anyone can pair with a user who is not already in a couple
-                        resource.data.coupleId == null
+                        // A user can update their partner's status for un-pairing
+                        (resource.data.partnerUid == request.auth.uid) ||
+                        // A user can update another's status if that user isn't paired yet (for accepting an invite)
+                        (resource.data.partnerUid == null)
                     )
                 )
             );
