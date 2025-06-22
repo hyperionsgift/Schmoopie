@@ -243,13 +243,11 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
 
                 <FormField control={form.control} name="menuDescription" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Menu Description (from AI)</FormLabel>
+                        <FormLabel>Description</FormLabel>
                         <FormControl>
                             <Textarea
-                                placeholder="The AI will add the menu description here after scanning."
+                                placeholder="e.g., Angus beef with swiss and american cheese, lettuce, tomato, and a toasted brioche bun."
                                 {...field}
-                                readOnly
-                                className="bg-muted/50"
                             />
                         </FormControl>
                         <FormMessage />
