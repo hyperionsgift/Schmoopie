@@ -3,35 +3,60 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-  
-    function isOwnerOrPartner(coupleId) {
-      return coupleId != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+
+    // Helper function to get the authenticated user's data document.
+    function getMyData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
+    // Helper function to check if the incoming request is from the document owner.
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // Helper function to check if the user is part of the couple that owns this document.
+    function isCoupleMember(coupleId) {
+      return coupleId != null && coupleId == getMyData().coupleId;
+    }
+    
+    // Users collection rules
     match /users/{userId} {
-      allow create: if request.auth.uid == userId;
-      allow get, list: if request.auth != null;
-      // Allow a user to update their own doc.
-      // Also allow a user to update another user's doc ONLY when changing the coupleId,
-      // which is necessary for the pairing/unpairing logic.
-      allow update: if request.auth.uid == userId || 
-        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']));
-    }
+      // Allow any authenticated user to search for other users by email.
+      allow list: if request.auth != null;
+      // A user can get their own profile, or their partner's profile.
+      allow get: if isOwner(userId) || isCoupleMember(get(/databases/$(database)/documents/users/$(userId)).data.coupleId);
 
-    match /invitations/{invitationId} {
-      allow create: if request.auth.uid == request.resource.data.senderUid;
-      allow read: if request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid;
-      allow update: if request.auth.uid == resource.data.recipientUid;
-    }
-
-    match /{collection}/{docId} 
-      where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
-      // Allow create if the user ID in the new document matches the authenticated user.
-      allow create: if request.auth.uid == request.resource.data.userId;
+      // A user can create their own profile upon signup.
+      allow create: if isOwner(userId);
       
-      // Allow read, update, delete if the user owns the doc (for unpaired items) 
-      // OR if they are part of the couple that owns the doc.
-      allow read, update, delete: if resource.data.userId == request.auth.uid || isOwnerOrPartner(resource.data.coupleId);
+      // A user can update their own data (e.g., name, photo).
+      // They can also update their own or a partner's coupleId when pairing/unpairing.
+      allow update: if isOwner(userId) || 
+                     (request.resource.data.coupleId != resource.data.coupleId && 
+                      isCoupleMember(get(/databases/$(database)/documents/users/$(userId)).data.coupleId));
+    }
+
+    // Invitations collection rules
+    match /invitations/{invitationId} {
+      // Any authenticated user can create an invitation.
+      allow create: if isOwner(request.resource.data.senderUid);
+      // Only the sender or recipient can read or update an invitation.
+      allow read, update: if isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid);
+      // Anyone can query for invitations sent to them.
+      allow list: if request.auth.uid == request.query.recipientUid;
+    }
+
+    // Generic rules for all shared data collections
+    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
+      // Any authenticated user can create a document.
+      allow create: if isOwner(request.resource.data.userId);
+
+      // A user can read/delete items they own, or items belonging to their couple.
+      allow read, delete: if isOwner(resource.data.userId) || isCoupleMember(resource.data.coupleId);
+      
+      // IMPORTANT: A user can only UPDATE a document they personally created.
+      // This prevents a partner from editing the other's notes or ratings.
+      allow update: if isOwner(resource.data.userId);
     }
   }
 }
