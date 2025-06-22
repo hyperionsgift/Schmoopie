@@ -101,7 +101,7 @@ export default function AccountPage() {
   }, [user, profileForm]);
   
   useEffect(() => {
-    if (!user || !user.email) return;
+    if (!user) return;
 
     // 1. Listen for partner data if paired
     if (user.coupleId) {
@@ -119,6 +119,9 @@ export default function AccountPage() {
         } else {
           setPartner(null);
         }
+      }, (error) => {
+        console.error("Error fetching partner data:", error);
+        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
       });
       return unsubscribe;
     } else {
@@ -138,12 +141,14 @@ export default function AccountPage() {
         } else {
           setSentInvitation(null);
         }
+      }, (error) => {
+        console.error("Error fetching sent invitations:", error);
       });
 
       // 3. Listen for invitations sent *to me*
       const receivedInvitesQuery = query(
         collection(db, "invitations"),
-        where("recipientEmail", "==", user.email),
+        where("recipientUid", "==", user.uid),
         where("status", "==", "pending"),
         limit(1)
       );
@@ -154,6 +159,8 @@ export default function AccountPage() {
         } else {
           setReceivedInvitation(null);
         }
+      }, (error) => {
+        console.error("Error fetching received invitations:", error);
       });
 
       return () => {
@@ -161,7 +168,7 @@ export default function AccountPage() {
         unsubReceived();
       };
     }
-  }, [user]);
+  }, [user, toast]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
     if (!user || !user.email) {
