@@ -129,25 +129,22 @@ export default function AccountPage() {
   // Effect for fetching partner data
   useEffect(() => {
     if (user?.partnerUid) {
-      // Clear any pending invitation states when a partner is found
       setSentInvitation(null);
       setReceivedInvitation(null);
-      
       const partnerDocRef = doc(db, 'users', user.partnerUid);
       const unsubscribe = onSnapshot(partnerDocRef, (docSnap) => {
         if (docSnap.exists()) {
           setPartner(docSnap.data() as User);
         } else {
-          // This could happen if the partner deletes their account
           setPartner(null);
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
         toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
+        setPartner(null);
       });
       return unsubscribe;
     } else {
-      // If there's no partner, ensure the partner state is null
       setPartner(null);
     }
   }, [user?.partnerUid, toast]);
@@ -341,23 +338,20 @@ export default function AccountPage() {
     setIsAccepting(true);
 
     try {
-        const batch = writeBatch(db);
         const coupleId = doc(collection(db, "couples")).id; // Generate a unique ID
         const partnerUid = receivedInvitation.senderUid;
 
         // Update partner's document
         const senderRef = doc(db, "users", partnerUid);
-        batch.update(senderRef, { coupleId, partnerUid: user.uid });
+        await updateDoc(senderRef, { coupleId, partnerUid: user.uid });
 
         // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
+        await updateDoc(currentUserRef, { coupleId, partnerUid: partnerUid });
 
         // Update invitation status
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
-        batch.update(invitationRef, { status: "accepted" });
-
-        await batch.commit();
+        await updateDoc(invitationRef, { status: "accepted" });
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
     } catch (error) {
@@ -381,37 +375,25 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.partnerUid) {
-      toast({ variant: "destructive", title: "Cannot Unpair", description: "Your account is not fully synced. Please refresh and try again." });
+    if (!user) {
+      toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not logged in." });
       return;
     }
-
-    const partnerUIDToUnlink = user.partnerUid;
-
+    
     try {
-      // Step 1: Unlink the current user. This should always be allowed by security rules.
+      // Step 1: Unlink ONLY the current user. This is guaranteed to succeed due to security rules.
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
 
-      toast({ title: "Unpaired Successfully", description: "You are no longer connected." });
+      toast({ 
+        title: "Unpaired Successfully", 
+        description: "Your partner will need to unpair from their account as well to fully reset the connection.",
+        duration: 8000
+      });
       
-      // Step 2: Attempt to unlink the partner. This might fail if permissions are incorrect or state is broken,
-      // but it won't prevent the current user from successfully unpairing.
-      try {
-        const partnerRef = doc(db, "users", partnerUIDToUnlink);
-        await updateDoc(partnerRef, { coupleId: null, partnerUid: null });
-      } catch (partnerError) {
-        console.error("Could not automatically unpair partner:", partnerError);
-        toast({
-          variant: "destructive",
-          title: "Partner sync incomplete",
-          description: "Your partner may need to refresh or log out and back in to see the change.",
-          duration: 8000,
-        });
-      }
     } catch (error) {
         console.error("Error during unpairing:", error);
-        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your account." });
+        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your account. Please try again." });
     }
   };
 
@@ -565,7 +547,7 @@ export default function AccountPage() {
               </Form>
             )}
           </CardContent>
-          {partner && (
+          {user?.partnerUid && (
             <CardFooter className="border-t pt-6">
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
@@ -578,8 +560,7 @@ export default function AccountPage() {
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This will unlink your accounts and you will stop sharing all items.
-                            This action cannot be undone, but you can invite them again later.
+                            This will unlink your account from your partner's. To fully reset the connection, your partner will need to unpair from their account as well.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
