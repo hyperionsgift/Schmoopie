@@ -12,6 +12,17 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+// Validate that Firebase config keys are present
+if (
+  !firebaseConfig.apiKey ||
+  firebaseConfig.apiKey.includes("REPLACE_WITH")
+) {
+  throw new Error(
+    "Your Firebase environment variables are not configured correctly in the .env file. Please make sure you have replaced the placeholder values with your actual Firebase project keys."
+  );
+}
+
+
 // Initialize Firebase
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
 const auth = getAuth(app);
