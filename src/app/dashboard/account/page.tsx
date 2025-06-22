@@ -319,8 +319,12 @@ export default function AccountPage() {
         }
 
         toast({ title: 'Profile Photo Updated!', description: 'Your new photo has been saved.' });
-    } catch (error) {
-        logAndToastError(error, 'handlePhotoChange', { title: 'Upload Failed' });
+    } catch (error: any) {
+        let description = "Could not upload the photo. Please try again.";
+        if (error.code === 'storage/unauthorized') {
+            description = "Photo upload failed due to a permission issue. Please check your Firebase Storage rules are set up correctly."
+        }
+        logAndToastError(error, 'handlePhotoChange', { title: 'Upload Failed', description: description });
     } finally {
         setIsPhotoUploading(false);
     }

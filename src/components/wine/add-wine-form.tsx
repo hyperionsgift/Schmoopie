@@ -152,10 +152,14 @@ export function AddWineForm() {
         
         router.push("/dashboard/wines");
 
-    } catch (error) {
+    } catch (error: any) {
+        let description = "Could not save the wine. Please try again.";
+        if (error.code === 'storage/unauthorized') {
+            description = "Photo upload failed due to a permission issue. Please check your Firebase Storage rules are set up correctly."
+        }
         logAndToastError(error, "onSubmit:addWine", {
-            title: "Error",
-            description: "Could not save the wine. Please try again."
+            title: "Error Saving Wine",
+            description: description,
         });
     } finally {
         setIsLoading(false);

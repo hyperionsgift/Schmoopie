@@ -177,10 +177,14 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
         
         router.push(`/dashboard/restaurants/${encodeURIComponent(values.venueName)}`);
 
-    } catch (error) {
+    } catch (error: any) {
+        let description = "Could not save the dish. Please try again.";
+        if (error.code === 'storage/unauthorized') {
+            description = "Photo upload failed due to a permission issue. Please check your Firebase Storage rules are set up correctly."
+        }
         logAndToastError(error, "onSubmit:addFood", {
-            title: "Error",
-            description: "Could not save the dish. Please try again."
+            title: "Error Logging Dish",
+            description: description,
         });
     } finally {
         setIsLoading(false);

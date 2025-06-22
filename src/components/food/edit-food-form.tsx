@@ -124,10 +124,14 @@ export function EditFoodForm({ experience, onFinished }: EditFoodFormProps) {
         
         onFinished();
 
-    } catch (error) {
+    } catch (error: any) {
+        let description = "Could not save your changes. Please try again.";
+        if (error.code === 'storage/unauthorized') {
+            description = "Photo upload failed due to a permission issue. Please check your Firebase Storage rules are set up correctly."
+        }
         logAndToastError(error, "onSubmit:editFood", {
-            title: "Error",
-            description: "Could not save your changes. Please try again."
+            title: "Error Updating Review",
+            description: description
         });
     } finally {
         setIsLoading(false);

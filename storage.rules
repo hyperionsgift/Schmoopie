@@ -1,0 +1,13 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // This generic rule allows any authenticated user to write to a folder matching their UID.
+    // This covers profile-pictures, wines, cocktails, and foods.
+    // Public read is allowed so that partners can see each other's images.
+    match /{folder}/{userId}/{allPaths=**} {
+      allow read;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+  }
+}
