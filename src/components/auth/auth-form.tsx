@@ -4,12 +4,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  signInWithPopup,
+  getRedirectResult,
+  signInWithRedirect,
   updateProfile,
   AuthErrorCodes,
 } from "firebase/auth";
@@ -63,6 +64,60 @@ export default function AuthForm({ mode }: AuthFormProps) {
       ...(mode === "signup" && { name: "" }),
     },
   });
+
+  useEffect(() => {
+    // This effect handles the result of the Google sign-in redirect.
+    // It runs when the component mounts (i.e., when the user is redirected back to this page).
+    setIsGoogleLoading(true);
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (result) {
+          // User successfully signed in.
+          const firebaseUser = result.user;
+          const userDocRef = doc(db, 'users', firebaseUser.uid);
+          const docSnap = await getDoc(userDocRef);
+
+          if (!docSnap.exists()) {
+            // New user, create their profile.
+            await setDoc(doc(db, "users", firebaseUser.uid), {
+                uid: firebaseUser.uid,
+                name: firebaseUser.displayName,
+                email: firebaseUser.email,
+                createdAt: serverTimestamp(),
+                coupleId: null,
+                profilePictureUrl: firebaseUser.photoURL,
+                preferences: {
+                  enableNotifications: true,
+                  theme: 'light'
+                }
+              });
+          }
+          toast({
+            title: "Login Successful",
+            description: "Redirecting to your dashboard...",
+          });
+          router.push("/dashboard");
+        } else {
+          // No redirect result, so this is a normal page load.
+          setIsGoogleLoading(false);
+        }
+      })
+      .catch((error) => {
+        // Handle any errors from the redirect.
+        console.error("Google sign-in error:", error);
+        let title = "Sign-In Failed";
+        let description = "An unexpected error occurred. Please try again.";
+
+        // You can add more specific error handling here if needed.
+        
+        toast({
+          variant: "destructive",
+          title: title,
+          description: description,
+        });
+        setIsGoogleLoading(false);
+      });
+  }, [router, toast]);
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
@@ -155,73 +210,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function handleGoogleSignIn() {
     setIsGoogleLoading(true);
-    try {
-      const userCredential = await signInWithPopup(auth, googleProvider);
-      const firebaseUser = userCredential.user;
-
-      const userDocRef = doc(db, 'users', firebaseUser.uid);
-      const docSnap = await getDoc(userDocRef);
-
-      if (!docSnap.exists()) {
-        // If the user is new, create their profile document in Firestore.
-        await setDoc(doc(db, "users", firebaseUser.uid), {
-            uid: firebaseUser.uid,
-            name: firebaseUser.displayName,
-            email: firebaseUser.email,
-            createdAt: serverTimestamp(),
-            coupleId: null,
-            profilePictureUrl: firebaseUser.photoURL,
-            preferences: {
-              enableNotifications: true,
-              theme: 'light'
-            }
-          });
-      }
-      toast({
-        title: "Login Successful",
-        description: "Redirecting to your dashboard...",
-      });
-      router.push("/dashboard");
-
-    } catch (error: any) {
-        console.error("Google sign-in error:", error);
-        let title = "Sign-In Failed";
-        let description = "An unexpected error occurred. Please try again.";
-        let duration: number | undefined = 9000;
-
-        switch (error.code) {
-            case 'auth/operation-not-allowed':
-                title = "Sign-In Method Disabled";
-                description = "Google Sign-In is not enabled for this project. Please enable it in the Firebase Authentication console under the 'Sign-in method' tab.";
-                break;
-            case 'auth/unauthorized-domain':
-                title = "Domain Not Authorized";
-                description = "This app's domain is not authorized for sign-in. Please add it to the authorized domains list in your Firebase Authentication settings.";
-                break;
-            case 'permission-denied':
-                title = "Firestore Security Issue";
-                description = "Could not access user data. Please ensure your Firestore security rules are configured correctly.";
-                break;
-            case 'auth/popup-blocked':
-                title = "Popup Blocked";
-                description = "The sign-in popup was blocked by your browser. Please allow popups for this site and try again.";
-                break;
-            case 'auth/popup-closed-by-user':
-                title = "Sign-In Cancelled";
-                description = "You closed the sign-in window before completing the process.";
-                duration = 5000;
-                break;
-        }
-      
+    // This function now just starts the redirect process.
+    // The result is handled by the useEffect hook when the user returns to the page.
+    await signInWithRedirect(auth, googleProvider).catch((error) => {
+        console.error("Google sign-in redirect initiation error:", error);
         toast({
-          variant: "destructive",
-          title: title,
-          description: description,
-          duration: duration,
+            variant: "destructive",
+            title: "Could not start sign-in process",
+            description: "An unexpected error occurred. Please check your network and try again.",
         });
-    } finally {
-      setIsGoogleLoading(false);
-    }
+        setIsGoogleLoading(false);
+    });
   }
 
   return (
