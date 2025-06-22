@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
@@ -22,40 +23,62 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { useUser } from '@/context/user-context';
+import { useUser, type User } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile, signOut } from 'firebase/auth';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, updateDoc } from 'firebase/firestore';
+import {
+  doc,
+  updateDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  serverTimestamp,
+  writeBatch,
+  onSnapshot,
+  limit,
+} from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
-// Mock data for partner - in a real app, this would come from a user context/store
-const MOCK_PARTNER = {
-  name: 'Jordan (Placeholder)',
-  email: 'partner@example.com',
-  profilePictureUrl: 'https://placehold.co/100x100.png',
+type Invitation = {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  recipientEmail: string;
+  status: 'pending' | 'accepted' | 'declined';
 };
 
 export default function AccountPage() {
   const [isInviteLoading, setIsInviteLoading] = useState(false);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+  const [isAccepting, setIsAccepting] = useState(false);
+  const [partner, setPartner] = useState<User | null>(null);
+  const [sentInvitation, setSentInvitation] = useState<Invitation | null>(null);
+  const [receivedInvitation, setReceivedInvitation] = useState<Invitation | null>(null);
+  
   const { user, setUser } = useUser();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  // 'pending', 'accepted', or null
-  const [invitationStatus, setInvitationStatus] = useState<
-    'pending' | 'accepted' | null
-  >(null);
-  const [inviteeEmail, setInviteeEmail] = useState<string | null>(null);
   const { toast } = useToast();
-
-  const isPaired = invitationStatus === 'accepted';
 
   const invitationForm = useForm<z.infer<typeof PartnerInvitationSchema>>({
     resolver: zodResolver(PartnerInvitationSchema),
@@ -76,23 +99,117 @@ export default function AccountPage() {
       profileForm.reset({ name: user.name ?? '' });
     }
   }, [user, profileForm]);
+  
+  useEffect(() => {
+    if (!user || !user.email) return;
+
+    // 1. Listen for partner data if paired
+    if (user.coupleId) {
+      const usersRef = collection(db, "users");
+      const partnerQuery = query(
+        usersRef,
+        where("coupleId", "==", user.coupleId),
+        where("uid", "!=", user.uid),
+        limit(1)
+      );
+      const unsubscribe = onSnapshot(partnerQuery, (snapshot) => {
+        if (!snapshot.empty) {
+          const partnerData = snapshot.docs[0].data() as User;
+          setPartner(partnerData);
+        } else {
+          setPartner(null);
+        }
+      });
+      return unsubscribe;
+    } else {
+      // Not paired, so clear partner and listen for invitations
+      setPartner(null);
+
+      // 2. Listen for invitations sent *by me*
+      const sentInvitesQuery = query(
+        collection(db, "invitations"),
+        where("senderUid", "==", user.uid),
+        where("status", "==", "pending"),
+        limit(1)
+      );
+      const unsubSent = onSnapshot(sentInvitesQuery, (snapshot) => {
+        if (!snapshot.empty) {
+          setSentInvitation(snapshot.docs[0].data() as Invitation);
+        } else {
+          setSentInvitation(null);
+        }
+      });
+
+      // 3. Listen for invitations sent *to me*
+      const receivedInvitesQuery = query(
+        collection(db, "invitations"),
+        where("recipientEmail", "==", user.email),
+        where("status", "==", "pending"),
+        limit(1)
+      );
+      const unsubReceived = onSnapshot(receivedInvitesQuery, (snapshot) => {
+        if (!snapshot.empty) {
+          const invitation = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
+          setReceivedInvitation(invitation);
+        } else {
+          setReceivedInvitation(null);
+        }
+      });
+
+      return () => {
+        unsubSent();
+        unsubReceived();
+      };
+    }
+  }, [user]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
+    if (!user || !user.email) {
+      toast({ variant: 'destructive', title: 'You must be logged in.' });
+      return;
+    }
+    if (values.email === user.email) {
+      toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
+      return;
+    }
     setIsInviteLoading(true);
-    setInviteeEmail(values.email);
+    
+    try {
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('email', '==', values.email), limit(1));
+      const querySnapshot = await getDocs(q);
 
-    // Simulate calling the sendPartnerInvitation Firebase Function
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-
-    // In a real app, you'd handle the function's response.
-    // We'll simulate the "request_sent" status.
-    setInvitationStatus('pending');
-    toast({
-      title: 'Invitation Sent!',
-      description: `Your invitation has been sent to ${values.email}.`,
-    });
-    invitationForm.reset();
-    setIsInviteLoading(false);
+      if (querySnapshot.empty) {
+        toast({ variant: 'destructive', title: 'User not found', description: 'No user exists with that email address.' });
+        return;
+      }
+      
+      const recipient = querySnapshot.docs[0].data();
+      if (recipient.coupleId) {
+        toast({ variant: 'destructive', title: 'User already paired', description: 'This user is already in a partnership.' });
+        return;
+      }
+      
+      await addDoc(collection(db, 'invitations'), {
+        senderUid: user.uid,
+        senderName: user.name,
+        recipientEmail: values.email,
+        recipientUid: recipient.uid,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      });
+      
+      toast({
+        title: 'Invitation Sent!',
+        description: `Your invitation has been sent to ${values.email}.`,
+      });
+      invitationForm.reset();
+    } catch (error) {
+      console.error('Error sending invitation:', error);
+      toast({ variant: 'destructive', title: 'Failed to send invitation' });
+    } finally {
+      setIsInviteLoading(false);
+    }
   }
 
   async function onProfileSubmit(values: z.infer<typeof ProfileSchema>) {
@@ -157,6 +274,68 @@ export default function AccountPage() {
         setIsPhotoUploading(false);
     }
   };
+  
+  const handleAcceptInvitation = async () => {
+    if (!user || !receivedInvitation) return;
+    setIsAccepting(true);
+
+    try {
+        const batch = writeBatch(db);
+        const newCoupleRef = doc(collection(db, "couples"));
+        const coupleId = newCoupleRef.id;
+
+        const senderRef = doc(db, "users", receivedInvitation.senderUid);
+        batch.update(senderRef, { coupleId });
+
+        const currentUserRef = doc(db, "users", user.uid);
+        batch.update(currentUserRef, { coupleId });
+
+        const invitationRef = doc(db, "invitations", receivedInvitation.id);
+        batch.update(invitationRef, { status: "accepted" });
+
+        await batch.commit();
+
+        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
+    } catch (error) {
+        console.error("Error accepting invitation:", error);
+        toast({ variant: "destructive", title: "Failed to accept invitation" });
+    } finally {
+        setIsAccepting(false);
+    }
+  };
+  
+  const handleDeclineInvitation = async () => {
+    if (!receivedInvitation) return;
+    try {
+      const invitationRef = doc(db, 'invitations', receivedInvitation.id);
+      await updateDoc(invitationRef, { status: 'declined' });
+      toast({ title: 'Invitation declined.' });
+    } catch (error) {
+      console.error('Error declining invitation:', error);
+      toast({ variant: 'destructive', title: 'Failed to decline invitation' });
+    }
+  };
+
+  const handleUnpair = async () => {
+    if (!user || !user.coupleId || !partner) return;
+    
+    try {
+        const batch = writeBatch(db);
+
+        const currentUserRef = doc(db, "users", user.uid);
+        batch.update(currentUserRef, { coupleId: null });
+
+        const partnerRef = doc(db, "users", partner.uid);
+        batch.update(partnerRef, { coupleId: null });
+
+        await batch.commit();
+
+        toast({ title: "Unpaired Successfully", description: "You are no longer connected to your partner." });
+    } catch (error) {
+        console.error("Error unpairing:", error);
+        toast({ variant: "destructive", title: "Failed to unpair." });
+    }
+  };
 
   const triggerFileInput = () => {
     fileInputRef.current?.click();
@@ -184,39 +363,56 @@ export default function AccountPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Heart className="text-primary" />
-              {isPaired ? 'Your Schmoopie' : 'Partner Invitation'}
+              {partner ? 'Your Schmoopie' : 'Partner Invitation'}
             </CardTitle>
             <CardDescription>
-              {isPaired
+              {partner
                 ? 'Your account is linked with your partner.'
                 : 'Invite your partner to start sharing your catalog.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {isPaired ? (
+            {partner ? (
               <div className="flex items-center gap-4">
                 <Avatar className="h-16 w-16">
                   <AvatarImage
-                    src={MOCK_PARTNER.profilePictureUrl ?? undefined}
+                    src={partner.profilePictureUrl ?? undefined}
                     alt="Partner's profile picture"
                   />
                   <AvatarFallback>
-                    {MOCK_PARTNER.name.charAt(0)}
+                    {partner.name ? partner.name.charAt(0) : '?'}
                   </AvatarFallback>
                 </Avatar>
                 <div>
-                  <p className="font-bold text-lg">{MOCK_PARTNER.name}</p>
+                  <p className="font-bold text-lg">{partner.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {MOCK_PARTNER.email}
+                    {partner.email}
                   </p>
                 </div>
               </div>
-            ) : invitationStatus === 'pending' ? (
+            ) : receivedInvitation ? (
+              <Card className="bg-muted/50 p-4">
+                <CardHeader className="p-2">
+                  <CardTitle className="text-lg">Invitation Received!</CardTitle>
+                  <CardDescription>
+                    <span className="font-semibold">{receivedInvitation.senderName}</span> has invited you to be their Schmoopie.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="p-2 flex flex-wrap gap-2">
+                  <Button onClick={handleAcceptInvitation} disabled={isAccepting}>
+                    {isAccepting ? <Loader2 className="animate-spin" /> : <><UserCheck /> Accept</>}
+                  </Button>
+                  <Button variant="outline" onClick={handleDeclineInvitation} disabled={isAccepting}>
+                    <ThumbsDown /> Decline
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : sentInvitation ? (
               <Alert>
                 <AlertTitle>Invitation Pending</AlertTitle>
                 <AlertDescription>
                   An invitation has been sent to{' '}
-                  <span className="font-semibold">{inviteeEmail}</span>. They
+                  <span className="font-semibold">{sentInvitation.recipientEmail}</span>. They
                   need to accept it from their account.
                 </AlertDescription>
               </Alert>
@@ -257,11 +453,29 @@ export default function AccountPage() {
               </Form>
             )}
           </CardContent>
-          {!isPaired && (
-            <CardFooter>
-              <p className="text-xs text-muted-foreground">
-                Once they accept, your accounts will be linked.
-              </p>
+          {partner && (
+            <CardFooter className="border-t pt-6">
+                <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                        <Button variant="destructive" className="ml-auto">
+                            <UserX className="w-4 h-4 mr-2" />
+                            Unpair from Partner
+                        </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This will unlink your accounts and you will stop sharing all items.
+                            This action cannot be undone, but you can invite them again later.
+                        </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction onClick={handleUnpair}>Unpair</AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </CardFooter>
           )}
         </Card>
@@ -289,7 +503,7 @@ export default function AccountPage() {
                     <AvatarFallback>{userInitial}</AvatarFallback>
                   </Avatar>
                   <div>
-                    <Button variant="outline" size="sm" onClick={triggerFileInput} disabled={isPhotoUploading}>
+                    <Button type="button" variant="outline" size="sm" onClick={triggerFileInput} disabled={isPhotoUploading}>
                         {isPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Change Photo'}
                     </Button>
                     <p className="text-xs text-muted-foreground mt-2">
