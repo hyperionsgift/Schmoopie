@@ -1,3 +1,4 @@
+
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,14 +17,16 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, MapPin } from "lucide-react";
+import { Loader2, MapPin, Sparkles } from "lucide-react";
 import { CreateRestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
+import { getRestaurantLocation } from "@/ai/flows/get-restaurant-location";
 
 export function CreateRestaurantForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
+  const [isAiLocationLoading, setIsAiLocationLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
 
@@ -35,6 +38,8 @@ export function CreateRestaurantForm() {
       locationState: "",
     },
   });
+
+  const venueNameValue = form.watch("venueName");
 
   const handleFetchLocation = () => {
     if (!navigator.geolocation) {
@@ -77,6 +82,30 @@ export function CreateRestaurantForm() {
     );
   }
 
+  const handleAiFetchLocation = async () => {
+    const venueName = form.getValues("venueName");
+    if (!venueName) {
+      toast({ variant: 'destructive', title: "Please enter a restaurant name first."});
+      return;
+    }
+
+    setIsAiLocationLoading(true);
+    try {
+      toast({ title: "Asking AI...", description: "Looking up location details for this restaurant."});
+      const result = await getRestaurantLocation({ venueName });
+      if(result) {
+        form.setValue("locationCity", result.locationCity, { shouldValidate: true });
+        form.setValue("locationState", result.locationState, { shouldValidate: true });
+        toast({ title: "Location Found!", description: "The city and state have been filled in."});
+      }
+    } catch(error) {
+      console.error("Error fetching AI location:", error);
+      toast({ variant: "destructive", title: "AI Lookup Failed", description: "Could not find a location for that restaurant."});
+    } finally {
+      setIsAiLocationLoading(false);
+    }
+  }
+
   function onSubmit(values: z.infer<typeof CreateRestaurantSchema>) {
     setIsLoading(true);
     // Instead of saving, we redirect to the "add dish" page.
@@ -111,10 +140,16 @@ export function CreateRestaurantForm() {
             />
              <div className="space-y-2">
                 <FormLabel>Location</FormLabel>
-                <Button type="button" variant="outline" size="sm" onClick={handleFetchLocation} disabled={isLocationLoading}>
-                    {isLocationLoading ? <Loader2 className="animate-spin" /> : <MapPin />}
-                    Use Current Location
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" size="sm" onClick={handleFetchLocation} disabled={isLocationLoading || isAiLocationLoading}>
+                        {isLocationLoading ? <Loader2 className="animate-spin" /> : <MapPin />}
+                        Use Current Location
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={handleAiFetchLocation} disabled={!venueNameValue || isAiLocationLoading || isLocationLoading}>
+                        {isAiLocationLoading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                        AI Find Location
+                    </Button>
+                </div>
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <FormField
@@ -148,8 +183,8 @@ export function CreateRestaurantForm() {
         </Card>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => router.push('/dashboard/food')}>Cancel</Button>
-          <Button type="submit" disabled={isLoading || isLocationLoading}>
-            {isLoading || isLocationLoading ? <Loader2 className="animate-spin" /> : "Next: Add Dish"}
+          <Button type="submit" disabled={isLoading || isLocationLoading || isAiLocationLoading}>
+            {isLoading || isLocationLoading || isAiLocationLoading ? <Loader2 className="animate-spin" /> : "Next: Add Dish"}
           </Button>
         </div>
       </form>
