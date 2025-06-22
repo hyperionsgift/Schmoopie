@@ -19,6 +19,13 @@ export const ProfileSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters long." }),
 });
 
+export const SignificantDateSchema = z.object({
+  title: z.string().min(2, { message: "Title must be at least 2 characters." }),
+  date: z.date({
+    required_error: "A date is required.",
+  }),
+});
+
 export const WineSchema = z.object({
   wineName: z.string().min(1, 'Wine name is required'),
   winery: z.string().min(1, 'Winery is required'),

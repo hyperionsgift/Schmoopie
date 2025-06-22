@@ -23,9 +23,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, Calendar as CalendarIcon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
+import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser, type User } from '@/context/user-context';
@@ -44,6 +44,8 @@ import {
   writeBatch,
   onSnapshot,
   limit,
+  deleteDoc,
+  type Timestamp,
 } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import {
@@ -57,6 +59,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
 
 type Invitation = {
   id: string;
@@ -64,6 +71,13 @@ type Invitation = {
   senderName: string;
   recipientEmail: string;
   status: 'pending' | 'accepted' | 'declined';
+};
+
+type SignificantDate = {
+  id: string;
+  title: string;
+  date: Timestamp;
+  coupleId: string;
 };
 
 export default function AccountPage() {
@@ -74,6 +88,10 @@ export default function AccountPage() {
   const [partner, setPartner] = useState<User | null>(null);
   const [sentInvitation, setSentInvitation] = useState<Invitation | null>(null);
   const [receivedInvitation, setReceivedInvitation] = useState<Invitation | null>(null);
+  const [significantDates, setSignificantDates] = useState<SignificantDate[]>([]);
+  const [isDatesLoading, setIsDatesLoading] = useState(true);
+  const [isSubmittingDate, setIsSubmittingDate] = useState(false);
+  const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
@@ -94,6 +112,14 @@ export default function AccountPage() {
     },
   });
 
+  const dateForm = useForm<z.infer<typeof SignificantDateSchema>>({
+    resolver: zodResolver(SignificantDateSchema),
+    defaultValues: {
+      title: "",
+      date: undefined,
+    },
+  });
+
   useEffect(() => {
     if (user) {
       profileForm.reset({ name: user.name ?? '' });
@@ -103,7 +129,6 @@ export default function AccountPage() {
   useEffect(() => {
     if (!user) return;
 
-    // 1. Listen for partner data if paired
     if (user.coupleId) {
       const usersRef = collection(db, "users");
       const partnerQuery = query(
@@ -125,10 +150,8 @@ export default function AccountPage() {
       });
       return unsubscribe;
     } else {
-      // Not paired, so clear partner and listen for invitations
       setPartner(null);
 
-      // 2. Listen for invitations sent *by me*
       const sentInvitesQuery = query(
         collection(db, "invitations"),
         where("senderUid", "==", user.uid),
@@ -145,7 +168,6 @@ export default function AccountPage() {
         console.error("Error fetching sent invitations:", error);
       });
 
-      // 3. Listen for invitations sent *to me*
       const receivedInvitesQuery = query(
         collection(db, "invitations"),
         where("recipientUid", "==", user.uid),
@@ -169,6 +191,33 @@ export default function AccountPage() {
       };
     }
   }, [user, toast]);
+
+  useEffect(() => {
+    if (!user?.coupleId) {
+        setSignificantDates([]);
+        setIsDatesLoading(false);
+        return;
+    }
+
+    setIsDatesLoading(true);
+    const datesQuery = query(
+      collection(db, "significant_dates"),
+      where("coupleId", "==", user.coupleId)
+    );
+
+    const unsubscribe = onSnapshot(datesQuery, (snapshot) => {
+      const datesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SignificantDate));
+      datesData.sort((a, b) => a.date.toMillis() - b.date.toMillis());
+      setSignificantDates(datesData);
+      setIsDatesLoading(false);
+    }, (error) => {
+      console.error("Error fetching significant dates:", error);
+      toast({ variant: 'destructive', title: 'Error fetching dates' });
+      setIsDatesLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user?.coupleId, toast]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
     if (!user || !user.email) {
@@ -344,6 +393,40 @@ export default function AccountPage() {
     }
   };
 
+  async function onDateSubmit(values: z.infer<typeof SignificantDateSchema>) {
+    if (!user?.coupleId) {
+        toast({ variant: 'destructive', title: 'You must be paired to add dates.' });
+        return;
+    }
+    setIsSubmittingDate(true);
+    try {
+        await addDoc(collection(db, "significant_dates"), {
+            title: values.title,
+            date: values.date,
+            coupleId: user.coupleId,
+            createdAt: serverTimestamp(),
+        });
+        toast({ title: "Date added!", description: `${values.title} has been saved.` });
+        dateForm.reset();
+        setIsDateDialogOpen(false);
+    } catch (error) {
+        console.error('Error adding date:', error);
+        toast({ variant: 'destructive', title: 'Failed to add date' });
+    } finally {
+        setIsSubmittingDate(false);
+    }
+  }
+
+  async function handleDeleteDate(dateId: string) {
+    try {
+        await deleteDoc(doc(db, 'significant_dates', dateId));
+        toast({ title: 'Date removed' });
+    } catch (error) {
+        console.error('Error removing date:', error);
+        toast({ variant: 'destructive', title: 'Failed to remove date' });
+    }
+  }
+
   const triggerFileInput = () => {
     fileInputRef.current?.click();
   };
@@ -361,7 +444,7 @@ export default function AccountPage() {
   const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
 
   return (
-    <main className="flex-1 p-4 md:p-8 space-y-4">
+    <main className="flex-1 p-4 md:p-8 space-y-8">
       <div className="flex items-center">
         <h1 className="font-headline text-3xl font-bold">Account Settings</h1>
       </div>
@@ -561,6 +644,145 @@ export default function AccountPage() {
           </CardFooter>
         </Card>
       </div>
+
+      {user?.coupleId && (
+        <div className="max-w-4xl">
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <CalendarDays className="text-primary" />
+                        Significant Dates
+                    </CardTitle>
+                    <CardDescription>
+                        Keep track of your special anniversaries, birthdays, and milestones.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {isDatesLoading ? (
+                        <div className="flex justify-center items-center h-24">
+                            <Loader2 className="h-8 w-8 animate-spin" />
+                        </div>
+                    ) : significantDates.length > 0 ? (
+                        <ul className="space-y-4">
+                            {significantDates.map((d) => (
+                                <li key={d.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                                    <div>
+                                        <p className="font-semibold">{d.title}</p>
+                                        <p className="text-sm text-muted-foreground">{format(d.date.toDate(), "PPP")}</p>
+                                    </div>
+                                    <AlertDialog>
+                                        <AlertDialogTrigger asChild>
+                                            <Button variant="ghost" size="icon" className='h-8 w-8'>
+                                                <Trash2 className="h-4 w-4 text-destructive/70 hover:text-destructive" />
+                                            </Button>
+                                        </AlertDialogTrigger>
+                                        <AlertDialogContent>
+                                            <AlertDialogHeader>
+                                                <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                <AlertDialogDescription>
+                                                    This will permanently delete the date for "{d.title}".
+                                                </AlertDialogDescription>
+                                            </AlertDialogHeader>
+                                            <AlertDialogFooter>
+                                                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                <AlertDialogAction onClick={() => handleDeleteDate(d.id)}>Delete</AlertDialogAction>
+                                            </AlertDialogFooter>
+                                        </AlertDialogContent>
+                                    </AlertDialog>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <div className="text-center py-8">
+                            <p className="text-muted-foreground">No significant dates added yet.</p>
+                        </div>
+                    )}
+                </CardContent>
+                <CardFooter>
+                     <Dialog open={isDateDialogOpen} onOpenChange={setIsDateDialogOpen}>
+                        <DialogTrigger asChild>
+                            <Button className="ml-auto">
+                                <PlusCircle className="mr-2 h-4 w-4" />
+                                Add Date
+                            </Button>
+                        </DialogTrigger>
+                        <DialogContent>
+                            <DialogHeader>
+                                <DialogTitle>Add a Significant Date</DialogTitle>
+                                <DialogDescription>
+                                    Add a new anniversary, birthday, or other milestone.
+                                </DialogDescription>
+                            </DialogHeader>
+                            <Form {...dateForm}>
+                                <form onSubmit={dateForm.handleSubmit(onDateSubmit)} className="space-y-4 py-4">
+                                    <FormField
+                                        control={dateForm.control}
+                                        name="title"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormLabel>Title</FormLabel>
+                                                <FormControl>
+                                                    <Input placeholder="e.g., Our Anniversary" {...field} />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={dateForm.control}
+                                        name="date"
+                                        render={({ field }) => (
+                                            <FormItem className="flex flex-col">
+                                                <FormLabel>Date</FormLabel>
+                                                <Popover>
+                                                    <PopoverTrigger asChild>
+                                                        <FormControl>
+                                                            <Button
+                                                                variant={"outline"}
+                                                                className={cn(
+                                                                    "w-full pl-3 text-left font-normal",
+                                                                    !field.value && "text-muted-foreground"
+                                                                )}
+                                                            >
+                                                                {field.value ? (
+                                                                    format(field.value, "PPP")
+                                                                ) : (
+                                                                    <span>Pick a date</span>
+                                                                )}
+                                                                <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
+                                                            </Button>
+                                                        </FormControl>
+                                                    </PopoverTrigger>
+                                                    <PopoverContent className="w-auto p-0" align="start">
+                                                        <Calendar
+                                                            mode="single"
+                                                            selected={field.value}
+                                                            onSelect={field.onChange}
+                                                            disabled={(date) =>
+                                                                date > new Date() || date < new Date("1900-01-01")
+                                                            }
+                                                            initialFocus
+                                                        />
+                                                    </PopoverContent>
+                                                </Popover>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <DialogFooter>
+                                        <Button type="submit" disabled={isSubmittingDate}>
+                                            {isSubmittingDate && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                            Save Date
+                                        </Button>
+                                    </DialogFooter>
+                                </form>
+                            </Form>
+                        </DialogContent>
+                    </Dialog>
+                </CardFooter>
+            </Card>
+        </div>
+      )}
     </main>
   );
 }
