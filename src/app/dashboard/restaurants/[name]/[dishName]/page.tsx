@@ -255,7 +255,7 @@ export default function DishDetailPage() {
                                                 ))}
                                             </div>
                                             <p className="text-sm text-muted-foreground mt-4">{exp.notes || "No notes provided."}</p>
-                                            <p className="text-xs text-muted-foreground/80 mt-2">{exp.createdAt.toDate().toLocaleDateString()}</p>
+                                            <p className="text-xs text-muted-foreground/80 mt-2">{exp.createdAt ? exp.createdAt.toDate().toLocaleDateString() : '...'}</p>
                                         </div>
                                         {user?.uid === exp.userId && (
                                             <div className="absolute top-2 right-2 flex gap-1">

@@ -119,7 +119,7 @@ export function CocktailList() {
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {cocktail.createdAt.toDate().toLocaleDateString()}
+                {cocktail.createdAt ? cocktail.createdAt.toDate().toLocaleDateString() : '...'}
               </TableCell>
             </TableRow>
           ))}

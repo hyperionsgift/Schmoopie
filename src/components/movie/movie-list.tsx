@@ -1,3 +1,4 @@
+
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,7 +47,7 @@ export function MovieList({ movies }: MovieListProps) {
                     </div>
                     <div className="flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5" />
-                        <span>{movie.createdAt.toDate().toLocaleDateString()}</span>
+                        <span>{movie.createdAt ? movie.createdAt.toDate().toLocaleDateString() : '...'}</span>
                     </div>
                 </div>
               </div>

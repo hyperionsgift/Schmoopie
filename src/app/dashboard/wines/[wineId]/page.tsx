@@ -129,11 +129,14 @@ export default function WineDetailPage() {
         if (!wine) return;
         setIsDeleting(true);
         try {
+            // Firestore doesn't support deleting subcollections directly from the client.
+            // We need to query the documents and delete them in a batch.
             const experiencesQuery = collection(db, "wines", wine.id, "experiences");
             const expSnapshot = await getDocs(experiencesQuery);
             const batch = writeBatch(db);
             expSnapshot.forEach(doc => batch.delete(doc.ref));
             
+            // Delete the main wine document
             batch.delete(doc(db, "wines", wine.id));
             
             await batch.commit();
@@ -160,6 +163,7 @@ export default function WineDetailPage() {
                 updatedAt: serverTimestamp()
             }, { merge: true });
 
+            // Also update the summary on the parent document for quick display on the list.
             const wineRef = doc(db, 'wines', wine.id);
             await updateDoc(wineRef, {
                 [`ratingsSummary.${user.uid}`]: {
@@ -254,7 +258,7 @@ export default function WineDetailPage() {
                                                 ))}
                                             </div>
                                             {exp.notes && <p className="text-sm text-muted-foreground mt-4 whitespace-pre-wrap">{exp.notes}</p>}
-                                            <p className="text-xs text-muted-foreground/80 mt-2">Last updated: {exp.updatedAt.toDate().toLocaleDateString()}</p>
+                                            <p className="text-xs text-muted-foreground/80 mt-2">Last updated: {exp.updatedAt ? exp.updatedAt.toDate().toLocaleDateString() : '...'}</p>
                                         </div>
                                     </div>
                                 ))

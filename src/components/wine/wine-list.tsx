@@ -150,7 +150,7 @@ export function WineList() {
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {wine.createdAt.toDate().toLocaleDateString()}
+                {wine.createdAt ? wine.createdAt.toDate().toLocaleDateString() : '...'}
               </TableCell>
             </TableRow>
           ))}
