@@ -4,6 +4,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // HELPER FUNCTIONS
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -20,26 +21,28 @@ service cloud.firestore {
           resource.data.coupleId != null && userDoc.data.coupleId == resource.data.coupleId
       );
     }
+    
+    // A user is considered unpaired if their partnerUid field doesn't exist or is null.
+    function isUnpaired(userDoc) {
+      return !('partnerUid' in userDoc.data) || userDoc.data.partnerUid == null;
+    }
 
+    // A user is considered paired with the person making the request
+    function isPairedWithRequester(userDoc) {
+      return 'partnerUid' in userDoc.data && userDoc.data.partnerUid == request.auth.uid;
+    }
+
+    // COLLECTION RULES
     match /users/{userId} {
       allow create: if isAuthenticated() && isOwner(userId);
       allow get, list: if isAuthenticated();
       allow delete: if isAuthenticated() && isOwner(userId);
-
       allow update: if isAuthenticated() && (
-        // Allow a user to update their own document. This is the key to getting unstuck.
-        // The application logic is responsible for what fields can be changed.
-        isOwner(userId) ||
-
-        // Allow a user to update their partner's document, ONLY for pairing/unpairing.
-        (
+        isOwner(userId) || (
+          // Allow updates for pairing/unpairing only
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
-          (
-            // Case A: Initial Pairing. The target must be unpaired.
-            resource.data.partnerUid == null ||
-            // Case B: Unpairing. The person being updated must be the requester's partner.
-            resource.data.partnerUid == request.auth.uid
-          )
+          // And only if the user being updated is unpaired (for pairing) OR is paired with the requester (for unpairing)
+          (isUnpaired(resource) || isPairedWithRequester(resource))
         )
       );
     }
@@ -49,10 +52,50 @@ service cloud.firestore {
       allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
     }
     
-    match /wines/{itemId} {
+    match /error_logs/{logId} {
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      // In a production app, this should be restricted to admin users.
+      allow read: if isAuthenticated();
+      allow update, delete: if false;
+    }
+
+    match /wines/{wineId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canAccessSharedItem();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+      allow read: if isAuthenticated() && canAccessSharedItem();
+      allow delete: if isAuthenticated() && isOwner(resource.data.userId);
+
+      // Allow updates to the main wine doc only by the original creator 
+      // OR for anyone in the couple to update the ratingsSummary
+      allow update: if isAuthenticated() && (
+        isOwner(resource.data.userId) || 
+        (canAccessSharedItem() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingsSummary']))
+      );
+
+      match /experiences/{userId} {
+        function canAccessParentWine() {
+          let wineDoc = get(/databases/$(database)/documents/wines/$(wineId));
+          let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+          
+          // Allow access if the user is the direct owner of the wine
+          if (wineDoc.data.userId == request.auth.uid) {
+            return true;
+          }
+
+          // Allow access if the user is a coupled partner
+          if (wineDoc.data.coupleId != null) {
+            return wineDoc.data.coupleId == userDoc.data.coupleId;
+          }
+
+          return false;
+        }
+
+        // Only the user themselves can create or edit their own experience document.
+        allow create, update: if isAuthenticated() && isOwner(userId) && canAccessParentWine();
+        allow read: if isAuthenticated() && canAccessParentWine();
+        // A user should not be able to delete just one experience.
+        // They can edit it or delete the entire wine entry.
+        allow delete: if false;
+      }
     }
 
     match /cocktails/{itemId} {
@@ -75,8 +118,8 @@ service cloud.firestore {
 
     match /todos/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canAccessSharedItem();
-      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+      // Both partners can read, update, and delete shared tasks
+      allow read, update, delete: if isAuthenticated() && canAccessSharedItem();
     }
 
     match /significant_dates/{dateId} {
