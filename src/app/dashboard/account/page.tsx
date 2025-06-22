@@ -22,12 +22,15 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { User, Mail, LogOut, Heart, Loader2, Send, Save } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser } from '@/context/user-context';
+import { auth } from '@/lib/firebase';
+import { updateProfile, signOut } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
 
 // Mock data for partner - in a real app, this would come from a user context/store
 const MOCK_PARTNER = {
@@ -40,6 +43,7 @@ export default function AccountPage() {
   const [isInviteLoading, setIsInviteLoading] = useState(false);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
   const { user, setUser } = useUser();
+  const router = useRouter();
   // 'pending', 'accepted', or null
   const [invitationStatus, setInvitationStatus] = useState<
     'pending' | 'accepted' | null
@@ -59,12 +63,14 @@ export default function AccountPage() {
   const profileForm = useForm<z.infer<typeof ProfileSchema>>({
     resolver: zodResolver(ProfileSchema),
     defaultValues: {
-      name: user.name,
+      name: user?.name ?? '',
     },
   });
 
   useEffect(() => {
-    profileForm.reset({ name: user.name });
+    if (user) {
+      profileForm.reset({ name: user.name ?? '' });
+    }
   }, [user, profileForm]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
@@ -86,15 +92,46 @@ export default function AccountPage() {
   }
 
   async function onProfileSubmit(values: z.infer<typeof ProfileSchema>) {
+    if (!auth.currentUser) {
+      toast({ variant: 'destructive', title: 'Not authenticated' });
+      return;
+    }
+    
     setIsProfileLoading(true);
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-    setUser({ ...user, name: values.name });
-    toast({
-      title: 'Profile Updated',
-      description: 'Your name has been successfully changed.',
-    });
-    setIsProfileLoading(false);
+    try {
+      await updateProfile(auth.currentUser, { displayName: values.name });
+      
+      if (user) {
+          setUser({ ...user, name: values.name });
+      }
+
+      toast({
+        title: 'Profile Updated',
+        description: 'Your name has been successfully changed.',
+      });
+    } catch (error) {
+       toast({
+        variant: 'destructive',
+        title: 'Error updating profile',
+        description: 'Could not update your profile. Please try again.',
+      });
+      console.error('Profile update error:', error);
+    } finally {
+      setIsProfileLoading(false);
+    }
   }
+
+  const handleLogout = async () => {
+    try {
+      await signOut(auth);
+      router.push('/login');
+    } catch (error) {
+      console.error("Error signing out: ", error);
+      toast({ variant: 'destructive', title: 'Logout Failed' });
+    }
+  };
+
+  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
 
   return (
     <main className="flex-1 p-4 md:p-8 space-y-4">
@@ -198,10 +235,10 @@ export default function AccountPage() {
                 <div className="flex items-center gap-4">
                   <Avatar className="h-16 w-16">
                     <AvatarImage
-                      src={user.profilePictureUrl ?? undefined}
+                      src={user?.profilePictureUrl ?? undefined}
                       alt="Your profile picture"
                     />
-                    <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                    <AvatarFallback>{userInitial}</AvatarFallback>
                   </Avatar>
                   <div>
                     <Button variant="outline" size="sm">
@@ -230,7 +267,7 @@ export default function AccountPage() {
                   <FormControl>
                     <div className="relative">
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input value={user.email} readOnly className="pl-10" />
+                      <Input value={user?.email ?? 'Loading...'} readOnly className="pl-10" />
                     </div>
                   </FormControl>
                 </FormItem>
@@ -248,7 +285,7 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6">
-            <Button variant="destructive" className="ml-auto">
+            <Button variant="destructive" className="ml-auto" onClick={handleLogout}>
               <LogOut className="w-4 h-4 mr-2" />
               Log Out
             </Button>

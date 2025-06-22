@@ -1,34 +1,50 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { createContext, useState, useContext } from 'react';
+import { createContext, useState, useContext, useEffect } from 'react';
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
 
-// This is a placeholder. In a real app, you'd have a more robust User type.
-interface User {
-    name: string;
-    email: string;
+export interface User {
+    uid: string;
+    name: string | null;
+    email: string | null;
     profilePictureUrl: string | null;
 }
 
 interface UserContextType {
-    user: User;
-    setUser: (user: User) => void;
+    user: User | null;
+    setUser: (user: User | null) => void;
+    isLoading: boolean;
 }
-
-const MOCK_USER_DATA: User = {
-  name: 'Alex (Placeholder)',
-  email: 'user@example.com',
-  profilePictureUrl: null,
-};
-
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
 
 export function UserProvider({ children }: { children: ReactNode }) {
-    const [user, setUser] = useState<User>(MOCK_USER_DATA);
+    const [user, setUser] = useState<User | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+
+    useEffect(() => {
+        const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
+            if (firebaseUser) {
+                const { uid, displayName, email, photoURL } = firebaseUser;
+                setUser({
+                    uid,
+                    name: displayName,
+                    email,
+                    profilePictureUrl: photoURL,
+                });
+            } else {
+                setUser(null);
+            }
+            setIsLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, []);
 
     return (
-        <UserContext.Provider value={{ user, setUser }}>
+        <UserContext.Provider value={{ user, setUser, isLoading }}>
             {children}
         </UserContext.Provider>
     );

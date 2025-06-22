@@ -9,7 +9,7 @@ import {
   Settings,
   Menu,
   LogOut,
-  User,
+  User as UserIcon,
 } from 'lucide-react';
 import {
   Sheet,
@@ -19,7 +19,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useState } from 'react';
 import {
@@ -32,6 +32,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useUser } from '@/context/user-context';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
 
 
 const navItems = [
@@ -44,8 +46,20 @@ const navItems = [
 
 export function AppHeader() {
     const pathname = usePathname();
+    const router = useRouter();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const { user } = useUser();
+
+    const handleLogout = async () => {
+      try {
+        await signOut(auth);
+        router.push('/login');
+      } catch (error) {
+        console.error("Error signing out: ", error);
+      }
+    };
+
+    const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
 
     return (
         <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:h-[60px] sm:justify-end sm:px-6">
@@ -108,8 +122,8 @@ export function AppHeader() {
               <DropdownMenuTrigger asChild>
                   <Button variant="secondary" size="icon" className="rounded-full">
                       <Avatar className="h-8 w-8">
-                          <AvatarImage src={user.profilePictureUrl ?? undefined} alt="User's profile picture" />
-                          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                          <AvatarImage src={user?.profilePictureUrl ?? undefined} alt="User's profile picture" />
+                          <AvatarFallback>{userInitial}</AvatarFallback>
                       </Avatar>
                       <span className="sr-only">Toggle user menu</span>
                   </Button>
@@ -119,12 +133,12 @@ export function AppHeader() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
                       <Link href="/dashboard/account">
-                          <User className="mr-2 h-4 w-4" />
+                          <UserIcon className="mr-2 h-4 w-4" />
                           <span>Profile</span>
                       </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem>
+                  <DropdownMenuItem onClick={handleLogout}>
                       <LogOut className="mr-2 h-4 w-4" />
                       <span>Log Out</span>
                   </DropdownMenuItem>

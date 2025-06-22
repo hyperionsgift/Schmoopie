@@ -5,6 +5,13 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  updateProfile,
+  AuthErrorCodes,
+} from "firebase/auth";
+import { auth } from "@/lib/firebase";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -43,21 +50,70 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
-    // Placeholder for actual Firebase authentication
-    console.log("Form submitted:", values);
-
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1500));
-
-    // In a real app, handle success/error from Firebase
-    // For now, we'll simulate success and redirect
-    toast({
-      title: mode === "login" ? "Login Successful" : "Account Created",
-      description: "Redirecting to your dashboard...",
-    });
     
-    setIsLoading(false);
-    router.push("/dashboard");
+    try {
+      if (mode === 'signup') {
+        const signUpValues = values as z.infer<typeof SignUpSchema>;
+        await createUserWithEmailAndPassword(auth, signUpValues.email, signUpValues.password);
+        
+        if (auth.currentUser) {
+          await updateProfile(auth.currentUser, {
+            displayName: signUpValues.name,
+          });
+        }
+        
+        toast({
+          title: "Account Created",
+          description: "Redirecting to your dashboard...",
+        });
+      } else {
+        await signInWithEmailAndPassword(auth, values.email, values.password);
+        toast({
+          title: "Login Successful",
+          description: "Redirecting to your dashboard...",
+        });
+      }
+      router.push("/dashboard");
+
+    } catch (error: any) {
+      console.error("Authentication error:", error);
+      let title = "An error occurred";
+      let description = "Please try again.";
+
+      if (error.code) {
+        switch (error.code) {
+          case AuthErrorCodes.INVALID_EMAIL:
+            title = "Invalid Email";
+            description = "Please enter a valid email address.";
+            break;
+          case AuthErrorCodes.EMAIL_EXISTS:
+            title = "Email Already in Use";
+            description = "An account with this email already exists. Please log in.";
+            break;
+          case AuthErrorCodes.WEAK_PASSWORD:
+            title = "Weak Password";
+            description = "Your password should be at least 6 characters long.";
+            break;
+          case 'auth/user-not-found':
+          case 'auth/wrong-password':
+          case 'auth/invalid-credential':
+             title = "Invalid Credentials";
+             description = "The email or password you entered is incorrect.";
+             break;
+          default:
+            title = "Authentication Failed";
+            description = error.message;
+        }
+      }
+      
+      toast({
+        variant: "destructive",
+        title: title,
+        description: description,
+      });
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   return (
