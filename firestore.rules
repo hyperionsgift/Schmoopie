@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -18,29 +17,31 @@ service cloud.firestore {
     function isPairedWith(otherUserId) {
         let currentUserDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
         let otherUserDoc = get(/databases/$(database)/documents/users/$(otherUserId));
-        return currentUserDoc.data.coupleId != null && currentUserDoc.data.coupleId == otherUserDoc.data.coupleId;
+        // Ensure otherUserDoc is not null before accessing .data
+        return otherUserDoc != null && currentUserDoc.data.coupleId != null && currentUserDoc.data.coupleId == otherUserDoc.data.coupleId;
     }
 
+    // Helper function to check if the user has access to a shared item for read/delete
+    function canReadOrDeleteSharedItem() {
+      return isOwner(resource.data.userId) || (resource.data.coupleId != null && resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId);
+    }
+    
     // Rules for the 'users' collection
     match /users/{userId} {
         // Anyone can create their own user document during sign-up
         allow create: if isAuthenticated() && isOwner(userId);
 
-        // A user can read their own document, or their partner's document
-        allow read: if isAuthenticated() && (isOwner(userId) || isPairedWith(userId));
-      
-        // A user can update their own name or profile picture
-        // A user can also update their own or their partner's coupleId (for pairing/unpairing)
-        allow update: if isAuthenticated() && 
+        // A user can read their own document, or their partner's document.
+        // A user can also be looked up by email for invitations.
+        allow get, list: if isAuthenticated();
+
+        // A user can update their own name or profile picture.
+        // A user can also update their own or their partner's coupleId (for pairing/unpairing).
+        allow update: if isAuthenticated() &&
                       (
                         (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
                         ((isOwner(userId) || isPairedWith(userId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']))
                       );
-    }
-    
-    // Allow logged-in users to query the users collection by email to find a partner
-    match /users/{userId} {
-      allow list: if isAuthenticated();
     }
 
     // Rules for the 'invitations' collection
@@ -52,22 +53,38 @@ service cloud.firestore {
         allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
     }
 
-    // Rules for shared data collections (wines, cocktails, foods, movies, todos)
-    match /{collection}/{itemId} where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos'] {
-      // Anyone authenticated can create an item
-      allow create: if isAuthenticated();
+    // --- Rules for Shared Data Collections ---
 
-      // Users can read items if they are the owner OR if they are part of the same couple
-      allow read: if isAuthenticated() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId));
-      
-      // Only the original creator of an item can update it
+    match /wines/{itemId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
-
-      // Users can delete items if they are the owner OR if they are part of the same couple.
-      // This allows a partner to delete an entire restaurant or dish log.
-      allow delete: if isAuthenticated() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId));
     }
-    
+
+    match /cocktails/{itemId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+    }
+
+    match /foods/{itemId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+    }
+
+    match /movies/{itemId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+    }
+
+    match /todos/{itemId} {
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
+      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow update: if isAuthenticated() && isOwner(resource.data.userId);
+    }
+
     // Rules for significant dates, which are always tied to a couple
     match /significant_dates/{dateId} {
        // A user can create a date only if they have a coupleId and it matches the date's coupleId
