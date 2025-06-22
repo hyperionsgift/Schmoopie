@@ -13,50 +13,46 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
     
-    // Checks if a user document exists AND that the user is not already paired.
-    function userExistsAndIsNotPaired(userId) {
-      let userDoc = get(/databases/$(database)/documents/users/$(userId));
-      return exists(/databases/$(database)/documents/users/$(userId)) && userDoc.data.coupleId == null;
+    function canAccessSharedItem(item) {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      if (item.coupleId != null) {
+        return userDoc.coupleId == item.coupleId;
+      }
+      return isOwner(item.userId);
     }
     
-    // Checks if the requesting user has access to a shared item.
-    // An item is accessible if it belongs to the user OR if it belongs to a couple the user is part of.
-    function canAccessSharedItem(itemData) {
-        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        // User has access if the item has a coupleId that matches the user's coupleId
-        // OR if the user is the direct owner (which handles pre-pairing items).
-        return (itemData.coupleId != null && itemData.coupleId == userDoc.coupleId) || isOwner(itemData.userId);
-    }
-
     // --- Document Rules ---
     match /users/{userId} {
       allow read: if isUserAuthenticated();
       allow create: if isOwner(userId);
-      // A user can update their own doc. A partner can also update it to unpair.
-      allow update: if isOwner(userId) || 
-                      (get(/databases/$(database)/documents/users/$(userId)).data.partnerUid == request.auth.uid);
+      allow update: if isOwner(userId) || get(/databases/$(database)/documents/users/$(userId)).data.partnerUid == request.auth.uid;
+      allow delete: if isOwner(userId);
     }
 
     match /invitations/{invitationId} {
-      // Allow reading invitations if the user is the sender or recipient AND the invite is pending.
+      // A user can read an invitation if they are the sender or the recipient.
+      // The app's queries will handle filtering by status.
       allow read: if isUserAuthenticated() && 
-                    (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid)) &&
-                    resource.data.status == 'pending';
+                    (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
 
-      // Allow creating an invitation if sender/recipient exist and are not already paired.
+      // A user can create an invitation IF:
+      // 1. They are the sender.
+      // 2. The recipient user exists.
+      // 3. The sender is not already paired.
+      // 4. The recipient is not already paired.
       allow create: if isUserAuthenticated() &&
                       isOwner(request.resource.data.senderUid) &&
-                      userExistsAndIsNotPaired(request.resource.data.senderUid) &&
-                      userExistsAndIsNotPaired(request.resource.data.recipientUid);
+                      exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)) &&
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == null &&
+                      get(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)).data.coupleId == null;
 
-      // Allow recipient to update (accept/decline).
+      // The recipient can update an invitation (accept/decline).
       allow update: if isUserAuthenticated() && isOwner(resource.data.recipientUid);
       
-      // Allow sender to delete a pending invitation.
-      allow delete: if isUserAuthenticated() && isOwner(resource.data.senderUid);
+      // The sender can delete a PENDING invitation.
+      allow delete: if isUserAuthenticated() && isOwner(resource.data.senderUid) && resource.data.status == 'pending';
     }
 
-    // --- Shared Item Collections ---
     match /wines/{wineId} {
       allow read, write: if isUserAuthenticated() && canAccessSharedItem(resource.data);
       match /experiences/{experienceId} {
@@ -87,7 +83,6 @@ service cloud.firestore {
       allow read, write: if isUserAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == resource.data.coupleId;
     }
 
-    // --- Utility Collections ---
     match /error_logs/{logId} {
       allow create: if true;
       allow read, list, update, delete: if false;

@@ -165,13 +165,14 @@ export default function AccountPage() {
           setSentInvitation(null);
         }
       }, (error) => {
-        logAndToastError(error, "fetchSentInvitations", { title: "Error fetching sent invitations" });
+        console.error("Error fetching sent invitations:", error);
+        logAndToastError(error, "fetchSentInvitations", { title: "Error fetching sent invitations", description: `Details: ${error.message}` });
       });
       return () => unsubscribe();
     } else {
        setSentInvitation(null);
     }
-  }, [user?.uid, user?.coupleId, logAndToastError]);
+  }, [user, logAndToastError]);
 
   useEffect(() => {
     if (user?.uid && !user.coupleId) {
@@ -182,19 +183,23 @@ export default function AccountPage() {
         limit(1)
       );
       const unsubscribe = onSnapshot(receivedInvitesQuery, (snapshot) => {
+        console.log(`Received invitations snapshot: ${snapshot.size} docs found.`);
         if (!snapshot.empty) {
-          setReceivedInvitation({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation);
+          const data = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
+          console.log("Received invitation data:", data);
+          setReceivedInvitation(data);
         } else {
           setReceivedInvitation(null);
         }
       }, (error) => {
-        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations" });
+        console.error("Error fetching received invitations:", error);
+        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations", description: `Details: ${error.message}` });
       });
       return () => unsubscribe();
     } else {
       setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.coupleId, logAndToastError]);
+  }, [user, logAndToastError]);
 
 
   useEffect(() => {
