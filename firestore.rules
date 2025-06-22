@@ -3,73 +3,60 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    function isAuthenticated() {
+    
+    // --- Helper Functions ---
+    function isUserAuthenticated() {
       return request.auth != null;
     }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+    
+    function isOwner(docData) {
+      return request.auth.uid == docData.userId;
     }
-
-    function isPartOfCouple(coupleId) {
-        // This function safely gets the requesting user's data, as it's not
-        // part of a write operation when reading other collections.
-        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-        return userDoc.data.coupleId == coupleId;
+    
+    function isCoupleMember(docData) {
+      // Ensure coupleId exists on the doc before trying to compare it
+      if (!('coupleId' in docData) || docData.coupleId == null) {
+        return false;
+      }
+      let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+      return userCoupleId != null && userCoupleId == docData.coupleId;
     }
+    
+    // --- Collection Rules ---
 
-    // Rules for user profiles
     match /users/{userId} {
-      // Allow any authenticated user to read profiles for name/photo lookups.
-      // A `list` rule is needed to query the collection (e.g., finding a user by email).
-      allow read, list: if isAuthenticated();
+      allow get, list: if isUserAuthenticated();
+      
+      allow create: if isUserAuthenticated() && request.auth.uid == userId;
 
-      // Users can only create their own document.
-      allow create: if isOwner(userId);
-
-      // This is the core logic to fix the permission errors.
-      allow update: if
-          // Case 1: A user is updating their own name or profile picture.
-          (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasAny(['name', 'profilePictureUrl'])) ||
-
-          // Case 2: The `coupleId` is being updated.
-          // Because pairing/unpairing uses a batch write to update two user documents at once,
-          // security rules cannot read one of those documents while validating the write to the other.
-          // This rule works around that limitation by allowing any authenticated user to update
-          // ONLY the `coupleId` field, trusting the client-side logic to do so correctly.
-          (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']));
+      allow update: if isUserAuthenticated() &&
+        (
+          // Allow user to update their own name or profile picture
+          (request.auth.uid == userId && request.resource.data.diff(resource.data).affectedKeys().hasAny(['name', 'profilePictureUrl'])) ||
+          // Allow another authenticated user to update ONLY the coupleId for pairing/unpairing.
+          // This is a pragmatic choice to enable the batch write for pairing.
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']))
+        );
+    }
+    
+    match /invitations/{inviteId} {
+      allow read: if isUserAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      allow create: if isUserAuthenticated() && request.auth.uid == request.resource.data.senderUid;
+      allow update: if isUserAuthenticated() && request.auth.uid == resource.data.recipientUid;
+      allow delete: if false;
     }
 
-    // Rules for all shared collections
-    match /{collection}/{itemId} where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
-      // CREATE: You must be authenticated and be the designated owner of the new item.
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
-
-      // READ: You can read if you are the owner, or if you are part of the couple that owns the item.
-      allow read: if isAuthenticated() && (
-        isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId))
-      );
-
-      // UPDATE: To keep things simple and secure, only the original creator of an item can update it.
-      // (e.g., you can only edit your own review, not your partner's).
-      allow update: if isAuthenticated() && isOwner(resource.data.userId);
-
-      // DELETE: You can delete if you are the owner, or if you are part of the couple that owns the item.
-      allow delete: if isAuthenticated() && (
-        isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId))
-      );
+    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'movies', 'todos', 'foods'] {
+        allow create: if isUserAuthenticated() && isOwner(request.resource.data);
+        allow read: if isUserAuthenticated() && (isOwner(resource.data) || isCoupleMember(resource.data));
+        allow update: if isUserAuthenticated() && isOwner(resource.data);
+        allow delete: if isUserAuthenticated() && (isOwner(resource.data) || isCoupleMember(resource.data));
     }
-
-    // Rules for invitations
-    match /invitations/{invitationId} {
-      // Anyone authenticated can create an invitation.
-      allow create: if isAuthenticated();
-
-      // Only the sender or the recipient of an invitation can read or update it.
-      allow read, update: if isAuthenticated() && (
-        isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid)
-      );
+    
+    match /significant_dates/{dateId} {
+        allow read, delete: if isUserAuthenticated() && isCoupleMember(resource.data);
+        allow create: if isUserAuthenticated() && isCoupleMember(request.resource.data);
+        allow update: if false;
     }
   }
 }
