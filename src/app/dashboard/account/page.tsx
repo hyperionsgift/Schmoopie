@@ -126,34 +126,42 @@ export default function AccountPage() {
     }
   }, [user, profileForm]);
   
+  // Effect for fetching partner data
   useEffect(() => {
-    if (!user) return;
-
-    // Use partnerUid to fetch partner data directly
-    if (user.partnerUid) {
-      const partnerDocRef = doc(db, "users", user.partnerUid);
+    if (user?.partnerUid) {
+      // Clear any pending invitation states when a partner is found
+      setSentInvitation(null);
+      setReceivedInvitation(null);
+      
+      const partnerDocRef = doc(db, 'users', user.partnerUid);
       const unsubscribe = onSnapshot(partnerDocRef, (docSnap) => {
         if (docSnap.exists()) {
           setPartner(docSnap.data() as User);
         } else {
+          // This could happen if the partner deletes their account
           setPartner(null);
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
-        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Could not load your partner\'s profile.' });
+        toast({ variant: 'destructive', title: 'Error fetching partner data' });
       });
       return unsubscribe;
-    } else { // No partnerUid, so not paired or still handling invites
+    } else {
+      // If there's no partner, ensure the partner state is null
       setPartner(null);
+    }
+  }, [user?.partnerUid, toast]);
 
-      // Keep the invitation logic
+  // Effect for fetching sent invitations (only if not paired)
+  useEffect(() => {
+    if (user && !user.partnerUid) {
       const sentInvitesQuery = query(
-        collection(db, "invitations"),
-        where("senderUid", "==", user.uid),
-        where("status", "==", "pending"),
+        collection(db, 'invitations'),
+        where('senderUid', '==', user.uid),
+        where('status', '==', 'pending'),
         limit(1)
       );
-      const unsubSent = onSnapshot(sentInvitesQuery, (snapshot) => {
+      const unsubscribe = onSnapshot(sentInvitesQuery, (snapshot) => {
         if (!snapshot.empty) {
           setSentInvitation({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation);
         } else {
@@ -162,30 +170,32 @@ export default function AccountPage() {
       }, (error) => {
         console.error("Error fetching sent invitations:", error);
       });
+      return unsubscribe;
+    }
+  }, [user?.uid, user?.partnerUid]);
 
+  // Effect for fetching received invitations (only if not paired)
+  useEffect(() => {
+    if (user && !user.partnerUid) {
       const receivedInvitesQuery = query(
-        collection(db, "invitations"),
-        where("recipientUid", "==", user.uid),
-        where("status", "==", "pending"),
+        collection(db, 'invitations'),
+        where('recipientUid', '==', user.uid),
+        where('status', '==', 'pending'),
         limit(1)
       );
-      const unsubReceived = onSnapshot(receivedInvitesQuery, (snapshot) => {
+      const unsubscribe = onSnapshot(receivedInvitesQuery, (snapshot) => {
         if (!snapshot.empty) {
-          const invitation = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
-          setReceivedInvitation(invitation);
+          setReceivedInvitation({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation);
         } else {
           setReceivedInvitation(null);
         }
       }, (error) => {
         console.error("Error fetching received invitations:", error);
       });
-
-      return () => {
-        unsubSent();
-        unsubReceived();
-      };
+      return unsubscribe;
     }
-  }, [user, toast]);
+  }, [user?.uid, user?.partnerUid]);
+
 
   useEffect(() => {
     if (!user?.coupleId) {
