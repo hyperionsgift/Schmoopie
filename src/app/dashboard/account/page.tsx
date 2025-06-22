@@ -128,7 +128,6 @@ export default function AccountPage() {
     }
   }, [user, profileForm]);
   
-  // Effect for fetching partner data
   useEffect(() => {
     if (user?.partnerUid) {
       const partnerDocRef = doc(db, 'users', user.partnerUid);
@@ -140,15 +139,15 @@ export default function AccountPage() {
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
+        toast({ variant: "destructive", title: "Error fetching partner data", description: "Please check your connection and security rules."});
         setPartner(null);
       });
       return () => unsubscribe();
     } else {
       setPartner(null);
     }
-  }, [user?.partnerUid]);
+  }, [user?.partnerUid, toast]);
 
-  // Effect for fetching sent invitations (only if not paired)
   useEffect(() => {
     if (user && !user.coupleId) {
       const sentInvitesQuery = query(
@@ -172,7 +171,6 @@ export default function AccountPage() {
     }
   }, [user?.uid, user?.coupleId]);
 
-  // Effect for fetching received invitations (only if not paired)
   useEffect(() => {
     if (user && !user.coupleId) {
       const receivedInvitesQuery = query(
@@ -385,8 +383,20 @@ export default function AccountPage() {
     }
     
     try {
+      // Prioritize unpairing the current user.
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
+
+      // Then, attempt to unpair the partner. This might fail if permissions are wrong
+      // or the accounts are in a weird state, but it won't block the user from unpairing themselves.
+      if (user.partnerUid) {
+        try {
+          const partnerRef = doc(db, "users", user.partnerUid);
+          await updateDoc(partnerRef, { coupleId: null, partnerUid: null });
+        } catch (partnerError) {
+           console.error("Could not unpair partner, but you have been unpaired.", partnerError);
+        }
+      }
 
       toast({ 
         title: "Unpaired Successfully", 
@@ -443,22 +453,23 @@ export default function AccountPage() {
 
     try {
         const currentUser = auth.currentUser;
-        const batch = writeBatch(db);
-
-        // Delete current user's Firestore document
-        const userDocRef = doc(db, 'users', currentUser.uid);
-        batch.delete(userDocRef);
-
-        // If paired, update partner's document to unpair them
+        
+        // Step 1: Attempt to unpair the partner first, without using a batch.
+        // This makes the process more resilient if accounts are in a weird state.
         if (user.partnerUid) {
-            const partnerDocRef = doc(db, 'users', user.partnerUid);
-            batch.update(partnerDocRef, { coupleId: null, partnerUid: null });
+            try {
+                const partnerDocRef = doc(db, 'users', user.partnerUid);
+                await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
+            } catch (partnerError) {
+                console.error("Could not update partner during account deletion. This is okay, the primary account will still be deleted.", partnerError);
+            }
         }
+        
+        // Step 2: Delete the current user's Firestore document.
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        await deleteDoc(userDocRef);
 
-        // Commit Firestore changes
-        await batch.commit();
-
-        // Finally, delete the user from Firebase Auth
+        // Step 3: Finally, delete the user from Firebase Auth.
         await deleteUser(currentUser);
         
         toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -469,10 +480,8 @@ export default function AccountPage() {
         let description = 'An error occurred while deleting your account.';
         if (error.code === 'auth/requires-recent-login') {
             description = 'This is a sensitive operation. Please log out and log back in before trying again.';
-        } else if (error.code === 'permission-denied') {
-            description = 'There was a problem updating your partner\'s account. Please ask them to unpair manually, then try deleting your account again.';
         }
-        toast({ variant: 'destructive', title: 'Failed to Delete Account', description });
+        toast({ variant: 'destructive', title: 'Failed to Delete Account', description, duration: 8000 });
     } finally {
         setIsDeletingAccount(false);
         setIsDeleteDialogOpen(false);
@@ -514,32 +523,34 @@ export default function AccountPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {partner ? (
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarImage
-                    src={partner.profilePictureUrl ?? undefined}
-                    alt="Partner's profile picture"
-                  />
-                  <AvatarFallback>
-                    {(partner.name || partner.email || '?').charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <p className="font-bold text-lg">{partner.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {partner.email}
-                  </p>
-                </div>
-              </div>
-            ) : user?.coupleId ? (
-                <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertTitle>Synchronization Error</AlertTitle>
-                  <AlertDescription>
-                    Could not load your partner's details. This can happen if your accounts are in an inconsistent state. Please use the button below to unpair and then re-connect with your partner.
-                  </AlertDescription>
-                </Alert>
+            {user?.coupleId ? (
+                partner ? (
+                    <div className="flex items-center gap-4">
+                        <Avatar className="h-16 w-16">
+                        <AvatarImage
+                            src={partner.profilePictureUrl ?? undefined}
+                            alt="Partner's profile picture"
+                        />
+                        <AvatarFallback>
+                            {(partner.name || partner.email || '?').charAt(0).toUpperCase()}
+                        </AvatarFallback>
+                        </Avatar>
+                        <div>
+                        <p className="font-bold text-lg">{partner.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                            {partner.email}
+                        </p>
+                        </div>
+                    </div>
+                ) : (
+                    <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertTitle>Synchronization Error</AlertTitle>
+                    <AlertDescription>
+                        Could not load your partner's details. This can happen if your accounts are in an inconsistent state. Please use the button in the footer to unpair and then re-connect with your partner.
+                    </AlertDescription>
+                    </Alert>
+                )
             ) : receivedInvitation ? (
               <Card className="bg-muted/50 p-4">
                 <CardHeader className="p-2">
@@ -872,4 +883,5 @@ export default function AccountPage() {
       </AlertDialog>
     </main>
   );
-}
+
+    
