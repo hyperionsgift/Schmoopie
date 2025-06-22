@@ -9,8 +9,9 @@ import type { User } from '@/context/user-context';
  * @param error - The error object.
  * @param user - The current user object from useUser().
  * @param context - A string describing the context in which the error occurred (e.g., function name).
+ * @param pageUrl - The URL of the page where the error occurred.
  */
-export const logError = async (error: any, user: User | null, context?: string) => {
+export const logError = async (error: any, user: User | null, context?: string, pageUrl?: string) => {
     try {
         await addDoc(collection(db, 'error_logs'), {
             userId: user?.uid ?? 'unknown_user',
@@ -20,7 +21,7 @@ export const logError = async (error: any, user: User | null, context?: string) 
             timestamp: serverTimestamp(),
             errorMessage: error.message || 'An unknown error occurred',
             errorStack: error.stack || null,
-            pageUrl: window.location.href,
+            pageUrl: pageUrl || 'URL not captured',
             context: context || 'No context provided',
         });
         // Also log to the browser console for local development debugging

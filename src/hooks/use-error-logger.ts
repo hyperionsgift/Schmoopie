@@ -20,8 +20,11 @@ export const useErrorLogger = () => {
     const { toast } = useToast();
 
     const logAndToastError = useCallback((error: any, context: string, toastOptions: ToastOptions) => {
+        // This function is guaranteed to run on the client because it's part of a 'use client' hook.
+        const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
+
         // Log the detailed error to Firestore for troubleshooting.
-        logErrorToFirestore(error, user, context);
+        logErrorToFirestore(error, user, context, currentUrl);
 
         // Show a user-friendly toast notification.
         toast({
