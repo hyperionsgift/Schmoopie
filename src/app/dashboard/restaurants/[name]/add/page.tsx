@@ -1,3 +1,4 @@
+
 'use client';
 import { AddFoodForm } from "@/components/food/add-food-form";
 import { ArrowLeft, Loader2 } from "lucide-react";
@@ -74,7 +75,7 @@ export default function AddDishToRestaurantPage() {
 
         fetchLocation();
 
-    }, [searchParams, decodedName, user, isUserLoading]);
+    }, [searchParams, decodedName, user?.uid, user?.partnerUid, isUserLoading]);
 
     if (isUserLoading || isLocationLoading) {
         return (

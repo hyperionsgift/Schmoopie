@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -59,7 +60,7 @@ export default function TodosPage() {
     });
 
     return () => unsubscribe();
-  }, [user, toast]);
+  }, [user?.uid, user?.partnerUid, toast]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
     if (!user) {

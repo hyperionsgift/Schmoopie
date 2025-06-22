@@ -1,3 +1,4 @@
+
 "use client";
 import Link from "next/link";
 import {
@@ -63,7 +64,7 @@ export function RestaurantList() {
         });
 
         return () => unsubscribe();
-    }, [user]);
+    }, [user?.uid, user?.partnerUid]);
 
     const restaurants = foodItems.reduce((acc, dish) => {
         if (!acc[dish.venueName]) {

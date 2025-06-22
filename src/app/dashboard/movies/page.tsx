@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -61,7 +62,7 @@ export default function MoviesPage() {
     });
 
     return () => unsubscribe();
-  }, [user, toast]);
+  }, [user?.uid, user?.partnerUid, toast]);
 
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {

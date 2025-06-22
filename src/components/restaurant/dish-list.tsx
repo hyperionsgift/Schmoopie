@@ -69,7 +69,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
     });
 
     return () => unsubscribe();
-  }, [user, restaurantName]);
+  }, [user?.uid, user?.partnerUid, restaurantName]);
 
 
     const groupedDishes = foodItems.reduce((acc, dish) => {
