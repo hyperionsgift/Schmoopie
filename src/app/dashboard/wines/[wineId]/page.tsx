@@ -99,17 +99,25 @@ export default function WineDetailPage() {
         const unsub = onSnapshot(doc(db, "wines", wineId), (docSnap) => {
             if (docSnap.exists()) {
                 setWine({ id: docSnap.id, ...docSnap.data() } as WineDoc);
+                setIsLoading(false);
             } else {
-                toast({ variant: 'destructive', title: 'Wine not found' });
-                router.push('/dashboard/wines');
+                // Only show error and redirect if we are NOT in the middle of deleting.
+                // This prevents a race condition where the snapshot listener fires after
+                // deletion is initiated but before navigation completes.
+                if (!isDeleting) {
+                    toast({ variant: 'destructive', title: 'Wine not found' });
+                    router.push('/dashboard/wines');
+                }
             }
-            setIsLoading(false);
         }, (error) => {
-            logAndToastError(error, 'fetchWineDoc', { title: 'Error fetching wine details' });
+            // Also prevent error toast on delete
+            if (!isDeleting) {
+                logAndToastError(error, 'fetchWineDoc', { title: 'Error fetching wine details' });
+            }
             setIsLoading(false);
         });
         return () => unsub();
-    }, [wineId, router, toast, logAndToastError]);
+    }, [wineId, router, toast, logAndToastError, isDeleting]);
 
     // Fetch experiences subcollection
     useEffect(() => {
@@ -120,10 +128,13 @@ export default function WineDetailPage() {
             expData.sort((a,b) => a.userName.localeCompare(b.userName));
             setExperiences(expData);
         }, (error) => {
-            logAndToastError(error, 'fetchWineExperiences', { title: 'Error fetching wine experiences' });
+            // Prevent toast error on delete
+            if (!isDeleting) {
+                logAndToastError(error, 'fetchWineExperiences', { title: 'Error fetching wine experiences' });
+            }
         })
         return () => unsub();
-    }, [wineId, logAndToastError]);
+    }, [wineId, logAndToastError, isDeleting]);
 
     async function handleDeleteWine() {
         if (!wine) return;
