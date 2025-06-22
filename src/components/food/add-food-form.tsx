@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Camera, Loader2, Sparkles, X } from "lucide-react";
+import { Camera, Loader2, Sparkles, X, MapPin } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db, storage } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -26,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { FoodSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { extractMenuItems } from "@/ai/flows/extract-menu-items";
+import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -35,6 +36,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 export function AddFoodForm({ venueName }: { venueName: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  const [isLocationLoading, setIsLocationLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -138,6 +140,47 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
     form.setValue("dishName", name, { shouldValidate: true });
     setIsSuggestionModalOpen(false);
   }
+  
+  const handleFetchLocation = () => {
+    if (!navigator.geolocation) {
+        toast({ variant: "destructive", title: "Geolocation is not supported by your browser." });
+        return;
+    }
+
+    setIsLocationLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+        async (position) => {
+            const { latitude, longitude } = position.coords;
+            try {
+                toast({ title: "Fetching location...", description: "AI is determining your city and state." });
+                const result = await getCityStateFromCoords({ latitude, longitude });
+                if (result.city) {
+                    form.setValue("locationCity", result.city, { shouldValidate: true });
+                }
+                if (result.state) {
+                    form.setValue("locationState", result.state, { shouldValidate: true });
+                }
+                toast({ title: "Location found!", description: "We've filled in your current city and state." });
+            } catch (error) {
+                console.error("Error fetching location from coords:", error);
+                toast({ variant: "destructive", title: "Could not determine location", description: "The AI assistant failed to identify your location. Please enter it manually." });
+            } finally {
+                setIsLocationLoading(false);
+            }
+        },
+        (error) => {
+            let title = "Could not get location";
+            let description = "Please ensure you have granted location permissions and try again.";
+            if (error.code === error.PERMISSION_DENIED) {
+                title = "Location Permission Denied";
+                description = "To use this feature, please allow location access in your browser settings.";
+            }
+            toast({ variant: "destructive", title, description });
+            setIsLocationLoading(false);
+        }
+    );
+  }
 
   async function onSubmit(values: z.infer<typeof FoodSchema>) {
     if (!user) {
@@ -232,6 +275,13 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
                         </FormItem>
                     )} />
                 </div>
+                <div className="space-y-2">
+                  <FormLabel>Location</FormLabel>
+                   <Button type="button" variant="outline" size="sm" onClick={handleFetchLocation} disabled={isLocationLoading}>
+                    {isLocationLoading ? <Loader2 className="animate-spin" /> : <MapPin />}
+                    Use Current Location
+                  </Button>
+                </div>
                 <div className="grid sm:grid-cols-2 gap-4">
                     <FormField control={form.control} name="locationCity" render={({ field }) => (
                         <FormItem>
@@ -304,7 +354,7 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
 
         <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => router.push('/dashboard/food')}>Cancel</Button>
-            <Button type="submit" disabled={isLoading || isAiLoading}>
+            <Button type="submit" disabled={isLoading || isAiLoading || isLocationLoading}>
             {isLoading ? <Loader2 className="animate-spin" /> : "Save Dish"}
           </Button>
         </div>
