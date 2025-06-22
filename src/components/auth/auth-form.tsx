@@ -31,7 +31,7 @@ import { LoginSchema, SignUpSchema } from "@/lib/schemas";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "../ui/separator";
-import { useErrorLogger } from "@/hooks/use-error-logger";
+import { logError } from "@/lib/error-logger";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -52,7 +52,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
-  const logAndToastError = useErrorLogger();
 
   const formSchema = mode === "login" ? LoginSchema : SignUpSchema;
   type FormValues = z.infer<typeof formSchema>;
@@ -146,7 +145,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
         }
       }
       
-      logAndToastError(error, context, { title, description });
+      const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
+      logError(error, null, context, currentUrl);
+      toast({ variant: 'destructive', title, description });
 
     } finally {
       setIsLoading(false);
@@ -194,7 +195,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
              description = "An account with this email already exists using a different sign-in method (e.g., password). Try logging in with your password.";
         }
         
-        logAndToastError(error, 'handleGoogleSignIn', { title, description });
+        const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
+        logError(error, null, 'handleGoogleSignIn', currentUrl);
+        toast({ variant: 'destructive', title, description });
     } finally {
         setIsGoogleLoading(false);
     }
