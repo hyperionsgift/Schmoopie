@@ -108,10 +108,13 @@ export function CreateRestaurantForm() {
 
   function onSubmit(values: z.infer<typeof CreateRestaurantSchema>) {
     setIsLoading(true);
-    // Instead of saving, we redirect to the "add dish" page.
-    // This allows the user to add the first dish for this new restaurant.
     const encodedVenueName = encodeURIComponent(values.venueName);
-    router.push(`/dashboard/restaurants/${encodedVenueName}/add`);
+    const searchParams = new URLSearchParams();
+    if (values.locationCity) searchParams.append("city", values.locationCity);
+    if (values.locationState) searchParams.append("state", values.locationState);
+
+    const queryString = searchParams.toString();
+    router.push(`/dashboard/restaurants/${encodedVenueName}/add${queryString ? `?${queryString}` : ''}`);
   }
 
   return (
