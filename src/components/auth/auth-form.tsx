@@ -156,6 +156,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       const docSnap = await getDoc(userDocRef);
 
       if (!docSnap.exists()) {
+        // If the user is new, create their profile document in Firestore.
         await setDoc(doc(db, "users", firebaseUser.uid), {
             uid: firebaseUser.uid,
             name: firebaseUser.displayName,
@@ -187,8 +188,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
       } else {
          toast({
           variant: "destructive",
-          title: "Google Sign-In Failed",
-          description: "Could not sign in with Google. Please try again.",
+          title: "An Error Occurred",
+          description: "There was a problem during Google Sign-In. This can sometimes happen if there's an issue creating your profile. Please try again.",
         });
       }
     } finally {
