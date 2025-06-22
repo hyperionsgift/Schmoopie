@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
@@ -28,8 +28,10 @@ import { PartnerInvitationSchema, ProfileSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser } from '@/context/user-context';
-import { auth } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile, signOut } from 'firebase/auth';
+import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { doc, updateDoc } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 
 // Mock data for partner - in a real app, this would come from a user context/store
@@ -42,8 +44,10 @@ const MOCK_PARTNER = {
 export default function AccountPage() {
   const [isInviteLoading, setIsInviteLoading] = useState(false);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
+  const [isPhotoUploading, setIsPhotoUploading] = useState(false);
   const { user, setUser } = useUser();
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   // 'pending', 'accepted', or null
   const [invitationStatus, setInvitationStatus] = useState<
     'pending' | 'accepted' | null
@@ -101,6 +105,9 @@ export default function AccountPage() {
     try {
       await updateProfile(auth.currentUser, { displayName: values.name });
       
+      const userDocRef = doc(db, 'users', auth.currentUser.uid);
+      await updateDoc(userDocRef, { name: values.name });
+      
       if (user) {
           setUser({ ...user, name: values.name });
       }
@@ -120,6 +127,40 @@ export default function AccountPage() {
       setIsProfileLoading(false);
     }
   }
+  
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!event.target.files || !user || !auth.currentUser) return;
+    const file = event.target.files[0];
+    if (!file) return;
+
+    setIsPhotoUploading(true);
+    try {
+        const filePath = `profile-pictures/${user.uid}/${file.name}`;
+        const fileRef = storageRef(storage, filePath);
+        await uploadBytes(fileRef, file);
+        const photoURL = await getDownloadURL(fileRef);
+
+        await updateProfile(auth.currentUser, { photoURL });
+        
+        const userDocRef = doc(db, 'users', user.uid);
+        await updateDoc(userDocRef, { profilePictureUrl: photoURL });
+
+        if (user) {
+          setUser({ ...user, profilePictureUrl: photoURL });
+        }
+
+        toast({ title: 'Profile Photo Updated!', description: 'Your new photo has been saved.' });
+    } catch (error) {
+        console.error("Error uploading profile photo:", error);
+        toast({ variant: 'destructive', title: 'Upload Failed', description: 'Could not update your profile photo.' });
+    } finally {
+        setIsPhotoUploading(false);
+    }
+  };
+
+  const triggerFileInput = () => {
+    fileInputRef.current?.click();
+  };
 
   const handleLogout = async () => {
     try {
@@ -233,6 +274,13 @@ export default function AccountPage() {
               </CardHeader>
               <CardContent className="space-y-6">
                 <div className="flex items-center gap-4">
+                  <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handlePhotoChange}
+                      className="hidden"
+                      accept="image/png, image/jpeg, image/gif"
+                  />
                   <Avatar className="h-16 w-16">
                     <AvatarImage
                       src={user?.profilePictureUrl ?? undefined}
@@ -241,8 +289,8 @@ export default function AccountPage() {
                     <AvatarFallback>{userInitial}</AvatarFallback>
                   </Avatar>
                   <div>
-                    <Button variant="outline" size="sm">
-                      Change Photo
+                    <Button variant="outline" size="sm" onClick={triggerFileInput} disabled={isPhotoUploading}>
+                        {isPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Change Photo'}
                     </Button>
                     <p className="text-xs text-muted-foreground mt-2">
                       JPG, GIF or PNG. 1MB max.
@@ -271,7 +319,7 @@ export default function AccountPage() {
                     </div>
                   </FormControl>
                 </FormItem>
-                <Button type="submit" className="w-full" disabled={isProfileLoading}>
+                <Button type="submit" className="w-full" disabled={isProfileLoading || isPhotoUploading}>
                   {isProfileLoading ? (
                     <Loader2 className="animate-spin" />
                   ) : (
