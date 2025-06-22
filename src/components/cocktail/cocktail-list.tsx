@@ -42,17 +42,16 @@ export function CocktailList() {
     const cocktailsQuery = user.coupleId
       ? query(
           collection(db, 'cocktails'),
-          where('coupleId', '==', user.coupleId),
-          orderBy('createdAt', 'desc')
+          where('coupleId', '==', user.coupleId)
         )
       : query(
           collection(db, 'cocktails'),
-          where('userId', '==', user.uid),
-          orderBy('createdAt', 'desc')
+          where('userId', '==', user.uid)
         );
 
     const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
       const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
+      cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
       setCocktails(cocktailsData);
       setIsLoading(false);
     }, (error) => {

@@ -13,7 +13,7 @@ import { Card } from "@/components/ui/card";
 import { useState, useEffect } from 'react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Loader2, Utensils } from 'lucide-react';
 
 interface Food {
@@ -39,7 +39,6 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
 
     const baseQueryConstraints = [
         where('venueName', '==', restaurantName),
-        orderBy('createdAt', 'desc')
     ];
     
     const foodsQuery = user.coupleId
@@ -56,6 +55,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
 
     const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
         const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+        foodsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
         setFoodItems(foodsData);
         setIsLoading(false);
     }, (error) => {

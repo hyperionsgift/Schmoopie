@@ -7,7 +7,7 @@ import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, orderBy, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,13 +41,11 @@ export default function TodosPage() {
     const todosQuery = user.coupleId
       ? query(
           collection(db, 'todos'),
-          where('coupleId', '==', user.coupleId),
-          orderBy('createdAt', 'desc')
+          where('coupleId', '==', user.coupleId)
         )
       : query(
           collection(db, 'todos'),
-          where('userId', '==', user.uid),
-          orderBy('createdAt', 'desc')
+          where('userId', '==', user.uid)
         );
 
     const unsubscribe = onSnapshot(todosQuery, (snapshot) => {

@@ -14,7 +14,7 @@ import { ChevronRight, Utensils, Loader2 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
-import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 
 interface Food {
     id: string;
@@ -46,13 +46,11 @@ export function RestaurantList() {
         const foodsQuery = user.coupleId
             ? query(
                 collection(db, 'foods'),
-                where('coupleId', '==', user.coupleId),
-                orderBy('createdAt', 'desc')
+                where('coupleId', '==', user.coupleId)
                 )
             : query(
                 collection(db, 'foods'),
-                where('userId', '==', user.uid),
-                orderBy('createdAt', 'desc')
+                where('userId', '==', user.uid)
                 );
 
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {

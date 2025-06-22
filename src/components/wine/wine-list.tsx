@@ -16,7 +16,7 @@ import { Card } from "@/components/ui/card";
 import { Loader2, Wine as WineIcon } from "lucide-react";
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, orderBy, Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, Timestamp } from 'firebase/firestore';
 
 interface Wine {
     id: string;
@@ -48,17 +48,16 @@ export function WineList() {
     const winesQuery = user.coupleId
       ? query(
           collection(db, 'wines'),
-          where('coupleId', '==', user.coupleId),
-          orderBy('createdAt', 'desc')
+          where('coupleId', '==', user.coupleId)
         )
       : query(
           collection(db, 'wines'),
-          where('userId', '==', user.uid),
-          orderBy('createdAt', 'desc')
+          where('userId', '==', user.uid)
         );
 
     const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
       const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
+      winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
       setWines(winesData);
       setIsLoading(false);
     }, (error) => {
