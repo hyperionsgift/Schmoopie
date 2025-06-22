@@ -2,10 +2,12 @@
 
 import * as React from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
-import { DayPicker } from "react-day-picker"
+import { DayPicker, type DropdownProps } from "react-day-picker"
 
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { ScrollArea } from "@/components/ui/scroll-area"
 
 export type CalendarProps = React.ComponentProps<typeof DayPicker>
 
@@ -24,6 +26,7 @@ function Calendar({
         month: "space-y-4",
         caption: "flex justify-center pt-1 relative items-center",
         caption_label: "text-sm font-medium",
+        caption_dropdowns: "flex justify-center gap-1",
         nav: "space-x-1 flex items-center",
         nav_button: cn(
           buttonVariants({ variant: "outline" }),
@@ -54,12 +57,43 @@ function Calendar({
         ...classNames,
       }}
       components={{
-        IconLeft: ({ className, ...props }) => (
-          <ChevronLeft className={cn("h-4 w-4", className)} {...props} />
-        ),
-        IconRight: ({ className, ...props }) => (
-          <ChevronRight className={cn("h-4 w-4", className)} {...props} />
-        ),
+        IconLeft: ({ ...props }) => <ChevronLeft className="h-4 w-4" {...props} />,
+        IconRight: ({ ...props }) => <ChevronRight className="h-4 w-4" {...props} />,
+        Dropdown: ({ value, onChange, children }: DropdownProps) => {
+          const options = React.Children.map(
+            children as React.ReactElement<React.HTMLProps<HTMLOptionElement>>[],
+            (child) => ({
+              value: child.props.value!.toString(),
+              label: child.props.children!.toString(),
+            })
+          );
+          return (
+            <Select
+              value={value?.toString()}
+              onValueChange={(newValue) => {
+                if (onChange) {
+                  const event = {
+                    target: { value: newValue },
+                  } as React.ChangeEvent<HTMLSelectElement>;
+                  onChange(event);
+                }
+              }}
+            >
+              <SelectTrigger className="h-7 data-[placeholder]:text-foreground/60 focus:ring-0">
+                <SelectValue placeholder="Select..." />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <ScrollArea className="h-72">
+                  {options.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
+                </ScrollArea>
+              </SelectContent>
+            </Select>
+          );
+        },
       }}
       {...props}
     />
