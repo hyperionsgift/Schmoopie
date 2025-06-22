@@ -65,11 +65,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
   });
 
   useEffect(() => {
-    // If a user is somehow already logged in and lands here, redirect them away.
+    // If a user is already authenticated, redirect them to the dashboard.
+    // This handles both initial page load and state changes after login.
     if (auth.currentUser) {
         router.push('/dashboard');
     }
-  }, [router]);
+  }, [auth.currentUser, router]);
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
@@ -98,19 +99,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
             }
           });
         }
-        
-        toast({
-          title: "Account Created",
-          description: "Redirecting to your dashboard...",
-        });
       } else {
         await signInWithEmailAndPassword(auth, values.email, values.password);
-        toast({
-          title: "Login Successful",
-          description: "Redirecting to your dashboard...",
-        });
       }
-      router.push("/dashboard");
+      
+      toast({
+        title: mode === "signup" ? "Account Created!" : "Login Successful!",
+        description: "Welcome to Schmoopie.",
+      });
 
     } catch (error: any) {
       console.error("Authentication error:", error);
@@ -184,10 +180,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
               });
         }
         toast({
-            title: "Login Successful",
-            description: "Redirecting to your dashboard...",
+            title: "Login Successful!",
+            description: "Welcome to Schmoopie.",
         });
-        router.push("/dashboard");
 
     } catch (error: any) {
         console.error("Google sign-in error:", error);
