@@ -376,8 +376,8 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.uid || !user.coupleId) {
-        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not in a partnership." });
+    if (!user || !user.uid) {
+        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not logged in." });
         return;
     }
     
@@ -450,6 +450,7 @@ export default function AccountPage() {
     setIsDeletingAccount(true);
 
     try {
+        // Attempt to unpair partner first, but don't block deletion if it fails.
         if (user.partnerUid) {
             try {
                 const partnerDocRef = doc(db, 'users', user.partnerUid);
@@ -459,9 +460,11 @@ export default function AccountPage() {
             }
         }
         
+        // Delete the user's document from Firestore.
         const userDocRef = doc(db, 'users', firebaseUser.uid);
         await deleteDoc(userDocRef);
 
+        // Delete the user from Firebase Auth.
         await deleteUser(firebaseUser);
         
         toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -475,15 +478,6 @@ export default function AccountPage() {
         }
         toast({ variant: 'destructive', title: 'Failed to Delete Account', description, duration: 8000 });
         setIsDeletingAccount(false);
-    }
-  };
-
-  const handleConfirmDelete = () => {
-    const confirmed = window.confirm(
-      "Are you absolutely sure? This action cannot be undone. This will permanently delete your account and all associated data."
-    );
-    if (confirmed) {
-      handleDeleteAccount();
     }
   };
 
@@ -706,19 +700,39 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6 flex justify-between items-center">
-             <Button 
-                variant="ghost" 
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={handleConfirmDelete}
-                disabled={isDeletingAccount}
-             >
-                {isDeletingAccount ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Trash2 className="mr-2 h-4 w-4" />
-                )}
-                Delete Account
-            </Button>
+             <AlertDialog>
+                <AlertDialogTrigger asChild>
+                    <Button
+                        variant="ghost" 
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Delete Account
+                    </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete your account and all associated data.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction 
+                            onClick={handleDeleteAccount}
+                            disabled={isDeletingAccount}
+                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                        >
+                             {isDeletingAccount ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                             ) : (
+                                "Delete"
+                             )}
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             <Button variant="destructive" onClick={handleLogout}>
               <LogOut className="w-4 h-4 mr-2" />
               Log Out
@@ -869,5 +883,3 @@ export default function AccountPage() {
     </main>
   );
 }
-
-    
