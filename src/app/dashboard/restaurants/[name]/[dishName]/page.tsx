@@ -37,6 +37,8 @@ interface FoodExperience {
     userId: string;
     notes?: string;
     menuDescription?: string;
+    locationCity?: string;
+    locationState?: string;
 }
 
 export default function DishDetailPage() {
@@ -163,6 +165,8 @@ export default function DishDetailPage() {
     const latestExperience = experiences.sort((a,b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))[0];
     const menuDescription = latestExperience?.menuDescription;
     const photoUrl = experiences.find(e => e.photoUrl)?.photoUrl;
+    const locationCity = latestExperience?.locationCity;
+    const locationState = latestExperience?.locationState;
 
     return (
         <main className="flex-1 p-4 md:p-8">
@@ -175,7 +179,12 @@ export default function DishDetailPage() {
                 </Button>
                 <div className="flex-1">
                     <h1 className="font-headline text-3xl font-bold tracking-tight">{dishName}</h1>
-                    <p className="text-muted-foreground">from {restaurantName}</p>
+                    <p className="text-lg text-muted-foreground">{restaurantName}</p>
+                    {(locationCity || locationState) && (
+                        <p className="text-sm text-muted-foreground -mt-1">
+                            {locationCity}{locationCity && locationState && ', '}{locationState}
+                        </p>
+                    )}
                 </div>
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
@@ -223,7 +232,7 @@ export default function DishDetailPage() {
                                 experiences.map(exp => (
                                     <div key={exp.id} className="relative flex items-start gap-4 p-4 border rounded-lg bg-muted/25">
                                         <Avatar>
-                                            <AvatarFallback>{(exp.addedBy || '?').charAt(0).toUpperCase()}</AvatarFallback>
+                                            <AvatarFallback>{(exp.addedBy || 'A').charAt(0).toUpperCase()}</AvatarFallback>
                                         </Avatar>
                                         <div className="flex-1">
                                             <p className="font-semibold">{exp.addedBy}</p>
