@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
+import { useUser } from '@/context/user-context';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, orderBy, doc, updateDoc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,36 +17,12 @@ import { TodoSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
-// Mock data, to be replaced with Firestore data
-const initialTodos: Todo[] = [
-  {
-    id: "1",
-    task: "Plan weekend trip",
-    completed: false,
-    addedBy: "Partner A",
-    addedAt: "May 14, 2024",
-  },
-  {
-    id: "2",
-    task: "Buy groceries for dinner",
-    completed: true,
-    addedBy: "Partner B",
-    addedAt: "May 13, 2024",
-  },
-   {
-    id: "3",
-    task: "Book restaurant for anniversary",
-    completed: false,
-    addedBy: "Partner A",
-    addedAt: "May 12, 2024",
-  },
-];
-
-
 export default function TodosPage() {
-  const [todos, setTodos] = useState<Todo[]>(initialTodos);
+  const [todos, setTodos] = useState<Todo[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDataLoading, setIsDataLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useUser();
 
   const form = useForm<z.infer<typeof TodoSchema>>({
     resolver: zodResolver(TodoSchema),
@@ -52,36 +31,79 @@ export default function TodosPage() {
     },
   });
 
+  useEffect(() => {
+    if (!user) {
+      setIsDataLoading(false);
+      return;
+    }
+    setIsDataLoading(true);
+
+    const todosQuery = user.coupleId
+      ? query(
+          collection(db, 'todos'),
+          where('coupleId', '==', user.coupleId),
+          orderBy('createdAt', 'desc')
+        )
+      : query(
+          collection(db, 'todos'),
+          where('userId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+
+    const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
+      const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
+      setTodos(todosData);
+      setIsDataLoading(false);
+    }, (error) => {
+      console.error("Error fetching todos: ", error);
+      toast({ variant: 'destructive', title: 'Error fetching tasks' });
+      setIsDataLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user, toast]);
+
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
+    if (!user) {
+      toast({ variant: "destructive", title: "You must be logged in to add a task." });
+      return;
+    }
     setIsLoading(true);
-    // Simulate API call to add todo
-    await new Promise(resolve => setTimeout(resolve, 500));
     
-    const newTodo: Todo = {
-        id: crypto.randomUUID(),
+    try {
+      await addDoc(collection(db, "todos"), {
         task: values.task,
         completed: false,
-        addedBy: "You", // Placeholder for current user
-        addedAt: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-    };
+        addedBy: user.name || "Anonymous",
+        userId: user.uid,
+        coupleId: user.coupleId,
+        createdAt: serverTimestamp(),
+      });
 
-    setTodos(prevTodos => [newTodo, ...prevTodos]);
-    
-    toast({
+      toast({
         title: "Task Added!",
         description: `"${values.task}" has been added to your to-do list.`,
-    });
-    
-    form.reset();
-    setIsLoading(false);
+      });
+
+      form.reset();
+    } catch (error) {
+      console.error("Error adding task: ", error);
+      toast({ variant: 'destructive', title: 'Failed to add task' });
+    } finally {
+      setIsLoading(false);
+    }
   }
 
-  const handleToggleTodo = (id: string) => {
-    setTodos(prevTodos =>
-      prevTodos.map(todo =>
-        todo.id === id ? { ...todo, completed: !todo.completed } : todo
-      )
-    );
+  const handleToggleTodo = async (id: string, currentStatus: boolean) => {
+    const todoRef = doc(db, 'todos', id);
+    try {
+      await updateDoc(todoRef, {
+        completed: !currentStatus
+      });
+    } catch (error) {
+      console.error("Error updating task: ", error);
+      toast({ variant: 'destructive', title: 'Failed to update task' });
+    }
   };
 
   return (
@@ -126,7 +148,13 @@ export default function TodosPage() {
         </CardContent>
       </Card>
       
-      <TodoList todos={todos} onToggle={handleToggleTodo} />
+      {isDataLoading ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+      ) : (
+        <TodoList todos={todos} onToggle={handleToggleTodo} />
+      )}
     </main>
   );
 }

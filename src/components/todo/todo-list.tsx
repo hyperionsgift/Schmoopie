@@ -4,18 +4,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { ListTodo, User, Calendar } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { Timestamp } from 'firebase/firestore';
 
 export interface Todo {
   id: string;
   task: string;
   completed: boolean;
   addedBy: string;
-  addedAt: string;
+  createdAt: Timestamp;
 }
 
 interface TodoListProps {
   todos: Todo[];
-  onToggle: (id: string) => void;
+  onToggle: (id: string, completed: boolean) => void;
 }
 
 export function TodoList({ todos, onToggle }: TodoListProps) {
@@ -33,7 +34,9 @@ export function TodoList({ todos, onToggle }: TodoListProps) {
     if (a.completed !== b.completed) {
       return a.completed ? 1 : -1;
     }
-    return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime();
+    const timeA = a.createdAt?.toMillis() ?? 0;
+    const timeB = b.createdAt?.toMillis() ?? 0;
+    return timeB - timeA;
   });
 
   return (
@@ -49,7 +52,7 @@ export function TodoList({ todos, onToggle }: TodoListProps) {
               <Checkbox
                 id={`todo-${todo.id}`}
                 checked={todo.completed}
-                onCheckedChange={() => onToggle(todo.id)}
+                onCheckedChange={() => onToggle(todo.id, todo.completed)}
                 className="mt-1"
               />
               <div className="flex-1">
@@ -69,7 +72,7 @@ export function TodoList({ todos, onToggle }: TodoListProps) {
                     </div>
                     <div className="flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5" />
-                        <span>{todo.addedAt}</span>
+                        <span>{todo.createdAt ? todo.createdAt.toDate().toLocaleDateString() : '...'}</span>
                     </div>
                 </div>
               </div>
