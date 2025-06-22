@@ -1,11 +1,10 @@
 
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
-    function isSignedIn() {
+    // --- Helper Functions ---
+    function isAuthenticated() {
       return request.auth != null;
     }
 
@@ -13,63 +12,69 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
     
-    // Check if the requesting user is part of a given couple
-    function isPartOfCouple(coupleId) {
-        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+    function getMyData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    
+    function getTheirData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+    
+    function isSharedRequest(itemData) {
+      let myData = getMyData();
+      return myData.coupleId != null && myData.coupleId == itemData.coupleId;
+    }
+    
+    function isSharedResource(itemData) {
+      let myData = getMyData();
+      return myData.coupleId != null && myData.coupleId == itemData.coupleId;
     }
 
-    // USERS
+    // --- Collections Rules ---
     match /users/{userId} {
-      // Anyone can create their own profile.
-      allow create: if isSignedIn() && isOwner(userId);
+      // READ: Allow if you are the owner OR if you are paired with the user.
+      allow read: if isAuthenticated() && (isOwner(userId) || (getMyData().coupleId != null && getMyData().coupleId == getTheirData(userId).coupleId));
       
-      // Users can read their own profile.
-      allow get: if isSignedIn() && isOwner(userId);
+      // CREATE: Allow if you are creating your own user document.
+      allow create: if isOwner(userId);
+      
+      // UPDATE: Allow if you are updating your own document (name, photo), 
+      // OR if any authenticated user is updating ONLY the coupleId field (for pairing/unpairing).
+      allow update: if (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']))
+                      || (isAuthenticated() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']));
 
-      // A user's partner can read their profile data.
-      allow get: if isSignedIn() && resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId);
+      // LIST: A user can be looked up by email for sending invitations.
+      allow list: if isAuthenticated();
 
-      // Users can update their own name and photo URL.
-      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']);
-      
-      // Allow the batch write for pairing/unpairing by letting any signed-in user update ONLY the coupleId.
-      // This is a controlled risk, mitigated by application logic.
-      allow update: if isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']);
-      
-      // Allow searching for users by email to send an invite.
-      allow list: if isSignedIn();
+      // DELETE: Not allowed.
+      allow delete: if false;
     }
-    
-    // INVITATIONS
+
     match /invitations/{invitationId} {
-      allow create: if isSignedIn() && request.resource.data.senderUid == request.auth.uid;
-      // Only the sender or recipient can see or act on an invitation.
-      allow read, update, delete: if isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      // READ/UPDATE: Allow if you are the sender or the recipient.
+      allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      
+      // CREATE: Allow if you are the sender.
+      allow create: if isAuthenticated() && isOwner(request.resource.data.senderUid);
+    }
+    
+    // This collection is created during pairing.
+    match /couples/{coupleId} {
+        allow write: if isAuthenticated();
     }
 
-    // SHARED DATA COLLECTIONS
-    match /{collection}/{docId} 
-    where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
-    
-      function isDataOwner() {
-        return isOwner(resource.data.userId);
-      }
+    // Generic rules for all shared item collections
+    match /{collection}/{itemId}
+      where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
       
-      function isDataPartOfCouple() {
-          return resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId);
-      }
-
-      // Anyone signed in can create a document in these collections.
-      allow create: if isSignedIn();
+      // READ, DELETE: Allow if you own it, or if it's part of your shared couple's items.
+      allow read, delete: if isAuthenticated() && (isOwner(resource.data.userId) || isSharedResource(resource.data));
       
-      // Read access: If you're the owner (unpaired) or part of the couple.
-      allow read: if isSignedIn() && (isDataOwner() || isDataPartOfCouple());
-
-      // Update access: Only the original creator of a specific log can update it.
-      allow update: if isSignedIn() && isDataOwner();
-
-      // Delete access: If you're the owner (unpaired) or part of the couple.
-      allow delete: if isSignedIn() && (isDataOwner() || isDataPartOfCouple());
+      // CREATE: Allow if you are the creator and you're assigning it to yourself or your couple.
+      allow create: if isAuthenticated() && (isOwner(request.resource.data.userId) || isSharedRequest(request.resource.data));
+      
+      // UPDATE: Allow only if you are the original creator of the item. This lets you edit your own reviews/ratings.
+      allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
   }
 }
