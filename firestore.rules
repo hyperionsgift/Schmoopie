@@ -3,107 +3,122 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
+  
     // --- Helper Functions ---
-    function isAuthenticated() {
+    function isUserAuthenticated() {
       return request.auth != null;
     }
 
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
-
-    function userDoc(userId) {
+    
+    function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
     function isNotPaired(userId) {
-      return userDoc(userId).coupleId == null;
+      return getUserData(userId).coupleId == null;
     }
     
-    // Checks if the user is the direct owner or part of the couple.
+    // Checks if user can access an item they are trying to read/delete
     function canAccessItem(itemData) {
-      return (itemData.coupleId != null && userDoc(request.auth.uid).coupleId == itemData.coupleId) || isOwner(itemData.userId);
+      // If the item has a coupleId, the user must belong to that couple.
+      if (itemData.coupleId != null) {
+        return getUserData(request.auth.uid).coupleId == itemData.coupleId;
+      }
+      // If there's no coupleId, only the owner can access it.
+      return isOwner(itemData.userId);
     }
     
-    // --- User Profiles ---
-    match /users/{userId} {
-      allow read: if isAuthenticated();
-      
-      // Allow create only if the user is creating their own document.
-      allow create: if isOwner(userId) && request.resource.data.uid == userId;
+    // Checks if an item is being updated as part of the initial pairing data migration.
+    // This is allowed if the item is getting a coupleId for the first time,
+    // and both the requester and item owner were unpaired before this transaction.
+    function isCompletingMigration(itemData) {
+        return itemData.coupleId == null && request.resource.data.coupleId != null &&
+         isNotPaired(request.auth.uid) && isNotPaired(itemData.userId);
+    }
 
-      // Allow a user to update their own document, or a partner to update it to unpair.
-      allow update: if isOwner(userId) || (get(/databases/$(database)/documents/users/$(userId)).data.partnerUid == request.auth.uid);
-      
-      // Allow a user to delete their own document.
+    // --- Document Rules ---
+    match /users/{userId} {
+      allow read: if isUserAuthenticated();
+      allow create: if isOwner(userId);
+      allow update: if isUserAuthenticated() && (
+        // Case 1: Updating your own document.
+        isOwner(userId) ||
+        // Case 2: Your current partner is unpairing you.
+        (getUserData(userId).partnerUid == request.auth.uid) ||
+        // Case 3: You are accepting an invitation from someone, and you need to update their doc to complete the pairing.
+        (isNotPaired(userId) && request.resource.data.partnerUid == request.auth.uid)
+      );
       allow delete: if isOwner(userId);
     }
 
-    // --- Invitations ---
     match /invitations/{invitationId} {
-      // Allow read if user is sender or recipient.
-      allow read: if isAuthenticated() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
+      allow read: if isUserAuthenticated() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
 
-      // Allow create if sender is self, recipient exists, and both are unpaired.
-      allow create: if isAuthenticated() &&
+      allow create: if isUserAuthenticated() &&
                       isOwner(request.resource.data.senderUid) &&
                       exists(/databases/$(database)/documents/users/$(request.resource.data.recipientUid)) &&
-                      isNotPaired(request.resource.data.senderUid) &&
+                      isNotPaired(request.auth.uid) &&
                       isNotPaired(request.resource.data.recipientUid);
 
-      // Allow recipient to update (accept/decline), or sender to update (cancel).
-      allow update: if isAuthenticated() && (isOwner(resource.data.recipientUid) || isOwner(resource.data.senderUid));
+      allow update: if isUserAuthenticated() && isOwner(resource.data.recipientUid);
       
-      // Allow sender to delete a pending invitation.
-      allow delete: if isAuthenticated() && isOwner(resource.data.senderUid);
+      allow delete: if isUserAuthenticated() && isOwner(resource.data.senderUid);
     }
 
-    // --- Shared Item Collections ---
     match /wines/{wineId} {
-      allow read, write: if isAuthenticated() && canAccessItem(request.resource.data);
-
+      allow read, delete: if isUserAuthenticated() && canAccessItem(resource.data);
+      allow create: if isUserAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if isUserAuthenticated() && (canAccessItem(resource.data) || isCompletingMigration(resource.data));
+      
       match /experiences/{experienceId} {
-        allow read, write: if isAuthenticated() && canAccessItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
+        allow read, write: if isUserAuthenticated() && canAccessItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
       }
     }
     
     match /cocktails/{cocktailId} {
-      allow read, write: if isAuthenticated() && canAccessItem(request.resource.data);
+      allow read, delete: if isUserAuthenticated() && canAccessItem(resource.data);
+      allow create: if isUserAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if isUserAuthenticated() && (canAccessItem(resource.data) || isCompletingMigration(resource.data));
       
       match /experiences/{experienceId} {
-        allow read, write: if isAuthenticated() && canAccessItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+        allow read, write: if isUserAuthenticated() && canAccessItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
       }
     }
 
     match /foods/{foodId} {
-      allow read, write: if isAuthenticated() && canAccessItem(request.resource.data);
+      allow read, delete: if isUserAuthenticated() && canAccessItem(resource.data);
+      allow create: if isUserAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if isUserAuthenticated() && (canAccessItem(resource.data) || isCompletingMigration(resource.data));
     }
     
     match /movies/{movieId} {
-      allow read, write: if isAuthenticated() && canAccessItem(request.resource.data);
+      allow read, delete: if isUserAuthenticated() && canAccessItem(resource.data);
+      allow create: if isUserAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if isUserAuthenticated() && (canAccessItem(resource.data) || isCompletingMigration(resource.data));
     }
 
     match /todos/{todoId} {
-      allow read, write: if isAuthenticated() && canAccessItem(request.resource.data);
+      allow read, delete: if isUserAuthenticated() && canAccessItem(resource.data);
+      allow create: if isUserAuthenticated() && isOwner(request.resource.data.userId);
+      allow update: if isUserAuthenticated() && (canAccessItem(resource.data) || isCompletingMigration(resource.data));
     }
     
     match /significant_dates/{dateId} {
-      // Allow read/write if the user is part of the couple associated with the date.
-      allow read, write: if isAuthenticated() && userDoc(request.auth.uid).coupleId == request.resource.data.coupleId;
+      // Only users who are part of the couple can access these.
+      allow read, write: if isUserAuthenticated() && getUserData(request.auth.uid).coupleId == resource.data.coupleId;
     }
 
-    // --- System Collections ---
     match /error_logs/{logId} {
-      // Anyone can create an error log.
-      allow create: if true;
-      // Nobody can read/update/delete from the client.
-      allow read, list, update, delete: if false;
+      allow create: if true; // Allow anyone to write error logs
+      allow read, list, update, delete: if false; // Prevent clients from reading logs
     }
 
     match /couples/{coupleId} {
-      // This collection is managed by backend logic (batch writes), not clients.
-      allow read, write: if false;
+      // This collection is not intended for direct client access
+      allow read, write: if false; 
     }
   }
 }

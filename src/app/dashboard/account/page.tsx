@@ -183,17 +183,15 @@ export default function AccountPage() {
         limit(1)
       );
       const unsubscribe = onSnapshot(receivedInvitesQuery, (snapshot) => {
-        console.log(`Received invitations snapshot: ${snapshot.size} docs found.`);
         if (!snapshot.empty) {
           const data = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
-          console.log("Received invitation data:", data);
           setReceivedInvitation(data);
         } else {
           setReceivedInvitation(null);
         }
       }, (error) => {
         console.error("Error fetching received invitations:", error);
-        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations", description: `Details: ${error.message}` });
+        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations", description: "This could be a permissions issue. Please check your security rules and that your query is indexed." });
       });
       return () => unsubscribe();
     } else {
@@ -391,7 +389,11 @@ export default function AccountPage() {
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}. Your existing items have been merged.` });
     } catch (error) {
-        logAndToastError(error, 'handleAcceptInvitation', { title: "Failed to accept invitation" });
+        console.error("Detailed error accepting invitation:", error);
+        logAndToastError(error, 'handleAcceptInvitation', {
+          title: "Failed to Accept Invitation",
+          description: "This is often due to a security rule violation. Please ensure you and the sender are not already paired. The detailed error has been logged."
+        });
     } finally {
         setIsAccepting(false);
     }
