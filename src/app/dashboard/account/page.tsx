@@ -13,7 +13,7 @@ import {
   CardTitle,
   CardFooter,
 } from '@/components/ui/card';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Form,
@@ -93,7 +93,6 @@ export default function AccountPage() {
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
-  const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
@@ -377,24 +376,34 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.uid) {
-        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not logged in." });
+    if (!user || !user.uid || !user.coupleId) {
+        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not in a partnership." });
         return;
     }
     
     try {
+        const batch = writeBatch(db);
+        
+        // Unpair current user
         const currentUserRef = doc(db, "users", user.uid);
-        await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
+        batch.update(currentUserRef, { coupleId: null, partnerUid: null });
+
+        // Unpair partner, if they exist
+        if (user.partnerUid) {
+            const partnerRef = doc(db, "users", user.partnerUid);
+            batch.update(partnerRef, { coupleId: null, partnerUid: null });
+        }
+        
+        await batch.commit();
         
         toast({ 
           title: "Unpaired Successfully", 
-          description: "Your account is now unlinked. Your partner may need to refresh or log back in to see the change.",
-          duration: 8000
+          description: "You and your partner are now unlinked.",
         });
 
     } catch (error) {
         console.error("Error during unpairing:", error);
-        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your account. Please try again." });
+        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your accounts. Please try again." });
     }
   };
 
@@ -441,7 +450,6 @@ export default function AccountPage() {
     setIsDeletingAccount(true);
 
     try {
-        // Step 1: Attempt to unpair the partner first, but don't let it block deletion.
         if (user.partnerUid) {
             try {
                 const partnerDocRef = doc(db, 'users', user.partnerUid);
@@ -451,11 +459,9 @@ export default function AccountPage() {
             }
         }
         
-        // Step 2: Delete the user's document from Firestore.
         const userDocRef = doc(db, 'users', firebaseUser.uid);
         await deleteDoc(userDocRef);
 
-        // Step 3: Delete the user from Firebase Auth.
         await deleteUser(firebaseUser);
         
         toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -468,9 +474,16 @@ export default function AccountPage() {
             description = 'This is a sensitive operation. Please log out and log back in before trying again.';
         }
         toast({ variant: 'destructive', title: 'Failed to Delete Account', description, duration: 8000 });
-    } finally {
         setIsDeletingAccount(false);
-        setIsDeleteAlertOpen(false);
+    }
+  };
+
+  const handleConfirmDelete = () => {
+    const confirmed = window.confirm(
+      "Are you absolutely sure? This action cannot be undone. This will permanently delete your account and all associated data."
+    );
+    if (confirmed) {
+      handleDeleteAccount();
     }
   };
 
@@ -696,9 +709,14 @@ export default function AccountPage() {
              <Button 
                 variant="ghost" 
                 className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={() => setIsDeleteAlertOpen(true)}
+                onClick={handleConfirmDelete}
+                disabled={isDeletingAccount}
              >
-                <Trash2 className="mr-2 h-4 w-4" />
+                {isDeletingAccount ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="mr-2 h-4 w-4" />
+                )}
                 Delete Account
             </Button>
             <Button variant="destructive" onClick={handleLogout}>
@@ -848,29 +866,8 @@ export default function AccountPage() {
             </Card>
         </div>
       )}
-
-      <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
-          <AlertDialogContent>
-              <AlertDialogHeader>
-              <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-              <AlertDialogDescription>
-                  This action cannot be undone. This will permanently delete your
-                  account and all associated data.
-              </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-              <AlertDialogCancel disabled={isDeletingAccount}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                  onClick={handleDeleteAccount}
-                  disabled={isDeletingAccount}
-                  className={buttonVariants({ variant: "destructive" })}
-              >
-                  {isDeletingAccount ? <Loader2 className="animate-spin" /> : "Delete Account"}
-              </AlertDialogAction>
-              </AlertDialogFooter>
-          </AlertDialogContent>
-      </AlertDialog>
     </main>
   );
 }
+
     
