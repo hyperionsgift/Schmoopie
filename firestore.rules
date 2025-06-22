@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -14,20 +15,30 @@ service cloud.firestore {
     function isPairedWith(otherUserId) {
         let currentUserDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
         let otherUserDoc = get(/databases/$(database)/documents/users/$(otherUserId));
+        // Check that otherUserDoc is not null before accessing its data
         return otherUserDoc != null && currentUserDoc.data.coupleId != null && currentUserDoc.data.coupleId == otherUserDoc.data.coupleId;
     }
 
     match /users/{userId} {
         allow create: if isAuthenticated() && isOwner(userId);
         
-        // A user can read their own document or be looked up for invites.
         allow get, list: if isAuthenticated();
 
         allow update: if isAuthenticated() && 
-                      (
-                        (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
-                        ((isOwner(userId) || isPairedWith(userId)) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']))
-                      );
+            (
+                // Allow user to update their own name and photo
+                (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
+                
+                // Allow updates to coupleId under specific conditions
+                (
+                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']) &&
+                    (
+                        isOwner(userId) ||           // User can update their own coupleId
+                        isPairedWith(userId) ||      // A partner can update the coupleId (for un-pairing)
+                        resource.data.coupleId == null // Anyone can pair with a user who is not already in a couple
+                    )
+                )
+            );
     }
 
     match /invitations/{invitationId} {
@@ -37,7 +48,6 @@ service cloud.firestore {
     
     // --- Shared Data Collections ---
     function canReadOrDeleteSharedItem() {
-      // User can read/delete if they are the owner, OR if they are paired with the owner of the item.
       return isOwner(resource.data.userId) || isPairedWith(resource.data.userId);
     }
 
