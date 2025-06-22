@@ -93,6 +93,7 @@ export default function AccountPage() {
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isDeleteAlertOpen, setIsDeleteAlertOpen] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
@@ -382,12 +383,9 @@ export default function AccountPage() {
     }
     
     try {
-      // Prioritize unpairing the current user.
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
 
-      // Then, attempt to unpair the partner. This might fail if permissions are wrong
-      // or the accounts are in a weird state, but it won't block the user from unpairing themselves.
       if (user.partnerUid) {
         try {
           const partnerRef = doc(db, "users", user.partnerUid);
@@ -399,7 +397,7 @@ export default function AccountPage() {
 
       toast({ 
         title: "Unpaired Successfully", 
-        description: "Your account is now unlinked. Your partner may need to do the same to fully reset the connection.",
+        description: "Your account is now unlinked.",
         duration: 8000
       });
       
@@ -453,8 +451,6 @@ export default function AccountPage() {
     try {
         const currentUser = auth.currentUser;
         
-        // Step 1: Attempt to unpair the partner first, without using a batch.
-        // This makes the process more resilient if accounts are in a weird state.
         if (user.partnerUid) {
             try {
                 const partnerDocRef = doc(db, 'users', user.partnerUid);
@@ -464,11 +460,9 @@ export default function AccountPage() {
             }
         }
         
-        // Step 2: Delete the current user's Firestore document.
         const userDocRef = doc(db, 'users', currentUser.uid);
         await deleteDoc(userDocRef);
 
-        // Step 3: Finally, delete the user from Firebase Auth.
         await deleteUser(currentUser);
         
         toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -705,13 +699,15 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6 flex justify-between items-center">
-             <AlertDialog>
-                <AlertDialogTrigger asChild>
-                    <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
-                        <Trash2 className="mr-2 h-4 w-4" />
-                        Delete Account
-                    </Button>
-                </AlertDialogTrigger>
+            <AlertDialog open={isDeleteAlertOpen} onOpenChange={setIsDeleteAlertOpen}>
+                <Button 
+                    variant="ghost" 
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={() => setIsDeleteAlertOpen(true)}
+                >
+                    <Trash2 className="mr-2 h-4 w-4" />
+                    Delete Account
+                </Button>
                 <AlertDialogContent>
                     <AlertDialogHeader>
                     <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
@@ -882,7 +878,5 @@ export default function AccountPage() {
       )}
     </main>
   );
-
-    
-
+}
     
