@@ -71,6 +71,7 @@ type Invitation = {
   senderUid: string;
   senderName: string;
   recipientEmail: string;
+  recipientUid: string;
   status: 'pending' | 'accepted' | 'declined';
 };
 
@@ -173,10 +174,10 @@ export default function AccountPage() {
   }, [user?.uid, user?.coupleId, logAndToastError]);
 
   useEffect(() => {
-    if (user?.email && !user.coupleId) {
+    if (user?.uid && !user.coupleId) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
-        where('recipientEmail', '==', user.email),
+        where('recipientUid', '==', user.uid),
         where('status', '==', 'pending'),
         limit(1)
       );
@@ -193,7 +194,7 @@ export default function AccountPage() {
     } else {
       setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.email, user?.coupleId, logAndToastError]);
+  }, [user?.uid, user?.coupleId, logAndToastError]);
 
 
   useEffect(() => {
@@ -240,12 +241,14 @@ export default function AccountPage() {
 
       if (querySnapshot.empty) {
         toast({ variant: 'destructive', title: 'User not found', description: 'No user exists with that email address.' });
+        setIsInviteLoading(false);
         return;
       }
       
-      const recipient = querySnapshot.docs[0].data();
+      const recipient = querySnapshot.docs[0].data() as User;
       if (recipient.coupleId || recipient.partnerUid) {
         toast({ variant: 'destructive', title: 'User already paired', description: 'This user is already in a partnership.' });
+        setIsInviteLoading(false);
         return;
       }
       
