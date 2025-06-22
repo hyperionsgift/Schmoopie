@@ -6,7 +6,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, type Timestamp, doc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch } from 'firebase/firestore';
 import { Loader2, ArrowLeft, Star, FileText, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -51,6 +51,7 @@ export default function DishDetailPage() {
     const [experiences, setExperiences] = useState<FoodExperience[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [editingExperience, setEditingExperience] = useState<FoodExperience | null>(null);
+    const [isDeletingDish, setIsDeletingDish] = useState(false);
 
     useEffect(() => {
         if (isUserLoading || !user) return;
@@ -101,6 +102,56 @@ export default function DishDetailPage() {
         }
     }
 
+    async function handleDeleteDish() {
+        if (!user) {
+            toast({ variant: 'destructive', title: 'You must be logged in.' });
+            return;
+        }
+        setIsDeletingDish(true);
+    
+        try {
+            const baseQueryConstraints = [
+                where('venueName', '==', restaurantName),
+                where('dishName', '==', dishName),
+            ];
+            
+            const foodsQuery = user.coupleId
+                ? query(
+                    collection(db, 'foods'),
+                    where('coupleId', '==', user.coupleId),
+                    ...baseQueryConstraints
+                    )
+                : query(
+                    collection(db, 'foods'),
+                    where('userId', '==', user.uid),
+                    ...baseQueryConstraints
+                    );
+    
+            const querySnapshot = await getDocs(foodsQuery);
+            if (querySnapshot.empty) {
+                toast({ title: "Nothing to delete."});
+                router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
+                return;
+            }
+    
+            const batch = writeBatch(db);
+            querySnapshot.forEach(doc => {
+                batch.delete(doc.ref);
+            });
+    
+            await batch.commit();
+    
+            toast({ title: "Dish Deleted", description: `All logs for ${dishName} have been removed.`});
+            router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
+    
+        } catch (error) {
+            console.error("Error deleting dish:", error);
+            toast({ variant: 'destructive', title: 'Failed to delete dish.'});
+        } finally {
+            setIsDeletingDish(false);
+        }
+    }
+
     if (isLoading || isUserLoading) {
         return (
             <main className="flex-1 p-4 md:p-8 flex items-center justify-center">
@@ -122,10 +173,32 @@ export default function DishDetailPage() {
                         <span className="sr-only">Back to {restaurantName}</span>
                     </Link>
                 </Button>
-                <div>
+                <div className="flex-1">
                     <h1 className="font-headline text-3xl font-bold tracking-tight">{dishName}</h1>
                     <p className="text-muted-foreground">from {restaurantName}</p>
                 </div>
+                <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                        <Button variant="destructive" size="icon">
+                            <Trash2 className="h-4 w-4" />
+                            <span className="sr-only">Delete Dish</span>
+                        </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Delete this dish?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                This will permanently delete "{dishName}" and all of its reviews for you and your partner. This action cannot be undone.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={handleDeleteDish} disabled={isDeletingDish}>
+                                {isDeletingDish ? <Loader2 className="animate-spin" /> : "Delete Dish"}
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </div>
 
              <div className="grid md:grid-cols-3 gap-8">
