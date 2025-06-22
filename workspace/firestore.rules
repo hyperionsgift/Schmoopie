@@ -11,46 +11,44 @@ service cloud.firestore {
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
-    
+
     function canAccessSharedItem() {
-        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-        // A user can access a shared item if they are the owner,
-        // or if the item's coupleId matches the user's own coupleId.
-        return isOwner(resource.data.userId) || (
-            resource.data.coupleId != null && userDoc.data.coupleId == resource.data.coupleId
-        );
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      // A user can access a shared item if they are the owner,
+      // or if the item's coupleId matches the user's own coupleId.
+      return isOwner(resource.data.userId) || (
+          resource.data.coupleId != null && userDoc.data.coupleId == resource.data.coupleId
+      );
     }
 
     match /users/{userId} {
-        allow create: if isAuthenticated() && isOwner(userId);
-        
-        allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(userId);
+      allow get, list: if isAuthenticated();
+      allow delete: if isAuthenticated() && isOwner(userId);
 
-        allow delete: if isAuthenticated() && isOwner(userId);
+      allow update: if isAuthenticated() && (
+        // Allow a user to update their own document. This is the key to getting unstuck.
+        // The application logic is responsible for what fields can be changed.
+        isOwner(userId) ||
 
-        allow update: if isAuthenticated() && (
-          // Case 1: The user is updating their own document. This allows them to update
-          // their name, photo, or pairing info, which is crucial for getting "unstuck".
-          isOwner(userId)
-        ) || (
-          // Case 2: The user is updating their PARTNER's document.
-          !isOwner(userId) &&
-          // The update can only touch the pairing fields.
+        // Allow a user to update their partner's document, ONLY for pairing/unpairing.
+        (
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
           (
-            // Subcase 2a: For initial pairing. The target must not be paired, and the requester must also not be paired.
-            (resource.data.partnerUid == null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null) ||
-            // Subcase 2b: For unpairing during account deletion. The partner being updated must be linked to the user deleting their account.
-            (resource.data.partnerUid == request.auth.uid)
+            // Case A: Initial Pairing. The target must be unpaired.
+            resource.data.partnerUid == null ||
+            // Case B: Unpairing. The person being updated must be the requester's partner.
+            resource.data.partnerUid == request.auth.uid
           )
-        );
+        )
+      );
     }
 
     match /invitations/{invitationId} {
-        allow create: if isAuthenticated() && request.resource.data.senderUid == request.auth.uid;
-        allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      allow create: if isAuthenticated() && request.resource.data.senderUid == request.auth.uid;
+      allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
     }
-    
+
     match /wines/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
       allow read, delete: if isAuthenticated() && canAccessSharedItem();
