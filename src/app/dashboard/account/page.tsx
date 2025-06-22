@@ -385,24 +385,33 @@ export default function AccountPage() {
       toast({ variant: "destructive", title: "Cannot Unpair", description: "Your account is not fully synced. Please refresh and try again." });
       return;
     }
-    
+
+    const partnerUIDToUnlink = user.partnerUid;
+
     try {
-        const batch = writeBatch(db);
+      // Step 1: Unlink the current user. This should always be allowed by security rules.
+      const currentUserRef = doc(db, "users", user.uid);
+      await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
 
-        // Update current user's document
-        const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId: null, partnerUid: null });
-
-        // Update partner's document using the stored partnerUid
-        const partnerRef = doc(db, "users", user.partnerUid);
-        batch.update(partnerRef, { coupleId: null, partnerUid: null });
-
-        await batch.commit();
-
-        toast({ title: "Unpaired Successfully", description: "You are no longer connected to your partner." });
+      toast({ title: "Unpaired Successfully", description: "You are no longer connected." });
+      
+      // Step 2: Attempt to unlink the partner. This might fail if permissions are incorrect or state is broken,
+      // but it won't prevent the current user from successfully unpairing.
+      try {
+        const partnerRef = doc(db, "users", partnerUIDToUnlink);
+        await updateDoc(partnerRef, { coupleId: null, partnerUid: null });
+      } catch (partnerError) {
+        console.error("Could not automatically unpair partner:", partnerError);
+        toast({
+          variant: "destructive",
+          title: "Partner sync incomplete",
+          description: "Your partner may need to refresh or log out and back in to see the change.",
+          duration: 8000,
+        });
+      }
     } catch (error) {
-        console.error("Error unpairing:", error);
-        toast({ variant: "destructive", title: "Failed to unpair.", description: "Please check your connection and security rules." });
+        console.error("Error during unpairing:", error);
+        toast({ variant: "destructive", title: "Failed to unpair.", description: "A problem occurred while unlinking your account." });
     }
   };
 
