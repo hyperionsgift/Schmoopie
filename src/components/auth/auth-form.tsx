@@ -202,8 +202,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
       } else {
          toast({
           variant: "destructive",
-          title: "An Error Occurred",
-          description: "There was a problem during Google Sign-In. This can sometimes happen if there's an issue creating your profile. Please try again.",
+          title: "An Error Occurred During Sign-In",
+          description: `Details: ${error.message || 'An unknown error occurred. Check the console for more information.'}`,
+          duration: 9000,
         });
       }
     } finally {
