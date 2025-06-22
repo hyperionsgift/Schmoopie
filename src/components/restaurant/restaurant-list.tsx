@@ -10,35 +10,19 @@ import {
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ChevronRight, Utensils } from "lucide-react";
+import { ChevronRight, Utensils, Loader2 } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useUser } from "@/context/user-context";
+import { db } from "@/lib/firebase";
+import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
 
-// Mock data, to be replaced with Firestore data
-const mockFood = [
-  {
-    id: "1",
-    dishName: "Alinea's Edible Helium Balloon",
-    venueName: "Alinea",
-    rating: 5,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "May 5, 2024",
-  },
-  {
-    id: "2",
-    dishName: "Deep Dish Pizza",
-    venueName: "Giordano's",
-    rating: 4.0,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "April 1, 2024",
-  },
-    {
-    id: "3",
-    dishName: "Hot Dog",
-    venueName: "Giordano's",
-    rating: 3.0,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "April 1, 2024",
-  },
-];
+interface Food {
+    id: string;
+    dishName: string;
+    venueName: string;
+    rating: number;
+    createdAt: Timestamp;
+}
 
 interface Restaurant {
     name: string;
@@ -47,7 +31,41 @@ interface Restaurant {
 }
 
 export function RestaurantList() {
-    const foodItems = mockFood;
+    const [foodItems, setFoodItems] = useState<Food[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const { user } = useUser();
+
+    useEffect(() => {
+        if (!user) {
+            setIsLoading(false);
+            return;
+        }
+
+        setIsLoading(true);
+        
+        const foodsQuery = user.coupleId
+            ? query(
+                collection(db, 'foods'),
+                where('coupleId', '==', user.coupleId),
+                orderBy('createdAt', 'desc')
+                )
+            : query(
+                collection(db, 'foods'),
+                where('userId', '==', user.uid),
+                orderBy('createdAt', 'desc')
+                );
+
+        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
+            const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+            setFoodItems(foodsData);
+            setIsLoading(false);
+        }, (error) => {
+            console.error("Error fetching food items: ", error);
+            setIsLoading(false);
+        });
+
+        return () => unsubscribe();
+    }, [user]);
 
     const restaurants = foodItems.reduce((acc, dish) => {
         if (!acc[dish.venueName]) {
@@ -63,6 +81,14 @@ export function RestaurantList() {
         averageRating: r.dishCount > 0 ? r.totalRating / r.dishCount : 0,
         dishCount: r.dishCount
     })).sort((a,b) => a.name.localeCompare(b.name));
+
+  if (isLoading) {
+    return (
+        <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+    )
+  }
 
   if (restaurantList.length === 0) {
     return (

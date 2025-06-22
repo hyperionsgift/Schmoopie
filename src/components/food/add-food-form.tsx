@@ -7,6 +7,10 @@ import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { Camera, Loader2, Sparkles, X } from "lucide-react";
+import { useUser } from "@/context/user-context";
+import { db, storage } from "@/lib/firebase";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -32,8 +36,10 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
+  const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
 
@@ -48,6 +54,35 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
       notes: "",
     },
   });
+  
+  const clearPhoto = () => {
+    setPhotoPreview(null);
+    setPhotoFile(null);
+    const fileInput = document.getElementById('photo-upload') as HTMLInputElement;
+    if (fileInput) {
+        fileInput.value = '';
+    }
+  }
+
+  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => {
+      const dataUri = reader.result as string;
+      setPhotoPreview(dataUri);
+    };
+    reader.onerror = () => {
+      toast({
+        title: "File Error",
+        description: "Could not read the selected file.",
+        variant: "destructive",
+      });
+    };
+  };
 
   const handleMenuUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -105,15 +140,45 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
   }
 
   async function onSubmit(values: z.infer<typeof FoodSchema>) {
+    if (!user) {
+        toast({ variant: "destructive", title: "You must be logged in to add a dish." });
+        return;
+    }
     setIsLoading(true);
-    console.log("Form submitted:", { ...values, photo: photoPreview ? 'has_photo' : 'no_photo' });
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    toast({
-      title: "Dish Logged!",
-      description: `${values.dishName} has been added to your log.`,
-    });
-    setIsLoading(false);
-    router.push("/dashboard/food");
+    
+    try {
+        let photoUrl: string | null = null;
+        if (photoFile) {
+            const storageRef = ref(storage, `foods/${user.uid}/${Date.now()}-${photoFile.name}`);
+            const uploadResult = await uploadBytes(storageRef, photoFile);
+            photoUrl = await getDownloadURL(uploadResult.ref);
+        }
+
+        await addDoc(collection(db, "foods"), {
+            ...values,
+            photoUrl,
+            userId: user.uid,
+            coupleId: user.coupleId,
+            createdAt: serverTimestamp(),
+        });
+        
+        toast({
+          title: "Dish Logged!",
+          description: `${values.dishName} has been added to your log.`,
+        });
+        
+        router.push("/dashboard/food");
+
+    } catch (error) {
+        console.error("Error adding dish: ", error);
+        toast({
+            variant: "destructive",
+            title: "Error",
+            description: "Could not save the dish. Please try again."
+        });
+    } finally {
+        setIsLoading(false);
+    }
   }
 
   return (
@@ -218,14 +283,7 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
                            <Button asChild variant="link" className="mt-2">
                             <label htmlFor="photo-upload">
                                 Upload Photo
-                                <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) {
-                                        const reader = new FileReader();
-                                        reader.onload = (e) => setPhotoPreview(e.target?.result as string);
-                                        reader.readAsDataURL(file);
-                                    }
-                                }} />
+                                <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
                             </label>
                            </Button>
                         </div>
@@ -233,7 +291,7 @@ export function AddFoodForm({ venueName }: { venueName: string }) {
                       {photoPreview && (
                         <>
                           <Image src={photoPreview} alt="Food preview" fill className="object-contain rounded-lg p-2" />
-                           <Button type="button" variant="destructive" size="icon" className="absolute -top-3 -right-3 h-7 w-7 rounded-full" onClick={() => setPhotoPreview(null)}>
+                           <Button type="button" variant="destructive" size="icon" className="absolute -top-3 -right-3 h-7 w-7 rounded-full" onClick={clearPhoto}>
                               <X className="h-4 w-4" />
                            </Button>
                         </>

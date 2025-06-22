@@ -1,3 +1,5 @@
+'use client';
+
 import Image from "next/image";
 import {
   Table,
@@ -8,42 +10,75 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
+import { useState, useEffect } from 'react';
+import { useUser } from '@/context/user-context';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
+import { Loader2, Utensils } from 'lucide-react';
 
-// Mock data, to be replaced with Firestore data
-const mockFood = [
-  {
-    id: "1",
-    dishName: "Alinea's Edible Helium Balloon",
-    venueName: "Alinea",
-    rating: 5,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "May 5, 2024",
-  },
-  {
-    id: "2",
-    dishName: "Deep Dish Pizza",
-    venueName: "Giordano's",
-    rating: 4.0,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "April 1, 2024",
-  },
-  {
-    id: "3",
-    dishName: "Hot Dog",
-    venueName: "Giordano's",
-    rating: 3.0,
-    photoUrl: "https://placehold.co/150x100.png",
-    addedAt: "April 1, 2024",
-  },
-];
+interface Food {
+    id: string;
+    dishName: string;
+    rating: number;
+    photoUrl?: string;
+    createdAt: Timestamp;
+}
 
 export function DishList({ restaurantName }: { restaurantName: string }) {
-  // In a real app, you would fetch this data from Firestore and filter it.
-  const foodItems = mockFood.filter(dish => dish.venueName === restaurantName);
+  const [foodItems, setFoodItems] = useState<Food[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (!user) {
+        setIsLoading(false);
+        return;
+    }
+
+    setIsLoading(true);
+
+    const baseQueryConstraints = [
+        where('venueName', '==', restaurantName),
+        orderBy('createdAt', 'desc')
+    ];
+    
+    const foodsQuery = user.coupleId
+        ? query(
+            collection(db, 'foods'),
+            where('coupleId', '==', user.coupleId),
+            ...baseQueryConstraints
+            )
+        : query(
+            collection(db, 'foods'),
+            where('userId', '==', user.uid),
+            ...baseQueryConstraints
+            );
+
+    const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
+        const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+        setFoodItems(foodsData);
+        setIsLoading(false);
+    }, (error) => {
+        console.error(`Error fetching dishes for ${restaurantName}: `, error);
+        setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user, restaurantName]);
+
+
+  if (isLoading) {
+    return (
+        <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+    )
+  }
 
   if (foodItems.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20 text-center">
+          <Utensils className="w-16 h-16 text-muted-foreground/50 mb-4" />
           <h3 className="text-xl font-semibold font-headline">No dishes logged for {restaurantName} yet.</h3>
           <p className="text-muted-foreground mt-2">Add your first dish to get started!</p>
       </Card>
@@ -71,7 +106,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
                   alt={food.dishName}
                   className="aspect-video rounded-md object-cover"
                   height="64"
-                  src={food.photoUrl}
+                  src={food.photoUrl || "https://placehold.co/150x100.png"}
                   width="96"
                   data-ai-hint="food dish"
                 />
@@ -96,7 +131,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {food.addedAt}
+                {food.createdAt.toDate().toLocaleDateString()}
               </TableCell>
             </TableRow>
           ))}
