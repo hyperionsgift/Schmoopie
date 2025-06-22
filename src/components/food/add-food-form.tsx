@@ -166,7 +166,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
         await addDoc(collection(db, "foods"), {
             ...values,
             photoUrl,
-            addedBy: user.name || "Anonymous",
+            addedBy: user.name || user.email || "Anonymous",
             userId: user.uid,
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
