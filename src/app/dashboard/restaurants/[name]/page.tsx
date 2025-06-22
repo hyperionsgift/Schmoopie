@@ -18,9 +18,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
-import { collection, query, where, getDocs, writeBatch } from "firebase/firestore";
+import { collection, query, where, getDocs, writeBatch, limit } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 export default function RestaurantDetailPage() {
     const params = useParams();
@@ -28,7 +28,52 @@ export default function RestaurantDetailPage() {
     const { user } = useUser();
     const { toast } = useToast();
     const [isDeleting, setIsDeleting] = useState(false);
+    const [location, setLocation] = useState<{ city: string; state: string } | null>(null);
+    const [isLocationLoading, setIsLocationLoading] = useState(true);
     const restaurantName = decodeURIComponent(Array.isArray(params.name) ? params.name[0] : String(params.name));
+
+    useEffect(() => {
+        if (!user) {
+            setIsLocationLoading(false);
+            return;
+        }
+
+        const fetchLocation = async () => {
+            setIsLocationLoading(true);
+            const foodsRef = collection(db, 'foods');
+            
+            const q = user.coupleId 
+                ? query(
+                    foodsRef,
+                    where('venueName', '==', restaurantName),
+                    where('coupleId', '==', user.coupleId),
+                    limit(1)
+                )
+                : query(
+                    foodsRef,
+                    where('venueName', '==', restaurantName),
+                    where('userId', '==', user.uid),
+                    limit(1)
+                );
+
+            try {
+                const querySnapshot = await getDocs(q);
+                if (!querySnapshot.empty) {
+                    const foodDoc = querySnapshot.docs[0].data();
+                    setLocation({
+                        city: foodDoc.locationCity || '',
+                        state: foodDoc.locationState || '',
+                    });
+                }
+            } catch (error) {
+                console.error("Error fetching restaurant location:", error);
+            } finally {
+                setIsLocationLoading(false);
+            }
+        };
+
+        fetchLocation();
+    }, [user, restaurantName]);
 
     const handleDeleteRestaurant = async () => {
         if (!user) {
@@ -88,7 +133,18 @@ export default function RestaurantDetailPage() {
                 <span className="sr-only">Back to Restaurants</span>
             </Link>
         </Button>
-        <h1 className="font-headline text-3xl font-bold">{restaurantName}</h1>
+        <div className="flex-1">
+            <h1 className="font-headline text-3xl font-bold">{restaurantName}</h1>
+             {isLocationLoading ? (
+                <div className="h-5 w-32 bg-muted animate-pulse rounded-md mt-1" />
+            ) : (
+                location && (location.city || location.state) && (
+                     <p className="text-muted-foreground">
+                        {location.city}{location.city && location.state && ', '}{location.state}
+                    </p>
+                )
+            )}
+        </div>
         <div className="ml-auto flex items-center gap-2">
           <Button asChild>
             <Link href={`/dashboard/restaurants/${params.name}/add`}>
