@@ -743,8 +743,7 @@ export default function AccountPage() {
                                 <li key={d.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                                     <div>
                                         <p className="font-semibold">{d.title}</p>
-
-                                        <p className="text-sm text-muted-foreground">{format(d.date.toDate(), "PPP")}</p>
+                                        <p className="text-sm text-muted-foreground">{d.date ? format(d.date.toDate(), "PPP") : 'Date not available'}</p>
                                     </div>
                                     <AlertDialog>
                                         <AlertDialogTrigger asChild>
@@ -832,6 +831,9 @@ export default function AccountPage() {
                                                     <PopoverContent className="w-auto p-0" align="start">
                                                         <Calendar
                                                             mode="single"
+                                                            captionLayout="dropdown-buttons"
+                                                            fromYear={1950}
+                                                            toYear={new Date().getFullYear()}
                                                             selected={field.value}
                                                             onSelect={field.onChange}
                                                             disabled={(date) =>
