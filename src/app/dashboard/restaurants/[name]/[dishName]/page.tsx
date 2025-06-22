@@ -56,31 +56,34 @@ export default function DishDetailPage() {
     const [isDeletingDish, setIsDeletingDish] = useState(false);
 
     useEffect(() => {
-        if (isUserLoading || !user) return;
-        
-        let uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-          uidsToQuery.push(user.partnerUid);
-        }
+        if (isUserLoading || !user) {
+            if (!isUserLoading) setIsLoading(false);
+            return;
+        };
 
-        const q = query(
-            collection(db, 'foods'),
-            where('venueName', '==', restaurantName),
-            where('dishName', '==', dishName),
-            where('userId', 'in', uidsToQuery)
-        );
+        const foodsQuery = user.coupleId
+            ? query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('dishName', '==', dishName),
+                where('coupleId', '==', user.coupleId)
+                )
+            : query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('dishName', '==', dishName),
+                where('userId', '==', user.uid)
+                );
         
-        const unsubscribe = onSnapshot(q, (snapshot) => {
+        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
             const currentExperiences = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FoodExperience));
             
-            // Check if snapshot is empty AFTER initial load and redirect
-            // This prevents redirecting if the last item is deleted.
             if (snapshot.empty && experiences.length > 0 && !isLoading) {
                 router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
                 return;
             }
 
-            currentExperiences.sort((a, b) => a.addedBy.localeCompare(b.addedBy)); // Sort to keep order consistent
+            currentExperiences.sort((a, b) => a.addedBy.localeCompare(b.addedBy));
             setExperiences(currentExperiences);
             setIsLoading(false);
         }, (error) => {
@@ -95,7 +98,6 @@ export default function DishDetailPage() {
         try {
             await deleteDoc(doc(db, 'foods', experienceId));
             toast({ title: "Review deleted" });
-            // The onSnapshot listener will handle the redirect if it's the last one.
         } catch (error) {
             console.error("Error deleting review:", error);
             toast({ variant: 'destructive', title: "Failed to delete review" });
@@ -110,17 +112,19 @@ export default function DishDetailPage() {
         setIsDeletingDish(true);
     
         try {
-            let uidsToQuery = [user.uid];
-            if (user.partnerUid) {
-              uidsToQuery.push(user.partnerUid);
-            }
-            
-            const foodsQuery = query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('dishName', '==', dishName),
-                where('userId', 'in', uidsToQuery)
-            );
+            const foodsQuery = user.coupleId
+                ? query(
+                    collection(db, 'foods'),
+                    where('venueName', '==', restaurantName),
+                    where('dishName', '==', dishName),
+                    where('coupleId', '==', user.coupleId)
+                    )
+                : query(
+                    collection(db, 'foods'),
+                    where('venueName', '==', restaurantName),
+                    where('dishName', '==', dishName),
+                    where('userId', '==', user.uid)
+                    );
     
             const querySnapshot = await getDocs(foodsQuery);
             if (querySnapshot.empty) {
@@ -155,10 +159,7 @@ export default function DishDetailPage() {
         );
     }
     
-    // This check handles the case where the user navigates here directly
-    // but the query finds no matching experiences.
     if (!isLoading && experiences.length === 0) {
-        // Redirecting in a useEffect is safer to prevent SSR issues.
         useEffect(() => {
              router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
         }, [router, restaurantName]);

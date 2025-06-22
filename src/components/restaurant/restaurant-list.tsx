@@ -36,29 +36,24 @@ export function RestaurantList() {
     const { user, isLoading: isUserLoading } = useUser();
 
     useEffect(() => {
-        if (!isUserLoading && user) {
-            let uidsToQuery = [user.uid];
-            if (user.partnerUid) {
-              uidsToQuery.push(user.partnerUid);
-            }
-            
-            const foodsQuery = query(
-              collection(db, 'foods'),
-              where('userId', 'in', uidsToQuery)
-            );
-
-            const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
-                const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
-                setFoodItems(foodsData);
-            }, (error) => {
-                console.error("Error fetching food items: ", error);
-                setFoodItems([]);
-            });
-
-            return () => unsubscribe();
-        } else if (!isUserLoading && !user) {
-            setFoodItems([]);
+        if (isUserLoading || !user) {
+            if (!isUserLoading) setFoodItems([]);
+            return;
         }
+
+        const foodsQuery = user.coupleId
+            ? query(collection(db, 'foods'), where('coupleId', '==', user.coupleId))
+            : query(collection(db, 'foods'), where('userId', '==', user.uid));
+
+        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
+            const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+            setFoodItems(foodsData);
+        }, (error) => {
+            console.error("Error fetching food items: ", error);
+            setFoodItems([]);
+        });
+
+        return () => unsubscribe();
     }, [user, isUserLoading]);
 
     const restaurants = foodItems.reduce((acc, dish) => {

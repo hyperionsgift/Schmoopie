@@ -32,31 +32,26 @@ export default function MoviesPage() {
   });
   
   useEffect(() => {
-    if (!isUserLoading && user) {
-        let uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-          uidsToQuery.push(user.partnerUid);
-        }
-        
-        const moviesQuery = query(
-          collection(db, 'movies'),
-          where('userId', 'in', uidsToQuery)
-        );
-
-        const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
-          const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
-          moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-          setMovies(moviesData);
-        }, (error) => {
-            console.error("Error fetching movies: ", error);
-            toast({ variant: 'destructive', title: 'Error fetching movies' });
-            setMovies([]);
-        });
-
-        return () => unsubscribe();
-    } else if (!isUserLoading && !user) {
-        setMovies([]);
+    if (isUserLoading || !user) {
+      if (!isUserLoading) setMovies([]);
+      return;
     }
+
+    const moviesQuery = user.coupleId
+      ? query(collection(db, 'movies'), where('coupleId', '==', user.coupleId))
+      : query(collection(db, 'movies'), where('userId', '==', user.uid));
+
+    const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
+      const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
+      moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+      setMovies(moviesData);
+    }, (error) => {
+        console.error("Error fetching movies: ", error);
+        toast({ variant: 'destructive', title: 'Error fetching movies' });
+        setMovies([]);
+    });
+
+    return () => unsubscribe();
   }, [user, isUserLoading, toast]);
 
 
@@ -72,7 +67,7 @@ export default function MoviesPage() {
             title: values.title,
             addedBy: user.name || "Anonymous",
             userId: user.uid,
-            coupleId: user.coupleId, // Keep coupleId for potential future rule optimizations
+            coupleId: user.coupleId, 
             createdAt: serverTimestamp(),
         });
         

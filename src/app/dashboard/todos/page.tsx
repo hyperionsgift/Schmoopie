@@ -32,30 +32,25 @@ export default function TodosPage() {
   });
 
   useEffect(() => {
-    if (!isUserLoading && user) {
-        let uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-          uidsToQuery.push(user.partnerUid);
-        }
-        
-        const todosQuery = query(
-          collection(db, 'todos'),
-          where('userId', 'in', uidsToQuery)
-        );
-
-        const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
-          const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
-          setTodos(todosData);
-        }, (error) => {
-          console.error("Error fetching todos: ", error);
-          toast({ variant: 'destructive', title: 'Error fetching tasks' });
-          setTodos([]);
-        });
-
-        return () => unsubscribe();
-    } else if (!isUserLoading && !user) {
-        setTodos([]);
+    if (isUserLoading || !user) {
+        if (!isUserLoading) setTodos([]);
+        return;
     }
+
+    const todosQuery = user.coupleId
+      ? query(collection(db, 'todos'), where('coupleId', '==', user.coupleId))
+      : query(collection(db, 'todos'), where('userId', '==', user.uid));
+
+    const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
+      const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
+      setTodos(todosData);
+    }, (error) => {
+      console.error("Error fetching todos: ", error);
+      toast({ variant: 'destructive', title: 'Error fetching tasks' });
+      setTodos([]);
+    });
+
+    return () => unsubscribe();
   }, [user, isUserLoading, toast]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
@@ -71,7 +66,7 @@ export default function TodosPage() {
         completed: false,
         addedBy: user.name || "Anonymous",
         userId: user.uid,
-        coupleId: user.coupleId, // Keep coupleId for potential future rule optimizations
+        coupleId: user.coupleId, 
         createdAt: serverTimestamp(),
       });
 

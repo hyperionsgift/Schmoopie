@@ -33,31 +33,27 @@ export function WineList() {
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (!isUserLoading && user) {
-      let uidsToQuery = [user.uid];
-      if (user.partnerUid) {
-        uidsToQuery.push(user.partnerUid);
-      }
-      
-      const winesQuery = query(
-        collection(db, 'wines'),
-        where('userId', 'in', uidsToQuery)
-      );
-
-      const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
-        const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
-        winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-        setWines(winesData);
-      }, (error) => {
-          console.error("Error fetching wines: ", error);
-          setWines([]);
-      });
-
-      return () => unsubscribe();
-    } else if (!isUserLoading && !user) {
-        setWines([]);
+    if (isUserLoading || !user) {
+      if (!isUserLoading) setWines([]);
+      return;
     }
+
+    const winesQuery = user.coupleId
+      ? query(collection(db, 'wines'), where('coupleId', '==', user.coupleId))
+      : query(collection(db, 'wines'), where('userId', '==', user.uid));
+
+    const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
+      const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
+      winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+      setWines(winesData);
+    }, (error) => {
+        console.error("Error fetching wines: ", error);
+        setWines([]);
+    });
+
+    return () => unsubscribe();
   }, [user, isUserLoading]);
+
 
   if (isUserLoading) {
     return (

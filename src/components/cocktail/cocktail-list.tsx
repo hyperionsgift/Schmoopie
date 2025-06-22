@@ -31,30 +31,25 @@ export function CocktailList() {
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (!isUserLoading && user) {
-      let uidsToQuery = [user.uid];
-      if (user.partnerUid) {
-        uidsToQuery.push(user.partnerUid);
-      }
-      
-      const cocktailsQuery = query(
-        collection(db, 'cocktails'),
-        where('userId', 'in', uidsToQuery)
-      );
-
-      const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
-        const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
-        cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-        setCocktails(cocktailsData);
-      }, (error) => {
-          console.error("Error fetching cocktails: ", error);
-          setCocktails([]);
-      });
-
-      return () => unsubscribe();
-    } else if (!isUserLoading && !user) {
-      setCocktails([]);
+    if (isUserLoading || !user) {
+      if (!isUserLoading) setCocktails([]);
+      return;
     }
+
+    const cocktailsQuery = user.coupleId
+      ? query(collection(db, 'cocktails'), where('coupleId', '==', user.coupleId))
+      : query(collection(db, 'cocktails'), where('userId', '==', user.uid));
+
+    const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
+      const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
+      cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+      setCocktails(cocktailsData);
+    }, (error) => {
+        console.error("Error fetching cocktails: ", error);
+        setCocktails([]);
+    });
+
+    return () => unsubscribe();
   }, [user, isUserLoading]);
 
   if (isUserLoading) {

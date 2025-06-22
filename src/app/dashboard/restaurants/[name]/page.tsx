@@ -18,14 +18,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
-import { collection, query, where, getDocs, writeBatch, limit } from "firebase/firestore";
+import { collection, query, where, getDocs, writeBatch, limit, onSnapshot } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 
 export default function RestaurantDetailPage() {
     const params = useParams();
     const router = useRouter();
-    const { user } = useUser();
+    const { user, isLoading: isUserLoading } = useUser();
     const { toast } = useToast();
     const [isDeleting, setIsDeleting] = useState(false);
     const [location, setLocation] = useState<{ city: string; state: string } | null>(null);
@@ -33,30 +33,29 @@ export default function RestaurantDetailPage() {
     const restaurantName = decodeURIComponent(Array.isArray(params.name) ? params.name[0] : String(params.name));
 
     useEffect(() => {
-        if (!user) {
-            setIsLocationLoading(false);
+        if (isUserLoading || !user) {
+            if (!isUserLoading) setIsLocationLoading(false);
             return;
         }
 
-        const fetchLocation = async () => {
-            setIsLocationLoading(true);
-
-            let uidsToQuery = [user.uid];
-            if (user.partnerUid) {
-              uidsToQuery.push(user.partnerUid);
-            }
-            
-            const q = query(
+        const locationQuery = user.coupleId
+            ? query(
                 collection(db, 'foods'),
                 where('venueName', '==', restaurantName),
-                where('userId', 'in', uidsToQuery),
+                where('coupleId', '==', user.coupleId),
                 limit(1)
-            );
+              )
+            : query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('userId', '==', user.uid),
+                limit(1)
+              );
 
+        const unsubscribe = onSnapshot(locationQuery, (snapshot) => {
             try {
-                const querySnapshot = await getDocs(q);
-                if (!querySnapshot.empty) {
-                    const docWithLocation = querySnapshot.docs.find(doc => doc.data().locationCity || doc.data().locationState);
+                if (!snapshot.empty) {
+                    const docWithLocation = snapshot.docs.find(doc => doc.data().locationCity || doc.data().locationState);
 
                     if (docWithLocation) {
                         const foodDoc = docWithLocation.data();
@@ -71,10 +70,10 @@ export default function RestaurantDetailPage() {
             } finally {
                 setIsLocationLoading(false);
             }
-        };
+        });
 
-        fetchLocation();
-    }, [user, restaurantName]);
+        return () => unsubscribe();
+    }, [user, isUserLoading, restaurantName]);
 
     const handleDeleteRestaurant = async () => {
         if (!user) {
@@ -84,16 +83,17 @@ export default function RestaurantDetailPage() {
         setIsDeleting(true);
 
         try {
-            let uidsToQuery = [user.uid];
-            if (user.partnerUid) {
-              uidsToQuery.push(user.partnerUid);
-            }
-
-            const foodsQuery = query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('userId', 'in', uidsToQuery)
-            );
+            const foodsQuery = user.coupleId
+                ? query(
+                    collection(db, 'foods'),
+                    where('venueName', '==', restaurantName),
+                    where('coupleId', '==', user.coupleId)
+                )
+                : query(
+                    collection(db, 'foods'),
+                    where('venueName', '==', restaurantName),
+                    where('userId', '==', user.uid)
+                );
 
             const querySnapshot = await getDocs(foodsQuery);
             if (querySnapshot.empty) {
@@ -131,7 +131,7 @@ export default function RestaurantDetailPage() {
         </Button>
         <div className="flex-1">
             <h1 className="font-headline text-3xl font-bold">{restaurantName}</h1>
-             {isLocationLoading ? (
+             {isUserLoading || isLocationLoading ? (
                 <div className="h-5 w-32 bg-muted animate-pulse rounded-md mt-1" />
             ) : (
                 location && (location.city || location.state) && (

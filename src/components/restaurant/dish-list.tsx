@@ -40,17 +40,23 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (!isUserLoading && user) {
-        let uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-          uidsToQuery.push(user.partnerUid);
-        }
+    if (isUserLoading || !user) {
+      if (!isUserLoading) setFoodItems([]);
+      return;
+    }
 
-        const foodsQuery = query(
-            collection(db, 'foods'),
-            where('venueName', '==', restaurantName),
-            where('userId', 'in', uidsToQuery)
+    const foodsQuery = user.coupleId
+      ? query(
+          collection(db, 'foods'),
+          where('venueName', '==', restaurantName),
+          where('coupleId', '==', user.coupleId)
+        )
+      : query(
+          collection(db, 'foods'),
+          where('venueName', '==', restaurantName),
+          where('userId', '==', user.uid)
         );
+
 
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
             const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
@@ -61,9 +67,6 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
         });
 
         return () => unsubscribe();
-    } else if (!isUserLoading && !user) {
-        setFoodItems([]);
-    }
   }, [user, isUserLoading, restaurantName]);
 
 
