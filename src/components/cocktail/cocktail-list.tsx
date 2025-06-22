@@ -60,7 +60,7 @@ export function CocktailList() {
     });
 
     return () => unsubscribe();
-  }, [user?.uid, user?.partnerUid]);
+  }, [user]);
 
   if (isLoading) {
     return (

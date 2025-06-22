@@ -60,7 +60,7 @@ export default function TodosPage() {
     });
 
     return () => unsubscribe();
-  }, [user?.uid, user?.partnerUid, toast]);
+  }, [user, toast]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
     if (!user) {

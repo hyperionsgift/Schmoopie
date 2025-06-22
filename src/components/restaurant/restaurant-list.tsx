@@ -64,7 +64,7 @@ export function RestaurantList() {
         });
 
         return () => unsubscribe();
-    }, [user?.uid, user?.partnerUid]);
+    }, [user]);
 
     const restaurants = foodItems.reduce((acc, dish) => {
         if (!acc[dish.venueName]) {

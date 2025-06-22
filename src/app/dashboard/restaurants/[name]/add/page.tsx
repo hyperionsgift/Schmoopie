@@ -75,7 +75,7 @@ export default function AddDishToRestaurantPage() {
 
         fetchLocation();
 
-    }, [searchParams, decodedName, user?.uid, user?.partnerUid, isUserLoading]);
+    }, [searchParams, decodedName, user, isUserLoading]);
 
     if (isUserLoading || isLocationLoading) {
         return (

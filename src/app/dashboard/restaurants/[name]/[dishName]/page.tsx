@@ -89,7 +89,7 @@ export default function DishDetailPage() {
         });
 
         return () => unsubscribe();
-    }, [user?.uid, user?.partnerUid, isUserLoading, restaurantName, dishName, router, experiences.length, isLoading]);
+    }, [user, isUserLoading, restaurantName, dishName, router, experiences.length, isLoading]);
 
     async function handleDeleteExperience(experienceId: string) {
         try {

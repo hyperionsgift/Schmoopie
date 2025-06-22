@@ -62,7 +62,7 @@ export function WineList() {
     });
 
     return () => unsubscribe();
-  }, [user?.uid, user?.partnerUid]);
+  }, [user]);
 
   if (isLoading) {
     return (

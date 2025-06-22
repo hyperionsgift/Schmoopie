@@ -62,7 +62,7 @@ export default function MoviesPage() {
     });
 
     return () => unsubscribe();
-  }, [user?.uid, user?.partnerUid, toast]);
+  }, [user, toast]);
 
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {

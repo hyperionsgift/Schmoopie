@@ -74,7 +74,7 @@ export default function RestaurantDetailPage() {
         };
 
         fetchLocation();
-    }, [user?.uid, user?.partnerUid, restaurantName]);
+    }, [user, restaurantName]);
 
     const handleDeleteRestaurant = async () => {
         if (!user) {
