@@ -1,17 +1,18 @@
 
 'use client';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
-import { Loader2, ArrowLeft, Star, User, FileText, MessageSquare, Utensils } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Loader2, ArrowLeft, Star, FileText, MessageSquare, Pencil } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Badge } from '@/components/ui/badge';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { EditFoodForm } from '@/components/food/edit-food-form';
 
 interface FoodExperience {
     id: string;
@@ -27,7 +28,6 @@ interface FoodExperience {
 
 export default function DishDetailPage() {
     const params = useParams();
-    const router = useRouter();
     const { user, isLoading: isUserLoading } = useUser();
     
     const restaurantName = decodeURIComponent(params.name as string);
@@ -35,6 +35,7 @@ export default function DishDetailPage() {
 
     const [experiences, setExperiences] = useState<FoodExperience[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [editingExperience, setEditingExperience] = useState<FoodExperience | null>(null);
 
     useEffect(() => {
         if (isUserLoading || !user) return;
@@ -123,10 +124,18 @@ export default function DishDetailPage() {
                                         <div className="flex-1">
                                             <div className="flex items-center justify-between">
                                                 <p className="font-semibold">{exp.addedBy}</p>
-                                                <div className="flex items-center gap-1" title={`${exp.rating} out of 5`}>
-                                                    {Array.from({ length: 5 }, (_, i) => (
-                                                        <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
-                                                    ))}
+                                                <div className="flex items-center gap-2">
+                                                    <div className="flex items-center gap-1" title={`${exp.rating} out of 5`}>
+                                                        {Array.from({ length: 5 }, (_, i) => (
+                                                            <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                                        ))}
+                                                    </div>
+                                                    {user?.uid === exp.userId && (
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingExperience(exp)}>
+                                                            <Pencil className="h-4 w-4" />
+                                                            <span className="sr-only">Edit Review</span>
+                                                        </Button>
+                                                    )}
                                                 </div>
                                             </div>
                                             <p className="text-sm text-muted-foreground mt-2">{exp.notes || "No notes provided."}</p>
@@ -160,6 +169,23 @@ export default function DishDetailPage() {
                     </Card>
                 </div>
             </div>
+            
+            <Dialog open={!!editingExperience} onOpenChange={(isOpen) => !isOpen && setEditingExperience(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit Your Review</DialogTitle>
+                        <DialogDescription>
+                            Update your rating and notes for {editingExperience?.dishName}.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {editingExperience && (
+                        <EditFoodForm 
+                            experience={editingExperience}
+                            onFinished={() => setEditingExperience(null)}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
         </main>
     )
 }

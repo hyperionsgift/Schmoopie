@@ -59,6 +59,12 @@ export const FoodSchema = z.object({
   photo: z.any().optional(),
 });
 
+export const EditFoodExperienceSchema = z.object({
+  rating: z.coerce.number().min(0).max(5).default(0),
+  notes: z.string().optional(),
+  photo: z.any().optional(),
+});
+
 export const CreateRestaurantSchema = z.object({
   venueName: z.string().min(1, 'Venue name is required'),
   locationCity: z.string().optional(),
