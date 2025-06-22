@@ -114,33 +114,29 @@ export default function DishDetailPage() {
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2"><MessageSquare className="h-5 w-5 text-primary" /> Our Reviews</CardTitle>
                         </CardHeader>
-                        <CardContent className="space-y-6">
+                        <CardContent className="space-y-4">
                             {experiences.length > 0 ? (
                                 experiences.map(exp => (
-                                    <div key={exp.id} className="flex items-start gap-4">
+                                    <div key={exp.id} className="relative flex items-start gap-4 p-4 border rounded-lg bg-muted/25">
                                         <Avatar>
                                             <AvatarFallback>{exp.addedBy?.charAt(0).toUpperCase()}</AvatarFallback>
                                         </Avatar>
                                         <div className="flex-1">
-                                            <div className="flex items-center justify-between">
-                                                <p className="font-semibold">{exp.addedBy}</p>
-                                                <div className="flex items-center gap-2">
-                                                    <div className="flex items-center gap-1" title={`${exp.rating} out of 5`}>
-                                                        {Array.from({ length: 5 }, (_, i) => (
-                                                            <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
-                                                        ))}
-                                                    </div>
-                                                    {user?.uid === exp.userId && (
-                                                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingExperience(exp)}>
-                                                            <Pencil className="h-4 w-4" />
-                                                            <span className="sr-only">Edit Review</span>
-                                                        </Button>
-                                                    )}
-                                                </div>
+                                            <p className="font-semibold">{exp.addedBy}</p>
+                                            <div className="flex items-center gap-1 mt-1" title={`${exp.rating} out of 5`}>
+                                                {Array.from({ length: 5 }, (_, i) => (
+                                                    <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                                ))}
                                             </div>
-                                            <p className="text-sm text-muted-foreground mt-2">{exp.notes || "No notes provided."}</p>
+                                            <p className="text-sm text-muted-foreground mt-4">{exp.notes || "No notes provided."}</p>
                                             <p className="text-xs text-muted-foreground/80 mt-2">{exp.createdAt.toDate().toLocaleDateString()}</p>
                                         </div>
+                                        {user?.uid === exp.userId && (
+                                            <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-8 w-8" onClick={() => setEditingExperience(exp)}>
+                                                <Pencil className="h-4 w-4" />
+                                                <span className="sr-only">Edit Review</span>
+                                            </Button>
+                                        )}
                                     </div>
                                 ))
                             ) : (
