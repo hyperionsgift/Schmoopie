@@ -23,7 +23,7 @@ export default function TodosPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(true);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user, isLoading: isUserLoading } = useUser();
 
   const form = useForm<z.infer<typeof TodoSchema>>({
     resolver: zodResolver(TodoSchema),
@@ -33,11 +33,11 @@ export default function TodosPage() {
   });
 
   useEffect(() => {
+    if (isUserLoading) return;
     if (!user) {
       setIsDataLoading(false);
       return;
     }
-    setIsDataLoading(true);
 
     let uidsToQuery = [user.uid];
     if (user.partnerUid) {
@@ -60,7 +60,7 @@ export default function TodosPage() {
     });
 
     return () => unsubscribe();
-  }, [user, toast]);
+  }, [user, isUserLoading, toast]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
     if (!user) {
@@ -147,7 +147,7 @@ export default function TodosPage() {
         </CardContent>
       </Card>
       
-      {isDataLoading ? (
+      {isDataLoading || isUserLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>

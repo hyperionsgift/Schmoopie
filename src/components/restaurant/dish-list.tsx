@@ -38,15 +38,14 @@ interface GroupedDish {
 export function DishList({ restaurantName }: { restaurantName: string }) {
   const [foodItems, setFoodItems] = useState<Food[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { user } = useUser();
+  const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
+    if (isUserLoading) return;
     if (!user) {
         setIsLoading(false);
         return;
     }
-
-    setIsLoading(true);
 
     let uidsToQuery = [user.uid];
     if (user.partnerUid) {
@@ -69,7 +68,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
     });
 
     return () => unsubscribe();
-  }, [user, restaurantName]);
+  }, [user, isUserLoading, restaurantName]);
 
 
     const groupedDishes = foodItems.reduce((acc, dish) => {
@@ -94,7 +93,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
         return lastB - lastA;
     });
 
-  if (isLoading) {
+  if (isLoading || isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

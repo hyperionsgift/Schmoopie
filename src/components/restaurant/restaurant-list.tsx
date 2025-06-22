@@ -34,15 +34,14 @@ interface Restaurant {
 export function RestaurantList() {
     const [foodItems, setFoodItems] = useState<Food[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const { user } = useUser();
+    const { user, isLoading: isUserLoading } = useUser();
 
     useEffect(() => {
+        if (isUserLoading) return;
         if (!user) {
             setIsLoading(false);
             return;
         }
-
-        setIsLoading(true);
         
         let uidsToQuery = [user.uid];
         if (user.partnerUid) {
@@ -64,7 +63,7 @@ export function RestaurantList() {
         });
 
         return () => unsubscribe();
-    }, [user]);
+    }, [user, isUserLoading]);
 
     const restaurants = foodItems.reduce((acc, dish) => {
         if (!acc[dish.venueName]) {
@@ -81,7 +80,7 @@ export function RestaurantList() {
         dishCount: r.dishCount
     })).sort((a,b) => a.name.localeCompare(b.name));
 
-  if (isLoading) {
+  if (isLoading || isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

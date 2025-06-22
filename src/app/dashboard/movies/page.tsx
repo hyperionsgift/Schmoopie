@@ -23,7 +23,7 @@ export default function MoviesPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [isDataLoading, setIsDataLoading] = useState(true);
   const { toast } = useToast();
-  const { user } = useUser();
+  const { user, isLoading: isUserLoading } = useUser();
 
   const form = useForm<z.infer<typeof MovieSchema>>({
     resolver: zodResolver(MovieSchema),
@@ -33,12 +33,11 @@ export default function MoviesPage() {
   });
   
   useEffect(() => {
+    if (isUserLoading) return;
     if (!user) {
       setIsDataLoading(false);
       return;
     }
-
-    setIsDataLoading(true);
     
     let uidsToQuery = [user.uid];
     if (user.partnerUid) {
@@ -62,7 +61,7 @@ export default function MoviesPage() {
     });
 
     return () => unsubscribe();
-  }, [user, toast]);
+  }, [user, isUserLoading, toast]);
 
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {
@@ -138,7 +137,7 @@ export default function MoviesPage() {
         </CardContent>
       </Card>
       
-       {isDataLoading ? (
+       {isDataLoading || isUserLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>

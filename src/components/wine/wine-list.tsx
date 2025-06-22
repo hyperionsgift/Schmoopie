@@ -31,15 +31,14 @@ interface Wine {
 export function WineList() {
   const [wines, setWines] = useState<Wine[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const { user } = useUser();
+  const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
+    if (isUserLoading) return;
     if (!user) {
       setIsLoading(false);
       return;
     }
-
-    setIsLoading(true);
     
     let uidsToQuery = [user.uid];
     if (user.partnerUid) {
@@ -62,9 +61,9 @@ export function WineList() {
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [user, isUserLoading]);
 
-  if (isLoading) {
+  if (isLoading || isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />
