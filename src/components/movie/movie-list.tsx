@@ -2,12 +2,13 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Film, User, Calendar } from "lucide-react";
+import type { Timestamp } from 'firebase/firestore';
 
 export interface Movie {
   id: string;
   title: string;
   addedBy: string;
-  addedAt: string;
+  createdAt: Timestamp;
 }
 
 interface MovieListProps {
@@ -45,7 +46,7 @@ export function MovieList({ movies }: MovieListProps) {
                     </div>
                     <div className="flex items-center gap-1.5">
                         <Calendar className="w-3.5 h-3.5" />
-                        <span>{movie.addedAt}</span>
+                        <span>{movie.createdAt.toDate().toLocaleDateString()}</span>
                     </div>
                 </div>
               </div>

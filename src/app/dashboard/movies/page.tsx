@@ -1,10 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
+import { useUser } from '@/context/user-context';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, orderBy } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -14,33 +17,12 @@ import { MovieSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 
-// Mock data, to be replaced with Firestore data
-const initialMovies: Movie[] = [
-  {
-    id: "1",
-    title: "Dune: Part Two",
-    addedBy: "Partner B",
-    addedAt: "May 12, 2024",
-  },
-  {
-    id: "2",
-    title: "The Holdovers",
-    addedBy: "Partner A",
-    addedAt: "May 5, 2024",
-  },
-   {
-    id: "3",
-    title: "Past Lives",
-    addedBy: "Partner B",
-    addedAt: "April 28, 2024",
-  },
-].sort((a, b) => new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime());
-
-
 export default function MoviesPage() {
-  const [movies, setMovies] = useState<Movie[]>(initialMovies);
+  const [movies, setMovies] = useState<Movie[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDataLoading, setIsDataLoading] = useState(true);
   const { toast } = useToast();
+  const { user } = useUser();
 
   const form = useForm<z.infer<typeof MovieSchema>>({
     resolver: zodResolver(MovieSchema),
@@ -48,28 +30,70 @@ export default function MoviesPage() {
       title: '',
     },
   });
+  
+  useEffect(() => {
+    if (!user) {
+      setIsDataLoading(false);
+      return;
+    }
+
+    setIsDataLoading(true);
+    
+    const moviesQuery = user.coupleId
+      ? query(
+          collection(db, 'movies'),
+          where('coupleId', '==', user.coupleId),
+          orderBy('createdAt', 'desc')
+        )
+      : query(
+          collection(db, 'movies'),
+          where('userId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+
+    const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
+      const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
+      setMovies(moviesData);
+      setIsDataLoading(false);
+    }, (error) => {
+        console.error("Error fetching movies: ", error);
+        toast({ variant: 'destructive', title: 'Error fetching movies' });
+        setIsDataLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user, toast]);
+
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {
+    if (!user) {
+        toast({ variant: "destructive", title: "You must be logged in to add a movie." });
+        return;
+    }
     setIsLoading(true);
-    // Simulate API call to add movie
-    await new Promise(resolve => setTimeout(resolve, 500));
     
-    const newMovie: Movie = {
-        id: crypto.randomUUID(),
-        title: values.title,
-        addedBy: "You", // Placeholder for current user
-        addedAt: new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-    };
+    try {
+        await addDoc(collection(db, "movies"), {
+            title: values.title,
+            addedBy: user.name || "Anonymous",
+            userId: user.uid,
+            coupleId: user.coupleId,
+            createdAt: serverTimestamp(),
+        });
+        
+        toast({
+            title: "Movie Added!",
+            description: `"${values.title}" has been added to your watchlist.`,
+        });
+        
+        form.reset();
 
-    setMovies(prevMovies => [newMovie, ...prevMovies]);
-    
-    toast({
-        title: "Movie Added!",
-        description: `"${values.title}" has been added to your watchlist.`,
-    });
-    
-    form.reset();
-    setIsLoading(false);
+    } catch (error) {
+        console.error("Error adding movie: ", error);
+        toast({ variant: 'destructive', title: 'Failed to add movie' });
+    } finally {
+        setIsLoading(false);
+    }
   }
 
   return (
@@ -114,7 +138,13 @@ export default function MoviesPage() {
         </CardContent>
       </Card>
       
-      <MovieList movies={movies} />
+       {isDataLoading ? (
+        <div className="flex items-center justify-center py-20">
+          <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+      ) : (
+        <MovieList movies={movies} />
+      )}
     </main>
   );
 }
