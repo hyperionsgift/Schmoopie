@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Camera, Loader2, Sparkles, X } from "lucide-react";
+import { Camera, Loader2, Sparkles, X, Utensils } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db, storage } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
@@ -31,13 +31,17 @@ import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
+type MenuItemSuggestion = {
+  name: string;
+  description?: string;
+};
 
 export function AddFoodForm({ venueName, locationCity, locationState }: { venueName: string, locationCity: string, locationState: string }) {
   const [isLoading, setIsLoading] = useState(false);
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<MenuItemSuggestion[]>([]);
   const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
   const { user } = useUser();
   const router = useRouter();
@@ -96,7 +100,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
       try {
         toast({
           title: "Scanning menu...",
-          description: "AI is looking for dishes. This might take a moment.",
+          description: "AI is looking for dishes and descriptions. This might take a moment.",
         });
         const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'food' });
         if (result && result.items.length > 0) {
@@ -134,8 +138,11 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
     };
   };
 
-  const handleSuggestionSelect = (name: string) => {
-    form.setValue("dishName", name, { shouldValidate: true });
+  const handleSuggestionSelect = (item: MenuItemSuggestion) => {
+    form.setValue("dishName", item.name, { shouldValidate: true });
+    if(item.description){
+        form.setValue("notes", item.description, { shouldValidate: true });
+    }
     setIsSuggestionModalOpen(false);
   }
   
@@ -188,7 +195,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
         <Card>
           <CardHeader>
             <CardTitle>AI-Powered Menu Scan</CardTitle>
-            <CardDescription>Upload a photo of the food menu to get suggestions for the dish name.</CardDescription>
+            <CardDescription>Upload a photo of the food menu to get suggestions for the dish name and description.</CardDescription>
           </CardHeader>
           <CardContent>
              <div className="flex flex-col items-center gap-4">
@@ -216,6 +223,14 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
                 <CardDescription>Fill in the details about your dish and experience.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+                <div className="p-4 border rounded-lg bg-muted/50 flex items-start gap-4">
+                    <Utensils className="h-6 w-6 text-primary mt-1 flex-shrink-0" />
+                    <div>
+                        <p className="font-bold text-lg">{venueName}</p>
+                        <p className="text-sm text-muted-foreground">{locationCity}{locationState && `, ${locationState}`}</p>
+                    </div>
+                </div>
+
                 <FormField control={form.control} name="dishName" render={({ field }) => (
                     <FormItem>
                         <FormLabel>Dish Name</FormLabel>
@@ -243,7 +258,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
                 <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem>
                         <FormLabel>Notes</FormLabel>
-                        <FormControl><Textarea placeholder="What did you think?" {...field} /></FormControl>
+                        <FormControl><Textarea placeholder="What did you think? The AI will add the menu description here." {...field} /></FormControl>
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -290,14 +305,17 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
           <DialogHeader>
             <DialogTitle>Menu Suggestions</DialogTitle>
             <DialogDescription>
-              We found these items on the menu. Select one to fill in the dish name.
+              We found these items on the menu. Select one to automatically fill in the dish name and its description in the notes.
             </DialogDescription>
           </DialogHeader>
           <ScrollArea className="h-72 w-full rounded-md border">
             <div className="p-4 space-y-2">
               {suggestions.map((item, index) => (
-                <Button key={index} variant="ghost" className="w-full justify-start" onClick={() => handleSuggestionSelect(item)}>
-                  {item}
+                <Button key={index} variant="ghost" className="w-full justify-start h-auto text-left" onClick={() => handleSuggestionSelect(item)}>
+                  <div>
+                    <p className="font-semibold">{item.name}</p>
+                    {item.description && <p className="text-xs text-muted-foreground whitespace-normal">{item.description}</p>}
+                  </div>
                 </Button>
               ))}
             </div>

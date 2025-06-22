@@ -20,8 +20,13 @@ const ExtractMenuItemsInputSchema = z.object({
 });
 export type ExtractMenuItemsInput = z.infer<typeof ExtractMenuItemsInputSchema>;
 
+const MenuItemSchema = z.object({
+  name: z.string().describe('The name of the menu item.'),
+  description: z.string().optional().describe('The description of the menu item, if available.'),
+});
+
 const ExtractMenuItemsOutputSchema = z.object({
-  items: z.array(z.string()).describe('A list of extracted menu item names.'),
+  items: z.array(MenuItemSchema).describe('A list of extracted menu items, each with a name and an optional description.'),
 });
 export type ExtractMenuItemsOutput = z.infer<typeof ExtractMenuItemsOutputSchema>;
 
@@ -33,19 +38,20 @@ const prompt = ai.definePrompt({
   name: 'extractMenuItemsPrompt',
   input: {schema: ExtractMenuItemsInputSchema},
   output: {schema: ExtractMenuItemsOutputSchema},
-  prompt: `You are an AI assistant specialized in extracting item names from menus.
+  prompt: `You are an AI assistant specialized in extracting item names and their descriptions from menus.
 
-  Given a photo of a restaurant or bar menu, analyze the text. Identify and extract only the names of the {{itemType}} items on the menu.
+  Given a photo of a restaurant or bar menu, analyze the text. For each {{itemType}} item, identify and extract its name and the description that follows it.
 
-  - Focus exclusively on the names of the dishes or drinks.
-  - Exclude all prices, descriptions, ingredients, section headers (e.g., "Appetizers", "Main Courses", "Cocktails"), and any other non-item text.
-  - If an item has a clear title, use that.
+  - Focus exclusively on the names and descriptions of the dishes or drinks.
+  - The name is typically in a bolder or larger font. The description is the text directly under or next to the name that details the ingredients or preparation.
+  - Exclude all prices, section headers (e.g., "Appetizers", "Main Courses"), and any other non-item text.
+  - If an item only has a name and no description, just return the name.
   - Do not invent or infer items that are not explicitly listed.
 
   Photo: {{media url=photoDataUri}}
 
-  Return the items as a JSON object with a single key "items" containing a list of the extracted names.
-  Example output: { "items": ["Espresso Martini", "Old Fashioned", "Margarita"] }`,
+  Return the items as a JSON object with a single key "items" containing a list of objects, where each object has a "name" and an optional "description".
+  Example output: { "items": [ { "name": "Classic Burger", "description": "A juicy beef patty with lettuce, tomato, and our special sauce." }, { "name": "Espresso Martini" } ] }`,
 });
 
 
