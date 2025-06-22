@@ -13,12 +13,13 @@ const firebaseConfig = {
 };
 
 // Validate that Firebase config keys are present
-if (
-  !firebaseConfig.apiKey ||
-  firebaseConfig.apiKey.includes("REPLACE_WITH")
-) {
+const missingKeys = Object.entries(firebaseConfig)
+    .filter(([, value]) => !value || value.includes('REPLACE_WITH'))
+    .map(([key]) => key);
+
+if (missingKeys.length > 0) {
   throw new Error(
-    "Your Firebase environment variables are not configured correctly in the .env file. Please make sure you have replaced the placeholder values with your actual Firebase project keys."
+    `Your Firebase environment variables are not configured correctly. The following keys are missing or have placeholder values in your .env file: ${missingKeys.join(', ')}. Please add your actual Firebase project keys.`
   );
 }
 
