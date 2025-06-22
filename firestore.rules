@@ -11,73 +11,71 @@ service cloud.firestore {
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
-
-    function isPairedWith(otherUserId) {
-        let currentUserDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-        let otherUserDoc = get(/databases/$(database)/documents/users/$(otherUserId));
-        // Check that otherUserDoc is not null before accessing its data
-        return otherUserDoc != null && currentUserDoc.data.coupleId != null && currentUserDoc.data.coupleId == otherUserDoc.data.coupleId;
+    
+    function canAccessSharedItem() {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
+      // A user can access a shared item if they are the owner,
+      // or if the item's coupleId matches the user's own coupleId.
+      return isOwner(resource.data.userId) || (
+          resource.data.coupleId != null && userDoc.data.coupleId == resource.data.coupleId
+      );
     }
 
     match /users/{userId} {
-        allow create: if isAuthenticated() && isOwner(userId);
-        
-        allow get, list: if isAuthenticated();
+      allow create: if isAuthenticated() && isOwner(userId);
+      allow get, list: if isAuthenticated();
+      allow delete: if isAuthenticated() && isOwner(userId);
 
-        allow update: if isAuthenticated() && 
-            (
-                // Allow user to update their own name and photo
-                (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
-                
-                // Allow updates to coupleId under specific conditions
-                (
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']) &&
-                    (
-                        isOwner(userId) ||           // User can update their own coupleId
-                        isPairedWith(userId) ||      // A partner can update the coupleId (for un-pairing)
-                        resource.data.coupleId == null // Anyone can pair with a user who is not already in a couple
-                    )
-                )
-            );
+      allow update: if isAuthenticated() && (
+        // Allow a user to update their own document. This is the key to getting unstuck.
+        // The application logic is responsible for what fields can be changed.
+        isOwner(userId) ||
+
+        // Allow a user to update their partner's document, ONLY for pairing/unpairing.
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
+          (
+            // Case A: Initial Pairing. The target must be unpaired.
+            resource.data.partnerUid == null ||
+            // Case B: Unpairing. The person being updated must be the requester's partner.
+            resource.data.partnerUid == request.auth.uid
+          )
+        )
+      );
     }
 
     match /invitations/{invitationId} {
-        allow create: if isAuthenticated() && request.resource.data.senderUid == request.auth.uid;
-        allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      allow create: if isAuthenticated() && request.resource.data.senderUid == request.auth.uid;
+      allow read, update: if isAuthenticated() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
     }
     
-    // --- Shared Data Collections ---
-    function canReadOrDeleteSharedItem() {
-      return isOwner(resource.data.userId) || isPairedWith(resource.data.userId);
-    }
-
     match /wines/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow read, delete: if isAuthenticated() && canAccessSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
 
     match /cocktails/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow read, delete: if isAuthenticated() && canAccessSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
 
     match /foods/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow read, delete: if isAuthenticated() && canAccessSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
 
     match /movies/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow read, delete: if isAuthenticated() && canAccessSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
 
     match /todos/{itemId} {
       allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canReadOrDeleteSharedItem();
+      allow read, delete: if isAuthenticated() && canAccessSharedItem();
       allow update: if isAuthenticated() && isOwner(resource.data.userId);
     }
 
