@@ -1,3 +1,7 @@
+
+'use client';
+
+import { useState, useEffect } from 'react';
 import Image from "next/image";
 import {
   Table,
@@ -8,31 +12,64 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
-import { GlassWater } from "lucide-react";
+import { Loader2, GlassWater } from "lucide-react";
+import { useUser } from '@/context/user-context';
+import { db } from '@/lib/firebase';
+import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
 
-// Mock data, to be replaced with Firestore data
-const mockCocktails = [
-  {
-    id: "1",
-    cocktailName: "Espresso Martini",
-    venueName: "The Aviary",
-    rating: 5,
-    photoUrl: "https://placehold.co/100x150.png",
-    addedAt: "May 12, 2024",
-  },
-  {
-    id: "2",
-    cocktailName: "Spicy Margarita",
-    venueName: "The Broken Shaker",
-    rating: 4.5,
-    photoUrl: "https://placehold.co/100x150.png",
-    addedAt: "April 28, 2024",
-  },
-];
+interface Cocktail {
+    id: string;
+    cocktailName: string;
+    venueName: string;
+    rating: number;
+    photoUrl?: string;
+    createdAt: Timestamp;
+}
 
 export function CocktailList() {
-  // In a real app, you would fetch this data from Firestore.
-  const cocktails = mockCocktails;
+  const [cocktails, setCocktails] = useState<Cocktail[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const { user } = useUser();
+
+  useEffect(() => {
+    if (!user) {
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    
+    const cocktailsQuery = user.coupleId
+      ? query(
+          collection(db, 'cocktails'),
+          where('coupleId', '==', user.coupleId),
+          orderBy('createdAt', 'desc')
+        )
+      : query(
+          collection(db, 'cocktails'),
+          where('userId', '==', user.uid),
+          orderBy('createdAt', 'desc')
+        );
+
+    const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
+      const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
+      setCocktails(cocktailsData);
+      setIsLoading(false);
+    }, (error) => {
+        console.error("Error fetching cocktails: ", error);
+        setIsLoading(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
+
+  if (isLoading) {
+    return (
+        <div className="flex items-center justify-center py-20">
+            <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </div>
+    )
+  }
 
   if (cocktails.length === 0) {
     return (
@@ -65,7 +102,7 @@ export function CocktailList() {
                   alt={cocktail.cocktailName}
                   className="aspect-[2/3] rounded-md object-cover"
                   height="96"
-                  src={cocktail.photoUrl}
+                  src={cocktail.photoUrl || "https://placehold.co/100x150.png"}
                   width="64"
                   data-ai-hint="cocktail glass"
                 />
@@ -93,7 +130,7 @@ export function CocktailList() {
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
-                {cocktail.addedAt}
+                {cocktail.createdAt.toDate().toLocaleDateString()}
               </TableCell>
             </TableRow>
           ))}
