@@ -332,7 +332,7 @@ export default function AccountPage() {
   
   const handleAcceptInvitation = async () => {
     if (!user || !receivedInvitation) return;
-    
+
     if (user?.coupleId || user?.partnerUid) {
         toast({ variant: 'destructive', title: 'Already Paired', description: 'You are already paired with someone.' });
         return;
@@ -346,18 +346,37 @@ export default function AccountPage() {
         
         const batch = writeBatch(db);
 
+        // Update user documents
         const senderRef = doc(db, "users", partnerUid);
         batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
+        // Update invitation status
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
         
+        // --- Data Migration Logic ---
+        const collectionsToMigrate = ['wines', 'cocktails', 'foods', 'movies', 'todos'];
+        const uidsToMigrate = [user.uid, partnerUid];
+
+        for (const collectionName of collectionsToMigrate) {
+            const q = query(
+                collection(db, collectionName), 
+                where('userId', 'in', uidsToMigrate),
+                where('coupleId', '==', null)
+            );
+            const querySnapshot = await getDocs(q);
+            querySnapshot.forEach((doc) => {
+                batch.update(doc.ref, { coupleId: coupleId });
+            });
+        }
+        // --- End Data Migration Logic ---
+
         await batch.commit();
 
-        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
+        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}. Your existing items have been merged.` });
     } catch (error) {
         logAndToastError(error, 'handleAcceptInvitation', { title: "Failed to accept invitation" });
     } finally {
