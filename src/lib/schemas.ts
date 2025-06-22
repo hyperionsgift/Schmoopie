@@ -1,3 +1,4 @@
+
 import { z } from "zod";
 
 export const LoginSchema = z.object({
@@ -53,6 +54,7 @@ export const FoodSchema = z.object({
   locationCity: z.string().optional(),
   locationState: z.string().optional(),
   rating: z.coerce.number().min(0).max(5).default(0),
+  menuDescription: z.string().optional(),
   notes: z.string().optional(),
   photo: z.any().optional(),
 });

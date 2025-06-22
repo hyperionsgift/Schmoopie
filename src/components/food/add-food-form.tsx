@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -55,6 +56,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
       locationCity: locationCity,
       locationState: locationState,
       rating: 3,
+      menuDescription: "",
       notes: "",
     },
   });
@@ -141,7 +143,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
   const handleSuggestionSelect = (item: MenuItemSuggestion) => {
     form.setValue("dishName", item.name, { shouldValidate: true });
     if(item.description){
-        form.setValue("notes", item.description, { shouldValidate: true });
+        form.setValue("menuDescription", item.description, { shouldValidate: true });
     }
     setIsSuggestionModalOpen(false);
   }
@@ -239,6 +241,21 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
                     </FormItem>
                 )} />
 
+                <FormField control={form.control} name="menuDescription" render={({ field }) => (
+                    <FormItem>
+                        <FormLabel>Menu Description (from AI)</FormLabel>
+                        <FormControl>
+                            <Textarea
+                                placeholder="The AI will add the menu description here after scanning."
+                                {...field}
+                                readOnly
+                                className="bg-muted/50"
+                            />
+                        </FormControl>
+                        <FormMessage />
+                    </FormItem>
+                )} />
+
                 <FormField control={form.control} name="rating" render={({ field }) => (
                     <FormItem>
                         <FormLabel>Rating: {field.value} / 5 ⭐</FormLabel>
@@ -257,8 +274,8 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
 
                 <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Notes</FormLabel>
-                        <FormControl><Textarea placeholder="What did you think? The AI will add the menu description here." {...field} /></FormControl>
+                        <FormLabel>Your Notes</FormLabel>
+                        <FormControl><Textarea placeholder="e.g., Was delicious, but next time try without the tomato." {...field} /></FormControl>
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -305,7 +322,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
           <DialogHeader>
             <DialogTitle>Menu Suggestions</DialogTitle>
             <DialogDescription>
-              We found these items on the menu. Select one to automatically fill in the dish name and its description in the notes.
+              We found these items on the menu. Select one to automatically fill in the dish name and its description.
             </DialogDescription>
           </DialogHeader>
           <ScrollArea className="h-72 w-full rounded-md border">
