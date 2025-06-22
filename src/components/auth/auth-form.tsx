@@ -92,6 +92,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             email: signUpValues.email,
             createdAt: serverTimestamp(),
             coupleId: null,
+            partnerUid: null,
             profilePictureUrl: null,
             preferences: {
               enableNotifications: true,
@@ -172,6 +173,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 email: firebaseUser.email,
                 createdAt: serverTimestamp(),
                 coupleId: null,
+                partnerUid: null,
                 profilePictureUrl: firebaseUser.photoURL,
                 preferences: {
                   enableNotifications: true,
