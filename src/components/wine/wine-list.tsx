@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import Image from "next/image";
+import Link from 'next/link';
 import {
   Table,
   TableBody,
@@ -16,16 +17,22 @@ import { Card } from "@/components/ui/card";
 import { Loader2, Wine as WineIcon } from "lucide-react";
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
+import { Avatar, AvatarFallback } from '../ui/avatar';
 
 interface Wine {
     id: string;
     wineName: string;
     winery: string;
     vintage: string;
-    rating: number;
     photoUrl?: string;
     createdAt: Timestamp;
+    ratingsSummary: {
+        [userId: string]: {
+            name: string;
+            rating: number;
+        }
+    }
 }
 
 export function WineList() {
@@ -83,7 +90,7 @@ export function WineList() {
             </TableHead>
             <TableHead>Name & Winery</TableHead>
             <TableHead>Vintage</TableHead>
-            <TableHead>Rating</TableHead>
+            <TableHead>Our Ratings</TableHead>
             <TableHead className="hidden md:table-cell">Added</TableHead>
           </TableRow>
         </TableHeader>
@@ -101,7 +108,9 @@ export function WineList() {
                 />
               </TableCell>
               <TableCell className="font-medium">
-                <div className="font-bold">{wine.wineName}</div>
+                <Link href={`/dashboard/wines/${wine.id}`} className="font-bold hover:underline">
+                    {wine.wineName}
+                </Link>
                 <div className="text-sm text-muted-foreground">
                   {wine.winery}
                 </div>
@@ -110,19 +119,32 @@ export function WineList() {
                 <Badge variant="outline">{wine.vintage}</Badge>
               </TableCell>
               <TableCell>
-                <div className="flex items-center gap-1" title={`${wine.rating} out of 5`}>
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        i < Math.round(wine.rating)
-                          ? "text-amber-400"
-                          : "text-gray-300"
-                      }
-                    >
-                      🍷
-                    </span>
-                  ))}
+                <div className="flex flex-col gap-2">
+                    {wine.ratingsSummary && Object.entries(wine.ratingsSummary).length > 0 ? (
+                        Object.entries(wine.ratingsSummary).map(([userId, summary]) => (
+                            <div key={userId} className="flex items-center gap-2">
+                                <Avatar className="h-6 w-6 text-xs">
+                                    <AvatarFallback>{(summary.name || '?').charAt(0).toUpperCase()}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex items-center gap-1" title={`${summary.rating} out of 5 by ${summary.name}`}>
+                                    {Array.from({ length: 5 }, (_, i) => (
+                                    <span
+                                        key={i}
+                                        className={
+                                        i < Math.round(summary.rating)
+                                            ? "text-amber-400"
+                                            : "text-gray-300"
+                                        }
+                                    >
+                                        🍷
+                                    </span>
+                                    ))}
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <span className='text-muted-foreground text-xs'>No ratings yet</span>
+                    )}
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">

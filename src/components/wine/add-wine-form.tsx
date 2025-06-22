@@ -10,7 +10,7 @@ import Image from "next/image";
 import { Camera, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db, storage } from "@/lib/firebase";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { collection, writeBatch, doc, serverTimestamp } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 import { Button } from "@/components/ui/button";
@@ -108,19 +108,46 @@ export function AddWineForm() {
     try {
         let photoUrl: string | null = null;
         if (photoFile) {
+            toast({ description: "Uploading photo..." });
             const storageRef = ref(storage, `wines/${user.uid}/${Date.now()}-${photoFile.name}`);
             const uploadResult = await uploadBytes(storageRef, photoFile);
             photoUrl = await getDownloadURL(uploadResult.ref);
+            toast({ description: "Photo uploaded successfully." });
         }
+        
+        const batch = writeBatch(db);
+        const wineRef = doc(collection(db, "wines"));
 
-        await addDoc(collection(db, "wines"), {
-            ...values,
-            addedBy: user.name || user.email || "Anonymous",
+        // 1. Create the main wine document with a denormalized summary for the list view
+        batch.set(wineRef, {
+            wineName: values.wineName,
+            winery: values.winery,
+            vintage: values.vintage,
             photoUrl,
+            addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
+            ratingsSummary: {
+                [user.uid]: {
+                    name: user.name || user.email,
+                    rating: values.rating,
+                }
+            }
         });
+
+        // 2. Create the first experience sub-document for the creator
+        const experienceRef = doc(collection(db, "wines", wineRef.id, "experiences"), user.uid);
+        batch.set(experienceRef, {
+            rating: values.rating,
+            notes: values.notes,
+            userId: user.uid,
+            userName: user.name || user.email,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+        });
+
+        await batch.commit();
         
         toast({
             title: "Wine Added!",
@@ -200,7 +227,7 @@ export function AddWineForm() {
 
         <Card>
             <CardHeader>
-                <CardTitle>Wine Details</CardTitle>
+                <CardTitle>Your Experience</CardTitle>
                 <CardDescription>Fill in the rest of the details about your experience.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -230,7 +257,7 @@ export function AddWineForm() {
 
                 <FormField control={form.control} name="rating" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Rating: {field.value} / 5 🍷</FormLabel>
+                        <FormLabel>Your Rating: {field.value} / 5 🍷</FormLabel>
                         <FormControl>
                             <Slider
                                 min={0}
@@ -246,7 +273,7 @@ export function AddWineForm() {
 
                 <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Notes</FormLabel>
+                        <FormLabel>Your Notes</FormLabel>
                         <FormControl><Textarea placeholder="Describe the taste, aroma, and your experience..." {...field} /></FormControl>
                         <FormMessage />
                     </FormItem>

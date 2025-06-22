@@ -38,6 +38,11 @@ export const WineSchema = z.object({
   photo: z.any().optional(), // for file upload
 });
 
+export const WineExperienceSchema = z.object({
+  rating: z.coerce.number().min(0.5, "Rating is required.").max(5),
+  notes: z.string().optional(),
+});
+
 export const CocktailSchema = z.object({
   cocktailName: z.string().min(1, 'Cocktail name is required'),
   venueName: z.string().min(1, 'Venue name is required'),
