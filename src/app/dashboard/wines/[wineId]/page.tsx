@@ -197,6 +197,8 @@ export default function WineDetailPage() {
             </main>
         )
     }
+    
+    const canDelete = user && wine && ((wine.coupleId && wine.coupleId === user.coupleId) || wine.userId === user.uid);
 
     return (
         <main className="flex-1 p-4 md:p-8">
@@ -211,7 +213,7 @@ export default function WineDetailPage() {
                     <h1 className="font-headline text-3xl font-bold tracking-tight">{wine.wineName}</h1>
                     <p className="text-lg text-muted-foreground">{wine.winery} - {wine.vintage}</p>
                 </div>
-                { wine.userId === user?.uid && (
+                { canDelete && (
                     <AlertDialog>
                         <AlertDialogTrigger asChild>
                             <Button variant="destructive" size="icon">
