@@ -141,6 +141,7 @@ export function WineList() {
                                         🍷
                                     </span>
                                     ))}
+                                    <span className="text-xs font-semibold text-muted-foreground tabular-nums">({summary.rating.toFixed(1)})</span>
                                 </div>
                             </div>
                         ))
