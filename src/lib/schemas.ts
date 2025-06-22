@@ -33,13 +33,13 @@ export const WineSchema = z.object({
   vintage: z.string().refine(val => val === '' || /^\d{4}$/.test(val), {
     message: "Vintage must be a 4-digit year",
   }).optional(),
-  rating: z.coerce.number().min(0.5, "A rating is required to save a wine.").max(5),
+  rating: z.coerce.number().min(0, "A rating is required.").max(5),
   notes: z.string().optional(),
   photo: z.any().optional(), // for file upload
 });
 
 export const WineExperienceSchema = z.object({
-  rating: z.coerce.number().min(0.5, "Rating is required.").max(5),
+  rating: z.coerce.number().min(0, "Rating is required.").max(5),
   notes: z.string().optional(),
 });
 
@@ -48,9 +48,14 @@ export const CocktailSchema = z.object({
   venueName: z.string().min(1, 'Venue name is required'),
   locationCity: z.string().optional(),
   locationState: z.string().optional(),
-  rating: z.coerce.number().min(0).max(5).default(0),
+  rating: z.coerce.number().min(0, "A rating is required.").max(5),
   notes: z.string().optional(),
   photo: z.any().optional(),
+});
+
+export const CocktailExperienceSchema = z.object({
+  rating: z.coerce.number().min(0, "Rating is required.").max(5),
+  notes: z.string().optional(),
 });
 
 export const FoodSchema = z.object({

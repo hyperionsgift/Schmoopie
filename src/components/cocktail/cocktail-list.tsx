@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import Image from "next/image";
+import Link from 'next/link';
 import {
   Table,
   TableBody,
@@ -16,14 +17,22 @@ import { Loader2, GlassWater } from "lucide-react";
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
+import { Avatar, AvatarFallback } from '../ui/avatar';
 
 interface Cocktail {
     id: string;
     cocktailName: string;
     venueName: string;
-    rating: number;
+    locationCity?: string;
+    locationState?: string;
     photoUrl?: string;
     createdAt: Timestamp;
+    ratingsSummary?: {
+        [userId: string]: {
+            name: string;
+            rating: number;
+        }
+    }
 }
 
 export function CocktailList() {
@@ -78,44 +87,67 @@ export function CocktailList() {
             <TableHead className="hidden w-[100px] sm:table-cell">
               Image
             </TableHead>
-            <TableHead>Name & Venue</TableHead>
-            <TableHead>Rating</TableHead>
+            <TableHead>Details</TableHead>
+            <TableHead>Our Ratings</TableHead>
             <TableHead className="hidden md:table-cell">Added</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {cocktails.map((cocktail) => (
-            <TableRow key={cocktail.id}>
+            <TableRow key={cocktail.id} className="hover:bg-muted/50">
               <TableCell className="hidden sm:table-cell">
-                <Image
-                  alt={cocktail.cocktailName}
-                  className="aspect-[2/3] rounded-md object-cover"
-                  height="96"
-                  src={cocktail.photoUrl || "https://placehold.co/100x150.png"}
-                  width="64"
-                  data-ai-hint="cocktail glass"
-                />
+                <Link href={`/dashboard/cocktails/${cocktail.id}`}>
+                  <Image
+                    alt={cocktail.cocktailName}
+                    className="aspect-square rounded-md object-cover"
+                    height="80"
+                    src={cocktail.photoUrl || "https://placehold.co/100x100.png"}
+                    width="80"
+                    data-ai-hint="cocktail glass"
+                  />
+                </Link>
               </TableCell>
               <TableCell className="font-medium">
-                <div className="font-bold">{cocktail.cocktailName}</div>
+                <Link href={`/dashboard/cocktails/${cocktail.id}`} className="font-bold hover:underline">
+                  {cocktail.cocktailName}
+                </Link>
                 <div className="text-sm text-muted-foreground">
                   {cocktail.venueName}
                 </div>
+                 {(cocktail.locationCity || cocktail.locationState) && (
+                  <div className="text-xs text-muted-foreground">
+                      {cocktail.locationCity}{cocktail.locationCity && cocktail.locationState && ', '}{cocktail.locationState}
+                  </div>
+                )}
               </TableCell>
               <TableCell>
-                 <div className="flex items-center gap-1" title={`${cocktail.rating} out of 5`}>
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        i < Math.round(cocktail.rating)
-                          ? "text-amber-400"
-                          : "text-gray-300"
-                      }
-                    >
-                      🍹
-                    </span>
-                  ))}
+                 <div className="flex flex-col gap-2">
+                    {cocktail.ratingsSummary && Object.entries(cocktail.ratingsSummary).length > 0 ? (
+                        Object.entries(cocktail.ratingsSummary).map(([userId, summary]) => (
+                            <div key={userId} className="flex items-center gap-2">
+                                <Avatar className="h-6 w-6 text-xs">
+                                    <AvatarFallback>{(summary.name || '?').charAt(0).toUpperCase()}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex items-center gap-1" title={`${summary.rating} out of 5 by ${summary.name}`}>
+                                    {Array.from({ length: 5 }, (_, i) => (
+                                    <span
+                                        key={i}
+                                        className={
+                                        i < Math.round(summary.rating)
+                                            ? "text-amber-400"
+                                            : "text-gray-300"
+                                        }
+                                    >
+                                        🍹
+                                    </span>
+                                    ))}
+                                    <span className="text-xs font-semibold text-muted-foreground tabular-nums">({summary.rating.toFixed(1)})</span>
+                                </div>
+                            </div>
+                        ))
+                    ) : (
+                        <span className='text-muted-foreground text-xs'>No ratings yet</span>
+                    )}
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">

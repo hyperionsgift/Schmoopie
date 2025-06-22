@@ -10,7 +10,7 @@ import Image from "next/image";
 import { Camera, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db, storage } from "@/lib/firebase";
-import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { addDoc, collection, serverTimestamp, doc, setDoc } from "firebase/firestore";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 
 import { Button } from "@/components/ui/button";
@@ -143,24 +143,45 @@ export function AddCocktailForm() {
         toast({ variant: "destructive", title: "You must be logged in to add a cocktail." });
         return;
     }
-
     setIsLoading(true);
     
     try {
         let photoUrl: string | null = null;
         if (photoFile) {
+            toast({ description: "Uploading photo..." });
             const storageRef = ref(storage, `cocktails/${user.uid}/${Date.now()}-${photoFile.name}`);
             const uploadResult = await uploadBytes(storageRef, photoFile);
             photoUrl = await getDownloadURL(uploadResult.ref);
+            toast({ description: "Photo uploaded successfully." });
         }
 
-        await addDoc(collection(db, "cocktails"), {
-            ...values,
-            addedBy: user.name || user.email || "Anonymous",
+        const cocktailDocData = {
+            cocktailName: values.cocktailName,
+            venueName: values.venueName,
+            locationCity: values.locationCity,
+            locationState: values.locationState,
             photoUrl,
+            addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
+            ratingsSummary: {
+                [user.uid]: {
+                    name: user.name || user.email,
+                    rating: values.rating,
+                }
+            }
+        };
+        const cocktailRef = await addDoc(collection(db, "cocktails"), cocktailDocData);
+
+        const experienceRef = doc(db, "cocktails", cocktailRef.id, "experiences", user.uid);
+        await setDoc(experienceRef, {
+            rating: values.rating,
+            notes: values.notes,
+            userId: user.uid,
+            userName: user.name || user.email,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
         });
         
         toast({
@@ -215,7 +236,7 @@ export function AddCocktailForm() {
 
         <Card>
             <CardHeader>
-                <CardTitle>Cocktail Details</CardTitle>
+                <CardTitle>Your Experience</CardTitle>
                 <CardDescription>Fill in the details about your drink and experience.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -254,7 +275,7 @@ export function AddCocktailForm() {
 
                 <FormField control={form.control} name="rating" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Rating: {field.value} / 5 🍹</FormLabel>
+                        <FormLabel>Your Rating: {field.value} / 5 🍹</FormLabel>
                         <FormControl>
                             <Slider
                                 min={0}
@@ -270,7 +291,7 @@ export function AddCocktailForm() {
 
                 <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Notes</FormLabel>
+                        <FormLabel>Your Notes</FormLabel>
                         <FormControl><Textarea placeholder="What did you think?" {...field} /></FormControl>
                         <FormMessage />
                     </FormItem>
