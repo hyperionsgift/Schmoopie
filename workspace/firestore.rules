@@ -26,21 +26,23 @@ service cloud.firestore {
         
         allow get, list: if isAuthenticated();
 
+        allow delete: if isAuthenticated() && isOwner(userId);
+
         allow update: if isAuthenticated() && (
-          // Case 1: The user is updating their own document.
-          isOwner(userId) && (
-            // They can freely update their name or photo
-            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']) ||
-            // OR they can freely update their own pairing information to get unstuck
-            request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId', 'partnerUid'])
-          )
+          // Case 1: The user is updating their own document. This allows them to update
+          // their name, photo, or pairing info, which is crucial for getting "unstuck".
+          isOwner(userId)
         ) || (
-          // Case 2: The user is updating their PARTNER's document (for initial pairing)
+          // Case 2: The user is updating their PARTNER's document.
           !isOwner(userId) &&
+          // The update can only touch the pairing fields.
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
-          // The target must not be paired, and the requester must also not be paired.
-          resource.data.partnerUid == null &&
-          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null
+          (
+            // Subcase 2a: For initial pairing. The target must not be paired, and the requester must also not be paired.
+            (resource.data.partnerUid == null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null) ||
+            // Subcase 2b: For unpairing during account deletion. The partner being updated must be linked to the user deleting their account.
+            (resource.data.partnerUid == request.auth.uid)
+          )
         );
     }
 

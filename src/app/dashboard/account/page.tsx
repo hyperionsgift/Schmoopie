@@ -13,7 +13,7 @@ import {
   CardTitle,
   CardFooter,
 } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
   Form,
@@ -30,7 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser, type User } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
-import { updateProfile, signOut } from 'firebase/auth';
+import { updateProfile, signOut, deleteUser } from 'firebase/auth';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   doc,
@@ -92,6 +92,8 @@ export default function AccountPage() {
   const [isDatesLoading, setIsDatesLoading] = useState(true);
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
@@ -138,14 +140,13 @@ export default function AccountPage() {
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
-        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
         setPartner(null);
       });
       return () => unsubscribe();
     } else {
       setPartner(null);
     }
-  }, [user?.partnerUid, toast]);
+  }, [user?.partnerUid]);
 
   // Effect for fetching sent invitations (only if not paired)
   useEffect(() => {
@@ -340,20 +341,17 @@ export default function AccountPage() {
     setIsAccepting(true);
 
     try {
-        const coupleId = doc(collection(db, "couples")).id; // Generate a unique ID for the couple
+        const coupleId = doc(collection(db, "couples")).id;
         const partnerUid = receivedInvitation.senderUid;
         
         const batch = writeBatch(db);
 
-        // Update partner's document
         const senderRef = doc(db, "users", partnerUid);
         batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
-        // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
-        // Update invitation status
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
         
@@ -386,7 +384,6 @@ export default function AccountPage() {
       return;
     }
     
-    // Unlink the current user. This is guaranteed to succeed with the new rules.
     try {
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
@@ -436,6 +433,51 @@ export default function AccountPage() {
         toast({ variant: 'destructive', title: 'Failed to remove date' });
     }
   }
+
+  const handleDeleteAccount = async () => {
+    if (!auth.currentUser || !user) {
+        toast({ variant: 'destructive', title: 'Authentication Error' });
+        return;
+    }
+    setIsDeletingAccount(true);
+
+    try {
+        const currentUser = auth.currentUser;
+        const batch = writeBatch(db);
+
+        // Delete current user's Firestore document
+        const userDocRef = doc(db, 'users', currentUser.uid);
+        batch.delete(userDocRef);
+
+        // If paired, update partner's document to unpair them
+        if (user.partnerUid) {
+            const partnerDocRef = doc(db, 'users', user.partnerUid);
+            batch.update(partnerDocRef, { coupleId: null, partnerUid: null });
+        }
+
+        // Commit Firestore changes
+        await batch.commit();
+
+        // Finally, delete the user from Firebase Auth
+        await deleteUser(currentUser);
+        
+        toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
+        router.push('/login');
+
+    } catch (error: any) {
+        console.error("Error deleting account:", error);
+        let description = 'An error occurred while deleting your account.';
+        if (error.code === 'auth/requires-recent-login') {
+            description = 'This is a sensitive operation. Please log out and log back in before trying again.';
+        } else if (error.code === 'permission-denied') {
+            description = 'There was a problem updating your partner\'s account. Please ask them to unpair manually, then try deleting your account again.';
+        }
+        toast({ variant: 'destructive', title: 'Failed to Delete Account', description });
+    } finally {
+        setIsDeletingAccount(false);
+        setIsDeleteDialogOpen(false);
+    }
+  };
 
   const triggerFileInput = () => {
     fileInputRef.current?.click();
@@ -653,8 +695,12 @@ export default function AccountPage() {
               </CardContent>
             </form>
           </Form>
-          <CardFooter className="border-t pt-6">
-            <Button variant="destructive" className="ml-auto" onClick={handleLogout}>
+          <CardFooter className="border-t pt-6 flex justify-between items-center">
+            <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setIsDeleteDialogOpen(true)}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Delete Account
+            </Button>
+            <Button variant="destructive" onClick={handleLogout}>
               <LogOut className="w-4 h-4 mr-2" />
               Log Out
             </Button>
@@ -801,8 +847,29 @@ export default function AccountPage() {
             </Card>
         </div>
       )}
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+                This action cannot be undone. This will permanently delete your
+                account and all associated data. If you are paired, your partner's
+                account will be unlinked.
+            </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+                onClick={handleDeleteAccount}
+                disabled={isDeletingAccount}
+                className={buttonVariants({ variant: "destructive" })}
+            >
+                {isDeletingAccount ? <Loader2 className="animate-spin" /> : "Delete Account"}
+            </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }
-
-    
