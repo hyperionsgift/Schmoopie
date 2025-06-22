@@ -30,40 +30,36 @@ interface Wine {
 
 export function WineList() {
   const [wines, setWines] = useState<Wine[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-      setIsLoading(false);
-      return;
-    }
-    
-    let uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-      uidsToQuery.push(user.partnerUid);
-    }
-    
-    const winesQuery = query(
-      collection(db, 'wines'),
-      where('userId', 'in', uidsToQuery)
-    );
+    if (!isUserLoading && user) {
+      let uidsToQuery = [user.uid];
+      if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+      }
+      
+      const winesQuery = query(
+        collection(db, 'wines'),
+        where('userId', 'in', uidsToQuery)
+      );
 
-    const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
-      const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
-      winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-      setWines(winesData);
-      setIsLoading(false);
-    }, (error) => {
-        console.error("Error fetching wines: ", error);
-        setIsLoading(false);
-    });
+      const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
+        const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
+        winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        setWines(winesData);
+      }, (error) => {
+          console.error("Error fetching wines: ", error);
+          setWines([]);
+      });
 
-    return () => unsubscribe();
+      return () => unsubscribe();
+    } else if (!isUserLoading && !user) {
+        setWines([]);
+    }
   }, [user, isUserLoading]);
 
-  if (isLoading || isUserLoading) {
+  if (isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

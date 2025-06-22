@@ -37,37 +37,33 @@ interface GroupedDish {
 
 export function DishList({ restaurantName }: { restaurantName: string }) {
   const [foodItems, setFoodItems] = useState<Food[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-        setIsLoading(false);
-        return;
+    if (!isUserLoading && user) {
+        let uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+          uidsToQuery.push(user.partnerUid);
+        }
+
+        const foodsQuery = query(
+            collection(db, 'foods'),
+            where('venueName', '==', restaurantName),
+            where('userId', 'in', uidsToQuery)
+        );
+
+        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
+            const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+            setFoodItems(foodsData);
+        }, (error) => {
+            console.error(`Error fetching dishes for ${restaurantName}: `, error);
+            setFoodItems([]);
+        });
+
+        return () => unsubscribe();
+    } else if (!isUserLoading && !user) {
+        setFoodItems([]);
     }
-
-    let uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-      uidsToQuery.push(user.partnerUid);
-    }
-
-    const foodsQuery = query(
-        collection(db, 'foods'),
-        where('venueName', '==', restaurantName),
-        where('userId', 'in', uidsToQuery)
-    );
-
-    const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
-        const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
-        setFoodItems(foodsData);
-        setIsLoading(false);
-    }, (error) => {
-        console.error(`Error fetching dishes for ${restaurantName}: `, error);
-        setIsLoading(false);
-    });
-
-    return () => unsubscribe();
   }, [user, isUserLoading, restaurantName]);
 
 
@@ -93,7 +89,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
         return lastB - lastA;
     });
 
-  if (isLoading || isUserLoading) {
+  if (isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

@@ -33,36 +33,32 @@ interface Restaurant {
 
 export function RestaurantList() {
     const [foodItems, setFoodItems] = useState<Food[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
     const { user, isLoading: isUserLoading } = useUser();
 
     useEffect(() => {
-        if (isUserLoading) return;
-        if (!user) {
-            setIsLoading(false);
-            return;
-        }
-        
-        let uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-          uidsToQuery.push(user.partnerUid);
-        }
-        
-        const foodsQuery = query(
-          collection(db, 'foods'),
-          where('userId', 'in', uidsToQuery)
-        );
+        if (!isUserLoading && user) {
+            let uidsToQuery = [user.uid];
+            if (user.partnerUid) {
+              uidsToQuery.push(user.partnerUid);
+            }
+            
+            const foodsQuery = query(
+              collection(db, 'foods'),
+              where('userId', 'in', uidsToQuery)
+            );
 
-        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
-            const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
-            setFoodItems(foodsData);
-            setIsLoading(false);
-        }, (error) => {
-            console.error("Error fetching food items: ", error);
-            setIsLoading(false);
-        });
+            const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
+                const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+                setFoodItems(foodsData);
+            }, (error) => {
+                console.error("Error fetching food items: ", error);
+                setFoodItems([]);
+            });
 
-        return () => unsubscribe();
+            return () => unsubscribe();
+        } else if (!isUserLoading && !user) {
+            setFoodItems([]);
+        }
     }, [user, isUserLoading]);
 
     const restaurants = foodItems.reduce((acc, dish) => {
@@ -80,7 +76,7 @@ export function RestaurantList() {
         dishCount: r.dishCount
     })).sort((a,b) => a.name.localeCompare(b.name));
 
-  if (isLoading || isUserLoading) {
+  if (isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

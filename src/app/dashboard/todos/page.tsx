@@ -20,8 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 
 export default function TodosPage() {
   const [todos, setTodos] = useState<Todo[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
 
@@ -33,33 +32,30 @@ export default function TodosPage() {
   });
 
   useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-      setIsDataLoading(false);
-      return;
+    if (!isUserLoading && user) {
+        let uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+          uidsToQuery.push(user.partnerUid);
+        }
+        
+        const todosQuery = query(
+          collection(db, 'todos'),
+          where('userId', 'in', uidsToQuery)
+        );
+
+        const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
+          const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
+          setTodos(todosData);
+        }, (error) => {
+          console.error("Error fetching todos: ", error);
+          toast({ variant: 'destructive', title: 'Error fetching tasks' });
+          setTodos([]);
+        });
+
+        return () => unsubscribe();
+    } else if (!isUserLoading && !user) {
+        setTodos([]);
     }
-
-    let uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-      uidsToQuery.push(user.partnerUid);
-    }
-    
-    const todosQuery = query(
-      collection(db, 'todos'),
-      where('userId', 'in', uidsToQuery)
-    );
-
-    const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
-      const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
-      setTodos(todosData);
-      setIsDataLoading(false);
-    }, (error) => {
-      console.error("Error fetching todos: ", error);
-      toast({ variant: 'destructive', title: 'Error fetching tasks' });
-      setIsDataLoading(false);
-    });
-
-    return () => unsubscribe();
   }, [user, isUserLoading, toast]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
@@ -67,7 +63,7 @@ export default function TodosPage() {
       toast({ variant: "destructive", title: "You must be logged in to add a task." });
       return;
     }
-    setIsLoading(true);
+    setIsSubmitting(true);
     
     try {
       await addDoc(collection(db, "todos"), {
@@ -89,7 +85,7 @@ export default function TodosPage() {
       console.error("Error adding task: ", error);
       toast({ variant: 'destructive', title: 'Failed to add task' });
     } finally {
-      setIsLoading(false);
+      setIsSubmitting(false);
     }
   }
 
@@ -132,8 +128,8 @@ export default function TodosPage() {
                             </FormItem>
                         )}
                     />
-                    <Button type="submit" disabled={isLoading}>
-                        {isLoading ? (
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? (
                             <Loader2 className="animate-spin" />
                         ) : (
                             <>
@@ -147,7 +143,7 @@ export default function TodosPage() {
         </CardContent>
       </Card>
       
-      {isDataLoading || isUserLoading ? (
+      {isUserLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>

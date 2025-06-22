@@ -15,7 +15,7 @@ import { Card } from "@/components/ui/card";
 import { Loader2, GlassWater } from "lucide-react";
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, orderBy, type Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 
 interface Cocktail {
     id: string;
@@ -28,40 +28,36 @@ interface Cocktail {
 
 export function CocktailList() {
   const [cocktails, setCocktails] = useState<Cocktail[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const { user, isLoading: isUserLoading } = useUser();
 
   useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-      setIsLoading(false);
-      return;
-    }
-    
-    let uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-      uidsToQuery.push(user.partnerUid);
-    }
-    
-    const cocktailsQuery = query(
-      collection(db, 'cocktails'),
-      where('userId', 'in', uidsToQuery)
-    );
+    if (!isUserLoading && user) {
+      let uidsToQuery = [user.uid];
+      if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+      }
+      
+      const cocktailsQuery = query(
+        collection(db, 'cocktails'),
+        where('userId', 'in', uidsToQuery)
+      );
 
-    const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
-      const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
-      cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-      setCocktails(cocktailsData);
-      setIsLoading(false);
-    }, (error) => {
-        console.error("Error fetching cocktails: ", error);
-        setIsLoading(false);
-    });
+      const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
+        const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));
+        cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        setCocktails(cocktailsData);
+      }, (error) => {
+          console.error("Error fetching cocktails: ", error);
+          setCocktails([]);
+      });
 
-    return () => unsubscribe();
+      return () => unsubscribe();
+    } else if (!isUserLoading && !user) {
+      setCocktails([]);
+    }
   }, [user, isUserLoading]);
 
-  if (isLoading || isUserLoading) {
+  if (isUserLoading) {
     return (
         <div className="flex items-center justify-center py-20">
             <Loader2 className="h-16 w-16 animate-spin text-primary" />

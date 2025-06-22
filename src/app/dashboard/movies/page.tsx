@@ -20,8 +20,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 
 export default function MoviesPage() {
   const [movies, setMovies] = useState<Movie[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isDataLoading, setIsDataLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
 
@@ -33,34 +32,31 @@ export default function MoviesPage() {
   });
   
   useEffect(() => {
-    if (isUserLoading) return;
-    if (!user) {
-      setIsDataLoading(false);
-      return;
-    }
-    
-    let uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-      uidsToQuery.push(user.partnerUid);
-    }
-    
-    const moviesQuery = query(
-      collection(db, 'movies'),
-      where('userId', 'in', uidsToQuery)
-    );
+    if (!isUserLoading && user) {
+        let uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+          uidsToQuery.push(user.partnerUid);
+        }
+        
+        const moviesQuery = query(
+          collection(db, 'movies'),
+          where('userId', 'in', uidsToQuery)
+        );
 
-    const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
-      const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
-      moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-      setMovies(moviesData);
-      setIsDataLoading(false);
-    }, (error) => {
-        console.error("Error fetching movies: ", error);
-        toast({ variant: 'destructive', title: 'Error fetching movies' });
-        setIsDataLoading(false);
-    });
+        const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
+          const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
+          moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+          setMovies(moviesData);
+        }, (error) => {
+            console.error("Error fetching movies: ", error);
+            toast({ variant: 'destructive', title: 'Error fetching movies' });
+            setMovies([]);
+        });
 
-    return () => unsubscribe();
+        return () => unsubscribe();
+    } else if (!isUserLoading && !user) {
+        setMovies([]);
+    }
   }, [user, isUserLoading, toast]);
 
 
@@ -69,7 +65,7 @@ export default function MoviesPage() {
         toast({ variant: "destructive", title: "You must be logged in to add a movie." });
         return;
     }
-    setIsLoading(true);
+    setIsSubmitting(true);
     
     try {
         await addDoc(collection(db, "movies"), {
@@ -91,7 +87,7 @@ export default function MoviesPage() {
         console.error("Error adding movie: ", error);
         toast({ variant: 'destructive', title: 'Failed to add movie' });
     } finally {
-        setIsLoading(false);
+        setIsSubmitting(false);
     }
   }
 
@@ -122,8 +118,8 @@ export default function MoviesPage() {
                             </FormItem>
                         )}
                     />
-                    <Button type="submit" disabled={isLoading}>
-                        {isLoading ? (
+                    <Button type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? (
                             <Loader2 className="animate-spin" />
                         ) : (
                             <>
@@ -137,7 +133,7 @@ export default function MoviesPage() {
         </CardContent>
       </Card>
       
-       {isDataLoading || isUserLoading ? (
+       {isUserLoading ? (
         <div className="flex items-center justify-center py-20">
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>
