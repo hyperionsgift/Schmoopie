@@ -3,105 +3,88 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // --- Helper Functions ---
-    function isAuthenticated() {
-      return request.auth != null;
-    }
-    
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+
+    // Helper function to check if a user can access a document.
+    // Access is granted if the user is the owner OR if they are part of the couple associated with the document.
+    function canAccess(docId, resourceType) {
+      let doc = get(/databases/$(database)/documents/$(resourceType)/$(docId)).data;
+      let userIsOwner = request.auth.uid == doc.userId;
+      let coupleIsOwner = doc.coupleId != null && doc.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+      return userIsOwner || coupleIsOwner;
     }
 
-    // Check if the requesting user is part of the couple associated with an item.
-    function isCoupleMember(itemCoupleId) {
-        // Fetches the person trying to access the data
-        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-        // Checks if the item has a coupleId and if it matches the user's coupleId
-        return itemCoupleId != null && userDoc.data.coupleId == itemCoupleId;
-    }
-
-    // Combines owner and couple check for general access.
-    function canAccessItem(itemData) {
-        return isOwner(itemData.userId) || isCoupleMember(itemData.coupleId);
-    }
-
-    // --- Collection Rules ---
-
-    // User Profiles
-    match /users/{userId} {
-      allow read, update: if isAuthenticated() && isOwner(userId);
-      // Allow creation during signup and deletion from account page
-      allow create, delete: if isOwner(userId);
-    }
-    
-    // Partner Invitations
-    match /invitations/{invitationId} {
-      allow read, update: if isAuthenticated() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
-      allow create: if isAuthenticated() && isOwner(request.resource.data.senderUid);
-    }
-    
-    // Wine Catalog
+    // Wines
     match /wines/{wineId} {
-      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, delete: if isAuthenticated() && canAccessItem(resource.data);
-      
-      // Allow updates by the owner, or allow rating summary updates by a partner.
-      allow update: if isAuthenticated() && (
-        isOwner(resource.data.userId) || 
-        (isCoupleMember(resource.data.coupleId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ratingsSummary']))
-      );
+      allow read, update, delete: if canAccess(wineId, 'wines');
+      allow create: if request.auth != null;
 
-      // Experiences Sub-collection
-      match /experiences/{experienceUserId} {
-        // Anyone in the couple can read any experience for a shared wine.
-        allow read: if isAuthenticated() && canAccessItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
-        
-        // Only the specific user can create or update their own experience.
-        allow create, update: if isAuthenticated() && isOwner(experienceUserId);
-
-        // **FIX**: Allow deletion of an experience by anyone who can access the parent wine.
-        // This is required for the batch delete to succeed when deleting the main wine entry.
-        allow delete: if isAuthenticated() && canAccessItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
+      match /experiences/{userId} {
+        // A user can list/read any experience if they can access the parent wine.
+        allow read: if canAccess(wineId, 'wines');
+        // A user can only create or update their own experience document.
+        allow create, update: if request.auth != null && request.auth.uid == userId;
+        // Anyone who can access the parent wine can delete experiences (needed for full-delete).
+        allow delete: if canAccess(wineId, 'wines');
       }
     }
 
     // Cocktails
     match /cocktails/{cocktailId} {
-      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, update, delete: if isAuthenticated() && canAccessItem(resource.data);
-    }
-    
-    // Food / Restaurants
-    match /foods/{foodId} {
-      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, update, delete: if isAuthenticated() && canAccessItem(resource.data);
+      allow read, update, delete: if canAccess(cocktailId, 'cocktails');
+      allow create: if request.auth != null;
+
+      match /experiences/{userId} {
+        // A user can list/read any experience if they can access the parent cocktail.
+        allow read: if canAccess(cocktailId, 'cocktails');
+        // A user can only create or update their own experience document.
+        allow create, update: if request.auth != null && request.auth.uid == userId;
+        // Anyone who can access the parent cocktail can delete experiences (needed for full-delete).
+        allow delete: if canAccess(cocktailId, 'cocktails');
+      }
     }
 
+    // Foods
+    match /foods/{foodId} {
+      allow read, update, delete: if canAccess(foodId, 'foods');
+      allow create: if request.auth != null;
+    }
+    
     // Movies
     match /movies/{movieId} {
-      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, update, delete: if isAuthenticated() && canAccessItem(resource.data);
+      allow read, delete: if canAccess(movieId, 'movies');
+      allow create: if request.auth != null;
     }
 
-    // To-Dos
+    // Todos
     match /todos/{todoId} {
-      allow create: if isAuthenticated() && isOwner(request.resource.data.userId);
-      allow read, update, delete: if isAuthenticated() && canAccessItem(resource.data);
+      allow read, update, delete: if canAccess(todoId, 'todos');
+      allow create: if request.auth != null;
+    }
+
+    // Users
+    match /users/{userId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth.uid == userId;
+      allow update: if request.auth.uid == userId;
+      allow delete: if request.auth.uid == userId;
+    }
+
+    // Invitations
+    match /invitations/{invitationId} {
+      allow read: if request.auth != null && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow create: if request.auth != null && request.resource.data.senderUid == request.auth.uid;
+      allow update: if request.auth != null && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
     }
     
-    // Significant Dates (only accessible by couple members)
+    // Significant Dates
     match /significant_dates/{dateId} {
-      allow create: if isAuthenticated() && isCoupleMember(request.resource.data.coupleId);
-      allow read, update, delete: if isAuthenticated() && isCoupleMember(resource.data.coupleId);
+        allow read, create, delete: if request.auth != null && resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
     }
-    
-    // Error Logging
+
+    // Error Logs
     match /error_logs/{logId} {
-      // Allow any authenticated user to create an error log.
-      allow create: if isAuthenticated();
-      // In a production app, you might restrict read access to admin roles.
-      allow read: if isAuthenticated();
+      allow create: if true; // Allow anyone to log an error
+      allow read: if false; // Should only be readable by admins/devs from console
     }
   }
 }
