@@ -47,11 +47,11 @@ export default function Home() {
             </div>
             <div className="relative h-64 md:h-96">
               <Image
-                src="https://placehold.co/600x400.png"
-                alt="Couple enjoying wine"
+                src="https://placehold.co/600x400/5C4B88/F9F9FA.png"
+                alt="An illustration representing shared moments: wine, food, and movies."
                 fill
                 className="object-cover rounded-xl shadow-2xl"
-                data-ai-hint="couple wine"
+                data-ai-hint="wine movie"
               />
             </div>
           </div>
