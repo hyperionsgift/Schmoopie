@@ -1,12 +1,75 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // DANGER: THIS IS A TEMPORARY RULE FOR DEBUGGING ONLY
-    // It allows anyone to read and write to the entire database.
-    // This MUST be replaced with secure rules.
-    match /{document=**} {
-      allow read, write: if true;
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    // Check if the requesting user is part of a given couple
+    function isPartOfCouple(coupleId) {
+        return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+    }
+
+    // USERS
+    match /users/{userId} {
+      // Anyone can create their own profile.
+      allow create: if isSignedIn() && isOwner(userId);
+      
+      // Users can read their own profile.
+      allow get: if isSignedIn() && isOwner(userId);
+
+      // A user's partner can read their profile data.
+      allow get: if isSignedIn() && resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId);
+
+      // Users can update their own name and photo URL.
+      allow update: if isSignedIn() && isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']);
+      
+      // Allow the batch write for pairing/unpairing by letting any signed-in user update ONLY the coupleId.
+      // This is a controlled risk, mitigated by application logic.
+      allow update: if isSignedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId']);
+      
+      // Allow searching for users by email to send an invite.
+      allow list: if isSignedIn();
+    }
+    
+    // INVITATIONS
+    match /invitations/{invitationId} {
+      allow create: if isSignedIn() && request.resource.data.senderUid == request.auth.uid;
+      // Only the sender or recipient can see or act on an invitation.
+      allow read, update, delete: if isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+    }
+
+    // SHARED DATA COLLECTIONS
+    match /{collection}/{docId} 
+    where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
+    
+      function isDataOwner() {
+        return isOwner(resource.data.userId);
+      }
+      
+      function isDataPartOfCouple() {
+          return resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId);
+      }
+
+      // Anyone signed in can create a document in these collections.
+      allow create: if isSignedIn();
+      
+      // Read access: If you're the owner (unpaired) or part of the couple.
+      allow read: if isSignedIn() && (isDataOwner() || isDataPartOfCouple());
+
+      // Update access: Only the original creator of a specific log can update it.
+      allow update: if isSignedIn() && isDataOwner();
+
+      // Delete access: If you're the owner (unpaired) or part of the couple.
+      allow delete: if isSignedIn() && (isDataOwner() || isDataPartOfCouple());
     }
   }
 }
