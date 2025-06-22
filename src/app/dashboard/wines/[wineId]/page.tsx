@@ -184,6 +184,7 @@ export default function WineDetailPage() {
             });
 
             toast({ title: 'Review Saved!', description: 'Your experience has been updated.' });
+            router.push('/dashboard/wines');
 
         } catch (error) {
             logAndToastError(error, 'onExperienceSubmit', { title: 'Failed to save review' });

@@ -176,6 +176,7 @@ export default function CocktailDetailPage() {
             });
 
             toast({ title: 'Review Saved!', description: 'Your experience has been updated.' });
+            router.push('/dashboard/cocktails');
 
         } catch (error) {
             logAndToastError(error, 'onExperienceSubmit', { title: 'Failed to save review' });
