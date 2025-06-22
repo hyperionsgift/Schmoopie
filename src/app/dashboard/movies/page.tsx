@@ -39,15 +39,15 @@ export default function MoviesPage() {
 
     setIsDataLoading(true);
     
-    const moviesQuery = user.coupleId
-      ? query(
-          collection(db, 'movies'),
-          where('coupleId', '==', user.coupleId)
-        )
-      : query(
-          collection(db, 'movies'),
-          where('userId', '==', user.uid)
-        );
+    let uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+      uidsToQuery.push(user.partnerUid);
+    }
+    
+    const moviesQuery = query(
+      collection(db, 'movies'),
+      where('userId', 'in', uidsToQuery)
+    );
 
     const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
       const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
@@ -76,7 +76,7 @@ export default function MoviesPage() {
             title: values.title,
             addedBy: user.name || "Anonymous",
             userId: user.uid,
-            coupleId: user.coupleId,
+            coupleId: user.coupleId, // Keep coupleId for potential future rule optimizations
             createdAt: serverTimestamp(),
         });
         

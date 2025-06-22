@@ -43,15 +43,15 @@ export function RestaurantList() {
 
         setIsLoading(true);
         
-        const foodsQuery = user.coupleId
-            ? query(
-                collection(db, 'foods'),
-                where('coupleId', '==', user.coupleId)
-                )
-            : query(
-                collection(db, 'foods'),
-                where('userId', '==', user.uid)
-                );
+        let uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+          uidsToQuery.push(user.partnerUid);
+        }
+        
+        const foodsQuery = query(
+          collection(db, 'foods'),
+          where('userId', 'in', uidsToQuery)
+        );
 
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
             const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));

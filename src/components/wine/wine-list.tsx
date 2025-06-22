@@ -35,25 +35,21 @@ export function WineList() {
 
   useEffect(() => {
     if (!user) {
-      // If there's no user, we might not want to query at all,
-      // or wait until the user object is available.
-      // For now, let's just stop loading and show an empty list.
       setIsLoading(false);
       return;
     }
 
     setIsLoading(true);
     
-    // If the user is paired, fetch wines for the couple. Otherwise, fetch for the individual user.
-    const winesQuery = user.coupleId
-      ? query(
-          collection(db, 'wines'),
-          where('coupleId', '==', user.coupleId)
-        )
-      : query(
-          collection(db, 'wines'),
-          where('userId', '==', user.uid)
-        );
+    let uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+      uidsToQuery.push(user.partnerUid);
+    }
+    
+    const winesQuery = query(
+      collection(db, 'wines'),
+      where('userId', 'in', uidsToQuery)
+    );
 
     const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
       const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));

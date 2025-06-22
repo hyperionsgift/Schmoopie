@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { createContext, useState, useContext, useEffect } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, collection, query, where, getDocs, limit } from 'firebase/firestore';
 
 export interface User {
     uid: string;
@@ -12,6 +12,7 @@ export interface User {
     email: string | null;
     profilePictureUrl: string | null;
     coupleId: string | null;
+    partnerUid?: string | null; // Add partner UID
 }
 
 interface UserContextType {
@@ -30,15 +31,32 @@ export function UserProvider({ children }: { children: ReactNode }) {
         const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
             if (firebaseUser) {
                 const userDocRef = doc(db, "users", firebaseUser.uid);
-                const unsubFromUserDoc = onSnapshot(userDocRef, (docSnap) => {
+                const unsubFromUserDoc = onSnapshot(userDocRef, async (docSnap) => {
                     if (docSnap.exists()) {
                         const userData = docSnap.data();
+                        
+                        let partnerUid: string | null = null;
+                        if (userData.coupleId) {
+                             const usersRef = collection(db, "users");
+                             const partnerQuery = query(
+                                usersRef,
+                                where("coupleId", "==", userData.coupleId),
+                                where("uid", "!=", firebaseUser.uid),
+                                limit(1)
+                             );
+                             const partnerSnap = await getDocs(partnerQuery);
+                             if (!partnerSnap.empty) {
+                                 partnerUid = partnerSnap.docs[0].id;
+                             }
+                        }
+
                         setUser({
                             uid: firebaseUser.uid,
                             name: userData.name,
                             email: userData.email,
                             profilePictureUrl: userData.profilePictureUrl,
                             coupleId: userData.coupleId,
+                            partnerUid: partnerUid,
                         });
                     } else {
                          setUser({

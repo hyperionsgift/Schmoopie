@@ -38,15 +38,15 @@ export default function TodosPage() {
     }
     setIsDataLoading(true);
 
-    const todosQuery = user.coupleId
-      ? query(
-          collection(db, 'todos'),
-          where('coupleId', '==', user.coupleId)
-        )
-      : query(
-          collection(db, 'todos'),
-          where('userId', '==', user.uid)
-        );
+    let uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+      uidsToQuery.push(user.partnerUid);
+    }
+    
+    const todosQuery = query(
+      collection(db, 'todos'),
+      where('userId', 'in', uidsToQuery)
+    );
 
     const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
       const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
@@ -74,7 +74,7 @@ export default function TodosPage() {
         completed: false,
         addedBy: user.name || "Anonymous",
         userId: user.uid,
-        coupleId: user.coupleId,
+        coupleId: user.coupleId, // Keep coupleId for potential future rule optimizations
         createdAt: serverTimestamp(),
       });
 

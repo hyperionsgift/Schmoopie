@@ -26,14 +26,12 @@ export default function AddDishToRestaurantPage() {
         const cityFromQuery = searchParams.get('city');
         const stateFromQuery = searchParams.get('state');
 
-        // Case 1: Location is in the URL query params (from creating a new restaurant).
         if (cityFromQuery !== null || stateFromQuery !== null) {
             setLocation({ city: cityFromQuery ?? '', state: stateFromQuery ?? '' });
             setIsLocationLoading(false);
             return;
         }
 
-        // Case 2: No location in query params, so it's an existing restaurant.
         if (!user) {
             setLocation({ city: '', state: '' });
             setIsLocationLoading(false);
@@ -43,19 +41,17 @@ export default function AddDishToRestaurantPage() {
         const fetchLocation = async () => {
             const foodsRef = collection(db, 'foods');
             
-            const q = user.coupleId 
-                ? query(
-                    foodsRef,
-                    where('venueName', '==', decodedName),
-                    where('coupleId', '==', user.coupleId),
-                    limit(1)
-                )
-                : query(
-                    foodsRef,
-                    where('venueName', '==', decodedName),
-                    where('userId', '==', user.uid),
-                    limit(1)
-                );
+            let uidsToQuery = [user.uid];
+            if (user.partnerUid) {
+              uidsToQuery.push(user.partnerUid);
+            }
+            
+            const q = query(
+                foodsRef,
+                where('venueName', '==', decodedName),
+                where('userId', 'in', uidsToQuery),
+                limit(1)
+            );
 
             try {
                 const querySnapshot = await getDocs(q);

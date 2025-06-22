@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
-import { collection, query, where, getDocs, writeBatch } from "firebase/firestore";
+import { collection, query, where, getDocs, writeBatch, limit } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 
@@ -40,19 +40,18 @@ export default function RestaurantDetailPage() {
 
         const fetchLocation = async () => {
             setIsLocationLoading(true);
-            const foodsRef = collection(db, 'foods');
+
+            let uidsToQuery = [user.uid];
+            if (user.partnerUid) {
+              uidsToQuery.push(user.partnerUid);
+            }
             
-            const q = user.coupleId 
-                ? query(
-                    foodsRef,
-                    where('venueName', '==', restaurantName),
-                    where('coupleId', '==', user.coupleId)
-                )
-                : query(
-                    foodsRef,
-                    where('venueName', '==', restaurantName),
-                    where('userId', '==', user.uid)
-                );
+            const q = query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('userId', 'in', uidsToQuery),
+                limit(1)
+            );
 
             try {
                 const querySnapshot = await getDocs(q);
@@ -85,21 +84,16 @@ export default function RestaurantDetailPage() {
         setIsDeleting(true);
 
         try {
-            const baseQueryConstraints = [
+            let uidsToQuery = [user.uid];
+            if (user.partnerUid) {
+              uidsToQuery.push(user.partnerUid);
+            }
+
+            const foodsQuery = query(
+                collection(db, 'foods'),
                 where('venueName', '==', restaurantName),
-            ];
-            
-            const foodsQuery = user.coupleId
-                ? query(
-                    collection(db, 'foods'),
-                    where('coupleId', '==', user.coupleId),
-                    ...baseQueryConstraints
-                    )
-                : query(
-                    collection(db, 'foods'),
-                    where('userId', '==', user.uid),
-                    ...baseQueryConstraints
-                    );
+                where('userId', 'in', uidsToQuery)
+            );
 
             const querySnapshot = await getDocs(foodsQuery);
             if (querySnapshot.empty) {
@@ -165,7 +159,7 @@ export default function RestaurantDetailPage() {
                     <AlertDialogHeader>
                     <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                     <AlertDialogDescription>
-                        This will permanently delete the restaurant "{restaurantName}" and all of its logged dishes. This action cannot be undone.
+                        This will permanently delete the restaurant "{restaurantName}" and all of its logged dishes for you and your partner. This action cannot be undone.
                     </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
