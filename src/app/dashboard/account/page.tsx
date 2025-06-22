@@ -92,7 +92,6 @@ export default function AccountPage() {
   const [isDatesLoading, setIsDatesLoading] = useState(true);
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
-  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   
   const { user, setUser } = useUser();
@@ -484,7 +483,6 @@ export default function AccountPage() {
         toast({ variant: 'destructive', title: 'Failed to Delete Account', description, duration: 8000 });
     } finally {
         setIsDeletingAccount(false);
-        setIsDeleteDialogOpen(false);
     }
   };
 
@@ -707,10 +705,34 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6 flex justify-between items-center">
-            <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => setIsDeleteDialogOpen(true)}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                Delete Account
-            </Button>
+             <AlertDialog>
+                <AlertDialogTrigger asChild>
+                    <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Delete Account
+                    </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                    <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                    <AlertDialogDescription>
+                        This action cannot be undone. This will permanently delete your
+                        account and all associated data. If you are paired, your partner's
+                        account will be unlinked.
+                    </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction
+                        onClick={handleDeleteAccount}
+                        disabled={isDeletingAccount}
+                        className={buttonVariants({ variant: "destructive" })}
+                    >
+                        {isDeletingAccount ? <Loader2 className="animate-spin" /> : "Delete Account"}
+                    </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
             <Button variant="destructive" onClick={handleLogout}>
               <LogOut className="w-4 h-4 mr-2" />
               Log Out
@@ -858,30 +880,9 @@ export default function AccountPage() {
             </Card>
         </div>
       )}
-
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
-        <AlertDialogContent>
-            <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
-            <AlertDialogDescription>
-                This action cannot be undone. This will permanently delete your
-                account and all associated data. If you are paired, your partner's
-                account will be unlinked.
-            </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-                onClick={handleDeleteAccount}
-                disabled={isDeletingAccount}
-                className={buttonVariants({ variant: "destructive" })}
-            >
-                {isDeletingAccount ? <Loader2 className="animate-spin" /> : "Delete Account"}
-            </AlertDialogAction>
-            </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </main>
   );
+
+    
 
     
