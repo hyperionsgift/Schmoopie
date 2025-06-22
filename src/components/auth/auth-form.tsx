@@ -184,29 +184,41 @@ export default function AuthForm({ mode }: AuthFormProps) {
       router.push("/dashboard");
 
     } catch (error: any) {
-      console.error("Google sign-in error:", error);
-      if (error.code === 'auth/unauthorized-domain') {
-          toast({
-              variant: "destructive",
-              title: "Domain Not Authorized",
-              description: `This app's domain is not authorized for sign-in. Please add it in your Firebase project's Authentication settings.`,
-              duration: 9000,
-          });
-      } else if (error.code === 'permission-denied') {
-           toast({
-              variant: "destructive",
-              title: "Firestore Security Issue",
-              description: "Could not access user data. Please ensure your Firestore security rules are configured correctly.",
-              duration: 9000,
-          });
-      } else {
-         toast({
+        console.error("Google sign-in error:", error);
+        let title = "Sign-In Failed";
+        let description = "An unexpected error occurred. Please try again.";
+        let duration: number | undefined = 9000;
+
+        switch (error.code) {
+            case 'auth/operation-not-allowed':
+                title = "Sign-In Method Disabled";
+                description = "Google Sign-In is not enabled for this project. Please enable it in the Firebase Authentication console under the 'Sign-in method' tab.";
+                break;
+            case 'auth/unauthorized-domain':
+                title = "Domain Not Authorized";
+                description = "This app's domain is not authorized for sign-in. Please add it to the authorized domains list in your Firebase Authentication settings.";
+                break;
+            case 'permission-denied':
+                title = "Firestore Security Issue";
+                description = "Could not access user data. Please ensure your Firestore security rules are configured correctly.";
+                break;
+            case 'auth/popup-blocked':
+                title = "Popup Blocked";
+                description = "The sign-in popup was blocked by your browser. Please allow popups for this site and try again.";
+                break;
+            case 'auth/popup-closed-by-user':
+                title = "Sign-In Cancelled";
+                description = "You closed the sign-in window before completing the process.";
+                duration = 5000;
+                break;
+        }
+      
+        toast({
           variant: "destructive",
-          title: "Sign-In Failed",
-          description: `An unexpected error occurred. Please try again.`,
-          duration: 9000,
+          title: title,
+          description: description,
+          duration: duration,
         });
-      }
     } finally {
       setIsGoogleLoading(false);
     }
