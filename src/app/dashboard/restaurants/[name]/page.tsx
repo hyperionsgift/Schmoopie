@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
-import { collection, query, where, getDocs, writeBatch, limit } from "firebase/firestore";
+import { collection, query, where, getDocs, writeBatch } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
 
@@ -46,24 +46,26 @@ export default function RestaurantDetailPage() {
                 ? query(
                     foodsRef,
                     where('venueName', '==', restaurantName),
-                    where('coupleId', '==', user.coupleId),
-                    limit(1)
+                    where('coupleId', '==', user.coupleId)
                 )
                 : query(
                     foodsRef,
                     where('venueName', '==', restaurantName),
-                    where('userId', '==', user.uid),
-                    limit(1)
+                    where('userId', '==', user.uid)
                 );
 
             try {
                 const querySnapshot = await getDocs(q);
                 if (!querySnapshot.empty) {
-                    const foodDoc = querySnapshot.docs[0].data();
-                    setLocation({
-                        city: foodDoc.locationCity || '',
-                        state: foodDoc.locationState || '',
-                    });
+                    const docWithLocation = querySnapshot.docs.find(doc => doc.data().locationCity || doc.data().locationState);
+
+                    if (docWithLocation) {
+                        const foodDoc = docWithLocation.data();
+                        setLocation({
+                            city: foodDoc.locationCity || '',
+                            state: foodDoc.locationState || '',
+                        });
+                    }
                 }
             } catch (error) {
                 console.error("Error fetching restaurant location:", error);

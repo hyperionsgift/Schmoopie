@@ -164,9 +164,13 @@ export default function DishDetailPage() {
     
     const latestExperience = experiences.sort((a,b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))[0];
     const menuDescription = latestExperience?.menuDescription;
-    const photoUrl = experiences.find(e => e.photoUrl)?.photoUrl;
-    const locationCity = latestExperience?.locationCity;
-    const locationState = latestExperience?.locationState;
+    
+    const experienceWithPhoto = experiences.find(e => e.photoUrl);
+    const photoUrl = experienceWithPhoto?.photoUrl;
+    
+    const experienceWithLocation = experiences.find(e => e.locationCity || e.locationState);
+    const locationCity = experienceWithLocation?.locationCity;
+    const locationState = experienceWithLocation?.locationState;
 
     return (
         <main className="flex-1 p-4 md:p-8">
