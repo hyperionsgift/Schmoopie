@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, Calendar as CalendarIcon } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, Calendar as CalendarIcon, AlertCircle } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -129,8 +129,6 @@ export default function AccountPage() {
   // Effect for fetching partner data
   useEffect(() => {
     if (user?.partnerUid) {
-      setSentInvitation(null);
-      setReceivedInvitation(null);
       const partnerDocRef = doc(db, 'users', user.partnerUid);
       const unsubscribe = onSnapshot(partnerDocRef, (docSnap) => {
         if (docSnap.exists()) {
@@ -151,7 +149,7 @@ export default function AccountPage() {
 
   // Effect for fetching sent invitations (only if not paired)
   useEffect(() => {
-    if (user && !user.partnerUid) {
+    if (user && !user.coupleId) {
       const sentInvitesQuery = query(
         collection(db, 'invitations'),
         where('senderUid', '==', user.uid),
@@ -168,12 +166,14 @@ export default function AccountPage() {
         console.error("Error fetching sent invitations:", error);
       });
       return unsubscribe;
+    } else {
+       setSentInvitation(null);
     }
-  }, [user?.uid, user?.partnerUid]);
+  }, [user?.uid, user?.coupleId]);
 
   // Effect for fetching received invitations (only if not paired)
   useEffect(() => {
-    if (user && !user.partnerUid) {
+    if (user && !user.coupleId) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
         where('recipientUid', '==', user.uid),
@@ -190,8 +190,10 @@ export default function AccountPage() {
         console.error("Error fetching received invitations:", error);
       });
       return unsubscribe;
+    } else {
+      setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.partnerUid]);
+  }, [user?.uid, user?.coupleId]);
 
 
   useEffect(() => {
@@ -338,25 +340,29 @@ export default function AccountPage() {
     setIsAccepting(true);
 
     try {
-        const coupleId = doc(collection(db, "couples")).id; // Generate a unique ID
+        const coupleId = doc(collection(db, "couples")).id; // Generate a unique ID for the couple
         const partnerUid = receivedInvitation.senderUid;
+        
+        const batch = writeBatch(db);
 
         // Update partner's document
         const senderRef = doc(db, "users", partnerUid);
-        await updateDoc(senderRef, { coupleId, partnerUid: user.uid });
+        batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
         // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
-        await updateDoc(currentUserRef, { coupleId, partnerUid: partnerUid });
+        batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
         // Update invitation status
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
-        await updateDoc(invitationRef, { status: "accepted" });
+        batch.update(invitationRef, { status: "accepted" });
+        
+        await batch.commit();
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
     } catch (error) {
         console.error("Error accepting invitation:", error);
-        toast({ variant: "destructive", title: "Failed to accept invitation" });
+        toast({ variant: "destructive", title: "Failed to accept invitation", description: "Please check your Firestore rules and connection."});
     } finally {
         setIsAccepting(false);
     }
@@ -381,13 +387,13 @@ export default function AccountPage() {
     }
     
     try {
-      // Step 1: Unlink ONLY the current user. This is guaranteed to succeed due to security rules.
+      // Step 1: Unlink ONLY the current user. This is guaranteed to succeed.
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
 
       toast({ 
         title: "Unpaired Successfully", 
-        description: "Your partner will need to unpair from their account as well to fully reset the connection.",
+        description: "Your account is now unlinked. Your partner may need to do the same to fully reset the connection.",
         duration: 8000
       });
       
@@ -457,10 +463,10 @@ export default function AccountPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Heart className="text-primary" />
-              {partner ? 'Your Schmoopie' : 'Partner Invitation'}
+              {user?.coupleId ? 'Your Schmoopie' : 'Partner Invitation'}
             </CardTitle>
             <CardDescription>
-              {partner
+              {user?.coupleId
                 ? 'Your account is linked with your partner.'
                 : 'Invite your partner to start sharing your catalog.'}
             </CardDescription>
@@ -484,6 +490,14 @@ export default function AccountPage() {
                   </p>
                 </div>
               </div>
+            ) : user?.coupleId ? (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertTitle>Synchronization Error</AlertTitle>
+                  <AlertDescription>
+                    Could not load your partner's details. Please use the button below to unpair and then re-connect with your partner.
+                  </AlertDescription>
+                </Alert>
             ) : receivedInvitation ? (
               <Card className="bg-muted/50 p-4">
                 <CardHeader className="p-2">
@@ -547,7 +561,7 @@ export default function AccountPage() {
               </Form>
             )}
           </CardContent>
-          {user?.partnerUid && (
+          {user?.coupleId && (
             <CardFooter className="border-t pt-6">
                 <AlertDialog>
                     <AlertDialogTrigger asChild>
@@ -560,7 +574,7 @@ export default function AccountPage() {
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This will unlink your account from your partner's. To fully reset the connection, your partner will need to unpair from their account as well.
+                            This will unlink your account from your partner's. To fully reset the connection, your partner may need to unpair from their account as well.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
