@@ -141,7 +141,7 @@ export default function AccountPage() {
         toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
         setPartner(null);
       });
-      return unsubscribe;
+      return () => unsubscribe();
     } else {
       setPartner(null);
     }
@@ -165,7 +165,7 @@ export default function AccountPage() {
       }, (error) => {
         console.error("Error fetching sent invitations:", error);
       });
-      return unsubscribe;
+      return () => unsubscribe();
     } else {
        setSentInvitation(null);
     }
@@ -189,7 +189,7 @@ export default function AccountPage() {
       }, (error) => {
         console.error("Error fetching received invitations:", error);
       });
-      return unsubscribe;
+      return () => unsubscribe();
     } else {
       setReceivedInvitation(null);
     }
@@ -386,8 +386,8 @@ export default function AccountPage() {
       return;
     }
     
+    // Unlink the current user. This is guaranteed to succeed with the new rules.
     try {
-      // Step 1: Unlink ONLY the current user. This is guaranteed to succeed.
       const currentUserRef = doc(db, "users", user.uid);
       await updateDoc(currentUserRef, { coupleId: null, partnerUid: null });
 
@@ -495,7 +495,7 @@ export default function AccountPage() {
                   <AlertCircle className="h-4 w-4" />
                   <AlertTitle>Synchronization Error</AlertTitle>
                   <AlertDescription>
-                    Could not load your partner's details. Please use the button below to unpair and then re-connect with your partner.
+                    Could not load your partner's details. This can happen if your accounts are in an inconsistent state. Please use the button below to unpair and then re-connect with your partner.
                   </AlertDescription>
                 </Alert>
             ) : receivedInvitation ? (
@@ -574,7 +574,7 @@ export default function AccountPage() {
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This will unlink your account from your partner's. To fully reset the connection, your partner may need to unpair from their account as well.
+                            This will unlink your account from your partner's. To fully reset the connection, your partner may need to unpair from their account as well. This action cannot be undone.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
@@ -804,3 +804,5 @@ export default function AccountPage() {
     </main>
   );
 }
+
+    
