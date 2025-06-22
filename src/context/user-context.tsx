@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { createContext, useState, useContext, useEffect } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
-import { doc, onSnapshot, collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { doc, onSnapshot } from 'firebase/firestore';
 
 export interface User {
     uid: string;
@@ -13,7 +13,7 @@ export interface User {
     email: string | null;
     profilePictureUrl: string | null;
     coupleId: string | null;
-    partnerUid?: string | null; // Add partner UID
+    partnerUid?: string | null;
 }
 
 interface UserContextType {
@@ -33,44 +33,23 @@ export function UserProvider({ children }: { children: ReactNode }) {
             if (firebaseUser) {
                 const userDocRef = doc(db, "users", firebaseUser.uid);
                 
-                const unsubFromUserDoc = onSnapshot(userDocRef, async (docSnap) => {
+                const unsubFromUserDoc = onSnapshot(userDocRef, (docSnap) => {
                     try {
                         if (docSnap.exists()) {
                             const userData = docSnap.data();
-                            const baseUser: User = {
+                            // Directly read partnerUid from the user's document
+                            const currentUser: User = {
                                 uid: firebaseUser.uid,
-                                name: userData.name,
-                                email: userData.email,
-                                profilePictureUrl: userData.profilePictureUrl,
-                                coupleId: userData.coupleId,
-                                partnerUid: null, // Default to null
+                                name: userData.name || null,
+                                email: userData.email || null,
+                                profilePictureUrl: userData.profilePictureUrl || null,
+                                coupleId: userData.coupleId || null,
+                                partnerUid: userData.partnerUid || null,
                             };
-
-                            if (userData.coupleId) {
-                                try {
-                                    const usersRef = collection(db, "users");
-                                    const partnerQuery = query(
-                                        usersRef,
-                                        where("coupleId", "==", userData.coupleId),
-                                        where("uid", "!=", firebaseUser.uid),
-                                        limit(1)
-                                    );
-                                    const partnerSnap = await getDocs(partnerQuery);
-                                    if (!partnerSnap.empty) {
-                                        baseUser.partnerUid = partnerSnap.docs[0].id;
-                                    }
-                                } catch (partnerError) {
-                                    console.error("Could not fetch partner details, but proceeding with login:", partnerError);
-                                    // Don't throw or set user to null. The user can still log in and use the app.
-                                    // The partner's data just won't be visible until the issue is resolved.
-                                }
-                            }
-    
-                            setUser(baseUser);
+                            setUser(currentUser);
                         } else {
-                            // This might happen right after signup before the doc is created.
-                            // We should still provide a user object and stop loading.
-                             setUser({
+                            // User might exist in Auth but not Firestore yet (e.g., right after signup)
+                            setUser({
                                 uid: firebaseUser.uid,
                                 name: firebaseUser.displayName,
                                 email: firebaseUser.email,

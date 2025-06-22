@@ -129,29 +129,24 @@ export default function AccountPage() {
   useEffect(() => {
     if (!user) return;
 
-    if (user.coupleId) {
-      const usersRef = collection(db, "users");
-      const partnerQuery = query(
-        usersRef,
-        where("coupleId", "==", user.coupleId),
-        where("uid", "!=", user.uid),
-        limit(1)
-      );
-      const unsubscribe = onSnapshot(partnerQuery, (snapshot) => {
-        if (!snapshot.empty) {
-          const partnerData = snapshot.docs[0].data() as User;
-          setPartner(partnerData);
+    // Use partnerUid to fetch partner data directly
+    if (user.partnerUid) {
+      const partnerDocRef = doc(db, "users", user.partnerUid);
+      const unsubscribe = onSnapshot(partnerDocRef, (docSnap) => {
+        if (docSnap.exists()) {
+          setPartner(docSnap.data() as User);
         } else {
           setPartner(null);
         }
       }, (error) => {
         console.error("Error fetching partner data:", error);
-        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Please check your connection and security rules.' });
+        toast({ variant: 'destructive', title: 'Error fetching partner data', description: 'Could not load your partner\'s profile.' });
       });
       return unsubscribe;
-    } else {
+    } else { // No partnerUid, so not paired or still handling invites
       setPartner(null);
 
+      // Keep the invitation logic
       const sentInvitesQuery = query(
         collection(db, "invitations"),
         where("senderUid", "==", user.uid),
@@ -241,7 +236,7 @@ export default function AccountPage() {
       }
       
       const recipient = querySnapshot.docs[0].data();
-      if (recipient.coupleId) {
+      if (recipient.coupleId || recipient.partnerUid) {
         toast({ variant: 'destructive', title: 'User already paired', description: 'This user is already in a partnership.' });
         return;
       }
@@ -337,15 +332,18 @@ export default function AccountPage() {
 
     try {
         const batch = writeBatch(db);
-        const newCoupleRef = doc(collection(db, "couples"));
-        const coupleId = newCoupleRef.id;
+        const coupleId = doc(collection(db, "couples")).id; // Generate a unique ID
+        const partnerUid = receivedInvitation.senderUid;
 
-        const senderRef = doc(db, "users", receivedInvitation.senderUid);
-        batch.update(senderRef, { coupleId });
+        // Update partner's document
+        const senderRef = doc(db, "users", partnerUid);
+        batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
+        // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId });
+        batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
+        // Update invitation status
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
 
@@ -378,11 +376,13 @@ export default function AccountPage() {
     try {
         const batch = writeBatch(db);
 
+        // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId: null });
+        batch.update(currentUserRef, { coupleId: null, partnerUid: null });
 
+        // Update partner's document
         const partnerRef = doc(db, "users", partner.uid);
-        batch.update(partnerRef, { coupleId: null });
+        batch.update(partnerRef, { coupleId: null, partnerUid: null });
 
         await batch.commit();
 
@@ -668,6 +668,7 @@ export default function AccountPage() {
                                 <li key={d.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                                     <div>
                                         <p className="font-semibold">{d.title}</p>
+
                                         <p className="text-sm text-muted-foreground">{format(d.date.toDate(), "PPP")}</p>
                                     </div>
                                     <AlertDialog>
