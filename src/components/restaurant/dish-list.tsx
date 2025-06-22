@@ -76,17 +76,21 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
             acc[key] = {
                 dishName: dish.dishName,
                 experiences: [],
-                photoUrl: dish.photoUrl,
             };
         }
         acc[key].experiences.push(dish);
-        if (dish.photoUrl) {
-            acc[key].photoUrl = dish.photoUrl;
-        }
         return acc;
-    }, {} as Record<string, GroupedDish>);
+    }, {} as Record<string, Omit<GroupedDish, 'photoUrl'>>);
 
-    const dishList = Object.values(groupedDishes).sort((a, b) => {
+    const dishList = Object.values(groupedDishes).map(group => {
+        // Find the first experience with a photoUrl, prioritizing the most recent one.
+        const sortedExperiences = [...group.experiences].sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+        const experienceWithPhoto = sortedExperiences.find(e => e.photoUrl);
+        return {
+            ...group,
+            photoUrl: experienceWithPhoto?.photoUrl,
+        };
+    }).sort((a, b) => {
         const lastA = Math.max(...a.experiences.map(e => e.createdAt?.toMillis() ?? 0));
         const lastB = Math.max(...b.experiences.map(e => e.createdAt?.toMillis() ?? 0));
         return lastB - lastA;
