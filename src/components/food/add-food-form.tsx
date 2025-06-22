@@ -166,6 +166,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
         await addDoc(collection(db, "foods"), {
             ...values,
             photoUrl,
+            addedBy: user.name || "Anonymous",
             userId: user.uid,
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
@@ -176,7 +177,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
           description: `${values.dishName} has been added to your log.`,
         });
         
-        router.push("/dashboard/food");
+        router.push(`/dashboard/restaurants/${encodeURIComponent(values.venueName)}`);
 
     } catch (error) {
         console.error("Error adding dish: ", error);

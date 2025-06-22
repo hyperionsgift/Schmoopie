@@ -1,6 +1,8 @@
+
 'use client';
 
 import Image from "next/image";
+import Link from "next/link";
 import {
   Table,
   TableBody,
@@ -15,6 +17,7 @@ import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Loader2, Utensils } from 'lucide-react';
+import { Avatar, AvatarFallback } from "../ui/avatar";
 
 interface Food {
     id: string;
@@ -22,6 +25,14 @@ interface Food {
     rating: number;
     photoUrl?: string;
     createdAt: Timestamp;
+    addedBy: string;
+    userId: string;
+}
+
+interface GroupedDish {
+    dishName: string;
+    photoUrl?: string;
+    experiences: Food[];
 }
 
 export function DishList({ restaurantName }: { restaurantName: string }) {
@@ -55,7 +66,6 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
 
     const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
         const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
-        foodsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
         setFoodItems(foodsData);
         setIsLoading(false);
     }, (error) => {
@@ -67,6 +77,28 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
   }, [user, restaurantName]);
 
 
+    const groupedDishes = foodItems.reduce((acc, dish) => {
+        const key = dish.dishName;
+        if (!acc[key]) {
+            acc[key] = {
+                dishName: dish.dishName,
+                experiences: [],
+                photoUrl: dish.photoUrl,
+            };
+        }
+        acc[key].experiences.push(dish);
+        if (dish.photoUrl) {
+            acc[key].photoUrl = dish.photoUrl;
+        }
+        return acc;
+    }, {} as Record<string, GroupedDish>);
+
+    const dishList = Object.values(groupedDishes).sort((a, b) => {
+        const lastA = Math.max(...a.experiences.map(e => e.createdAt?.toMillis() ?? 0));
+        const lastB = Math.max(...b.experiences.map(e => e.createdAt?.toMillis() ?? 0));
+        return lastB - lastA;
+    });
+
   if (isLoading) {
     return (
         <div className="flex items-center justify-center py-20">
@@ -75,7 +107,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
     )
   }
 
-  if (foodItems.length === 0) {
+  if (dishList.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20 text-center">
           <Utensils className="w-16 h-16 text-muted-foreground/50 mb-4" />
@@ -94,44 +126,51 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
               Image
             </TableHead>
             <TableHead>Dish</TableHead>
-            <TableHead>Rating</TableHead>
-            <TableHead className="hidden md:table-cell">Added</TableHead>
+            <TableHead>Ratings</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {foodItems.map((food) => (
-            <TableRow key={food.id}>
+          {dishList.map((dish) => (
+            <TableRow key={dish.dishName}>
               <TableCell className="hidden sm:table-cell">
                 <Image
-                  alt={food.dishName}
+                  alt={dish.dishName}
                   className="aspect-video rounded-md object-cover"
                   height="64"
-                  src={food.photoUrl || "https://placehold.co/150x100.png"}
+                  src={dish.photoUrl || "https://placehold.co/150x100.png"}
                   width="96"
                   data-ai-hint="food dish"
                 />
               </TableCell>
               <TableCell className="font-medium">
-                <div className="font-bold">{food.dishName}</div>
+                 <Link href={`/dashboard/restaurants/${encodeURIComponent(restaurantName)}/${encodeURIComponent(dish.dishName)}`} className="font-bold hover:underline">
+                    {dish.dishName}
+                </Link>
               </TableCell>
               <TableCell>
-                 <div className="flex items-center gap-1" title={`${food.rating} out of 5`}>
-                  {Array.from({ length: 5 }, (_, i) => (
-                    <span
-                      key={i}
-                      className={
-                        i < Math.round(food.rating)
-                          ? "text-amber-400"
-                          : "text-gray-300"
-                      }
-                    >
-                      ⭐
-                    </span>
-                  ))}
+                <div className="flex flex-col gap-2">
+                    {dish.experiences.map(exp => (
+                        <div key={exp.id} className="flex items-center gap-2">
+                             <Avatar className="h-6 w-6 text-xs">
+                                <AvatarFallback>{exp.addedBy ? exp.addedBy.charAt(0) : '?'}</AvatarFallback>
+                            </Avatar>
+                            <div className="flex items-center gap-1" title={`${exp.rating} out of 5 by ${exp.addedBy}`}>
+                                {Array.from({ length: 5 }, (_, i) => (
+                                <span
+                                    key={i}
+                                    className={
+                                    i < Math.round(exp.rating)
+                                        ? "text-amber-400"
+                                        : "text-gray-300"
+                                    }
+                                >
+                                    ⭐
+                                </span>
+                                ))}
+                            </div>
+                        </div>
+                    ))}
                 </div>
-              </TableCell>
-              <TableCell className="hidden md:table-cell">
-                {food.createdAt.toDate().toLocaleDateString()}
               </TableCell>
             </TableRow>
           ))}
