@@ -1,18 +1,31 @@
 
 'use client';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
-import { Loader2, ArrowLeft, Star, FileText, MessageSquare, Pencil } from 'lucide-react';
+import { collection, query, where, onSnapshot, type Timestamp, doc, deleteDoc } from 'firebase/firestore';
+import { Loader2, ArrowLeft, Star, FileText, MessageSquare, Pencil, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { EditFoodForm } from '@/components/food/edit-food-form';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { useToast } from '@/hooks/use-toast';
+
 
 interface FoodExperience {
     id: string;
@@ -28,7 +41,9 @@ interface FoodExperience {
 
 export default function DishDetailPage() {
     const params = useParams();
+    const router = useRouter();
     const { user, isLoading: isUserLoading } = useUser();
+    const { toast } = useToast();
     
     const restaurantName = decodeURIComponent(params.name as string);
     const dishName = decodeURIComponent(params.dishName as string);
@@ -58,6 +73,11 @@ export default function DishDetailPage() {
             );
         
         const unsubscribe = onSnapshot(q, (snapshot) => {
+            if (snapshot.empty) {
+                // If there are no more experiences, redirect back.
+                router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
+                return;
+            }
             const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FoodExperience));
             data.sort((a, b) => a.addedBy.localeCompare(b.addedBy)); // Sort to keep order consistent
             setExperiences(data);
@@ -68,7 +88,18 @@ export default function DishDetailPage() {
         });
 
         return () => unsubscribe();
-    }, [user, isUserLoading, restaurantName, dishName]);
+    }, [user, isUserLoading, restaurantName, dishName, router]);
+
+    async function handleDeleteExperience(experienceId: string) {
+        try {
+            await deleteDoc(doc(db, 'foods', experienceId));
+            toast({ title: "Review deleted" });
+            // The onSnapshot listener will handle the redirect if it's the last one.
+        } catch (error) {
+            console.error("Error deleting review:", error);
+            toast({ variant: 'destructive', title: "Failed to delete review" });
+        }
+    }
 
     if (isLoading || isUserLoading) {
         return (
@@ -132,10 +163,32 @@ export default function DishDetailPage() {
                                             <p className="text-xs text-muted-foreground/80 mt-2">{exp.createdAt.toDate().toLocaleDateString()}</p>
                                         </div>
                                         {user?.uid === exp.userId && (
-                                            <Button variant="ghost" size="icon" className="absolute top-2 right-2 h-8 w-8" onClick={() => setEditingExperience(exp)}>
-                                                <Pencil className="h-4 w-4" />
-                                                <span className="sr-only">Edit Review</span>
-                                            </Button>
+                                            <div className="absolute top-2 right-2 flex gap-1">
+                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingExperience(exp)}>
+                                                    <Pencil className="h-4 w-4" />
+                                                    <span className="sr-only">Edit Review</span>
+                                                </Button>
+                                                <AlertDialog>
+                                                    <AlertDialogTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive hover:bg-destructive/10">
+                                                            <Trash2 className="h-4 w-4" />
+                                                            <span className="sr-only">Delete Review</span>
+                                                        </Button>
+                                                    </AlertDialogTrigger>
+                                                    <AlertDialogContent>
+                                                        <AlertDialogHeader>
+                                                            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                                                            <AlertDialogDescription>
+                                                                This will permanently delete your review for {dishName}. This action cannot be undone.
+                                                            </AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                            <AlertDialogAction onClick={() => handleDeleteExperience(exp.id)}>Delete</AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
+                                            </div>
                                         )}
                                     </div>
                                 ))
