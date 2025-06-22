@@ -26,30 +26,22 @@ service cloud.firestore {
         
         allow get, list: if isAuthenticated();
 
-        allow update: if isAuthenticated() && 
-            (
-                // Allow user to update their own name and photo
-                (isOwner(userId) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl'])) ||
-                
-                // Allow updates for pairing/unpairing
-                (
-                    request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
-                    (
-                        // User can always update their own pairing status
-                        isOwner(userId) ||
-                        // To update someone else (the partner), two cases:
-                        (
-                            // 1. Pairing: The target user is not yet paired. The requester must also not be paired.
-                            resource.data.partnerUid == null &&
-                            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null
-                        ) ||
-                        (
-                            // 2. Un-pairing: The requester's doc must point to the user being updated. This handles inconsistent states.
-                            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId
-                        )
-                    )
-                )
-            );
+        allow update: if isAuthenticated() && (
+          // Case 1: The user is updating their own document.
+          isOwner(userId) && (
+            // They can freely update their name or photo
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']) ||
+            // OR they can freely update their own pairing information to get unstuck
+            request.resource.data.diff(resource.data).affectedKeys().hasAny(['coupleId', 'partnerUid'])
+          )
+        ) || (
+          // Case 2: The user is updating their PARTNER's document (for initial pairing)
+          !isOwner(userId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
+          // The target must not be paired, and the requester must also not be paired.
+          resource.data.partnerUid == null &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == null
+        );
     }
 
     match /invitations/{invitationId} {
