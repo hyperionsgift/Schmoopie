@@ -9,11 +9,13 @@ import { useState, useEffect } from 'react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 export default function AddDishToRestaurantPage() {
     const params = useParams();
     const searchParams = useSearchParams();
     const { user, isLoading: isUserLoading } = useUser();
+    const logAndToastError = useErrorLogger();
     
     const restaurantName = Array.isArray(params.name) ? params.name[0] : String(params.name);
     const decodedName = decodeURIComponent(restaurantName);
@@ -66,7 +68,7 @@ export default function AddDishToRestaurantPage() {
                     setLocation({ city: '', state: '' });
                 }
             } catch (error) {
-                console.error("Error fetching restaurant location:", error);
+                logAndToastError(error, "fetchRestaurantLocation", { title: "Error fetching restaurant location" });
                 setLocation({ city: '', state: '' });
             } finally {
                 setIsLocationLoading(false);
@@ -75,7 +77,7 @@ export default function AddDishToRestaurantPage() {
 
         fetchLocation();
 
-    }, [searchParams, decodedName, user, isUserLoading]);
+    }, [searchParams, decodedName, user, isUserLoading, logAndToastError]);
 
     if (isUserLoading || isLocationLoading) {
         return (

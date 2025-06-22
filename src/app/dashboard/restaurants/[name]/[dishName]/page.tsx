@@ -25,6 +25,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useToast } from '@/hooks/use-toast';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 
 interface FoodExperience {
@@ -46,6 +47,7 @@ export default function DishDetailPage() {
     const router = useRouter();
     const { user, isLoading: isUserLoading } = useUser();
     const { toast } = useToast();
+    const logAndToastError = useErrorLogger();
     
     const restaurantName = decodeURIComponent(params.name as string);
     const dishName = decodeURIComponent(params.dishName as string);
@@ -87,20 +89,19 @@ export default function DishDetailPage() {
             setExperiences(currentExperiences);
             setIsLoading(false);
         }, (error) => {
-            console.error("Error fetching dish details:", error);
+            logAndToastError(error, "fetchDishDetails", { title: "Error fetching dish details" });
             setIsLoading(false);
         });
 
         return () => unsubscribe();
-    }, [user, isUserLoading, restaurantName, dishName, router, experiences.length, isLoading]);
+    }, [user, isUserLoading, restaurantName, dishName, router, experiences.length, isLoading, logAndToastError]);
 
     async function handleDeleteExperience(experienceId: string) {
         try {
             await deleteDoc(doc(db, 'foods', experienceId));
             toast({ title: "Review deleted" });
         } catch (error) {
-            console.error("Error deleting review:", error);
-            toast({ variant: 'destructive', title: "Failed to delete review" });
+            logAndToastError(error, "handleDeleteExperience", { title: "Failed to delete review" });
         }
     }
 
@@ -144,8 +145,7 @@ export default function DishDetailPage() {
             router.push(`/dashboard/restaurants/${encodeURIComponent(restaurantName)}`);
     
         } catch (error) {
-            console.error("Error deleting dish:", error);
-            toast({ variant: 'destructive', title: 'Failed to delete dish.'});
+            logAndToastError(error, "handleDeleteDish", { title: "Failed to delete dish." });
         } finally {
             setIsDeletingDish(false);
         }

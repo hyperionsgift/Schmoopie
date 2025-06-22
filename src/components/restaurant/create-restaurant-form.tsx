@@ -22,6 +22,7 @@ import { CreateRestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
 import { getRestaurantLocation } from "@/ai/flows/get-restaurant-location";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 export function CreateRestaurantForm() {
   const [isLoading, setIsLoading] = useState(false);
@@ -29,6 +30,7 @@ export function CreateRestaurantForm() {
   const [isAiLocationLoading, setIsAiLocationLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof CreateRestaurantSchema>>({
     resolver: zodResolver(CreateRestaurantSchema),
@@ -63,8 +65,10 @@ export function CreateRestaurantForm() {
                 }
                 toast({ title: "Location found!", description: "We've filled in your current city and state." });
             } catch (error) {
-                console.error("Error fetching location from coords:", error);
-                toast({ variant: "destructive", title: "Could not determine location", description: "The AI assistant failed to identify your location. Please enter it manually." });
+                logAndToastError(error, "handleFetchLocation:getCityState", {
+                    title: "Could not determine location",
+                    description: "The AI assistant failed to identify your location. Please enter it manually."
+                });
             } finally {
                 setIsLocationLoading(false);
             }
@@ -76,7 +80,7 @@ export function CreateRestaurantForm() {
                 title = "Location Permission Denied";
                 description = "To use this feature, please allow location access in your browser settings.";
             }
-            toast({ variant: "destructive", title, description });
+            logAndToastError(error, "handleFetchLocation:getCurrentPosition", { title, description });
             setIsLocationLoading(false);
         }
     );
@@ -99,8 +103,10 @@ export function CreateRestaurantForm() {
         toast({ title: "Location Found!", description: "The city and state have been filled in."});
       }
     } catch(error) {
-      console.error("Error fetching AI location:", error);
-      toast({ variant: "destructive", title: "AI Lookup Failed", description: "Could not find a location for that restaurant."});
+      logAndToastError(error, "handleAiFetchLocation", {
+        title: "AI Lookup Failed",
+        description: "Could not find a location for that restaurant."
+      });
     } finally {
       setIsAiLocationLoading(false);
     }

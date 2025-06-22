@@ -31,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 type MenuItemSuggestion = {
   name: string;
@@ -47,6 +48,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
   const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof FoodSchema>>({
     resolver: zodResolver(FoodSchema),
@@ -81,11 +83,10 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
       const dataUri = reader.result as string;
       setPhotoPreview(dataUri);
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, "handlePhotoUpload", {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
     };
   };
@@ -120,21 +121,18 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
           });
         }
       } catch (error) {
-        console.error("AI menu extraction error:", error);
-        toast({
+        logAndToastError(error, "handleMenuUpload:extractMenuItems", {
           title: "Uh oh! Something went wrong.",
           description: "We couldn't extract details from the menu photo. Please enter them manually.",
-          variant: "destructive",
         });
       } finally {
         setIsAiLoading(false);
       }
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, "handleMenuUpload:readFile", {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
       setIsAiLoading(false);
     };
@@ -180,9 +178,7 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
         router.push(`/dashboard/restaurants/${encodeURIComponent(values.venueName)}`);
 
     } catch (error) {
-        console.error("Error adding dish: ", error);
-        toast({
-            variant: "destructive",
+        logAndToastError(error, "onSubmit:addFood", {
             title: "Error",
             description: "Could not save the dish. Please try again."
         });

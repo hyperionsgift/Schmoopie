@@ -17,12 +17,14 @@ import { TodoList, type Todo } from '@/components/todo/todo-list';
 import { TodoSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 export default function TodosPage() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof TodoSchema>>({
     resolver: zodResolver(TodoSchema),
@@ -45,13 +47,12 @@ export default function TodosPage() {
       const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
       setTodos(todosData);
     }, (error) => {
-      console.error("Error fetching todos: ", error);
-      toast({ variant: 'destructive', title: 'Error fetching tasks' });
+      logAndToastError(error, "fetchTodos", { title: 'Error fetching tasks' });
       setTodos([]);
     });
 
     return () => unsubscribe();
-  }, [user, isUserLoading, toast]);
+  }, [user, isUserLoading, logAndToastError]);
 
   async function onSubmit(values: z.infer<typeof TodoSchema>) {
     if (!user) {
@@ -77,8 +78,7 @@ export default function TodosPage() {
 
       form.reset();
     } catch (error) {
-      console.error("Error adding task: ", error);
-      toast({ variant: 'destructive', title: 'Failed to add task' });
+      logAndToastError(error, "onSubmit:addTodo", { title: 'Failed to add task' });
     } finally {
       setIsSubmitting(false);
     }
@@ -91,8 +91,7 @@ export default function TodosPage() {
         completed: !currentStatus
       });
     } catch (error) {
-      console.error("Error updating task: ", error);
-      toast({ variant: 'destructive', title: 'Failed to update task' });
+      logAndToastError(error, "handleToggleTodo", { title: 'Failed to update task' });
     }
   };
 

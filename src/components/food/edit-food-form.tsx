@@ -25,6 +25,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { EditFoodExperienceSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { Slider } from "@/components/ui/slider";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 // Reusing this interface from the details page
 interface FoodExperience {
@@ -47,6 +48,7 @@ export function EditFoodForm({ experience, onFinished }: EditFoodFormProps) {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const { user } = useUser();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof EditFoodExperienceSchema>>({
     resolver: zodResolver(EditFoodExperienceSchema),
@@ -76,11 +78,10 @@ export function EditFoodForm({ experience, onFinished }: EditFoodFormProps) {
       const dataUri = reader.result as string;
       setPhotoPreview(dataUri);
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, "handlePhotoUpload", {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
     };
   };
@@ -124,9 +125,7 @@ export function EditFoodForm({ experience, onFinished }: EditFoodFormProps) {
         onFinished();
 
     } catch (error) {
-        console.error("Error updating dish review: ", error);
-        toast({
-            variant: "destructive",
+        logAndToastError(error, "onSubmit:editFood", {
             title: "Error",
             description: "Could not save your changes. Please try again."
         });

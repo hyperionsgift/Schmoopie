@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -28,6 +29,7 @@ import { useToast } from "@/hooks/use-toast";
 import { preFillWineDetails } from "@/ai/flows/pre-fill-wine-details";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 export function AddWineForm() {
   const [isLoading, setIsLoading] = useState(false);
@@ -37,6 +39,7 @@ export function AddWineForm() {
   const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof WineSchema>>({
     resolver: zodResolver(WineSchema),
@@ -78,21 +81,18 @@ export function AddWineForm() {
           });
         }
       } catch (error) {
-        console.error("AI pre-fill error:", error);
-        toast({
-          title: "Uh oh! Something went wrong.",
-          description: "We couldn't extract details from the photo. Please enter them manually.",
-          variant: "destructive",
+        logAndToastError(error, "handlePhotoUpload:preFillWineDetails", {
+            title: "Uh oh! Something went wrong.",
+            description: "We couldn't extract details from the photo. Please enter them manually.",
         });
       } finally {
         setIsAiLoading(false);
       }
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, "handlePhotoUpload:readFile", {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
     };
   };
@@ -115,6 +115,7 @@ export function AddWineForm() {
 
         await addDoc(collection(db, "wines"), {
             ...values,
+            addedBy: user.name || user.email || "Anonymous",
             photoUrl,
             userId: user.uid,
             coupleId: user.coupleId,
@@ -129,9 +130,7 @@ export function AddWineForm() {
         router.push("/dashboard/wines");
 
     } catch (error) {
-        console.error("Error adding wine: ", error);
-        toast({
-            variant: "destructive",
+        logAndToastError(error, "onSubmit:addWine", {
             title: "Error",
             description: "Could not save the wine. Please try again."
         });

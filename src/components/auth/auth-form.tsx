@@ -31,6 +31,7 @@ import { LoginSchema, SignUpSchema } from "@/lib/schemas";
 import { Loader2 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "../ui/separator";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -51,6 +52,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const formSchema = mode === "login" ? LoginSchema : SignUpSchema;
   type FormValues = z.infer<typeof formSchema>;
@@ -110,10 +112,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
       });
 
     } catch (error: any) {
-      console.error("Authentication error:", error);
       let title = "An error occurred";
       let description = "Please try again.";
-      let duration: number | undefined;
+      const context = mode === 'signup' ? 'auth:signup' : 'auth:login';
 
       if (error.code) {
         switch (error.code) {
@@ -138,7 +139,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
           case 'permission-denied':
              title = "Firestore Rules Error";
              description = "Could not create user profile. Please ensure your Firestore security rules allow new user documents to be created.";
-             duration = 9000;
              break;
           default:
             title = "Authentication Failed";
@@ -146,12 +146,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
         }
       }
       
-      toast({
-        variant: "destructive",
-        title: title,
-        description: description,
-        duration: duration,
-      });
+      logAndToastError(error, context, { title, description });
+
     } finally {
       setIsLoading(false);
     }
@@ -187,7 +183,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
         });
 
     } catch (error: any) {
-        console.error("Google sign-in error:", error);
         let title = "Sign-In Failed";
         let description = "An unexpected error occurred. Please try again.";
 
@@ -199,11 +194,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
              description = "An account with this email already exists using a different sign-in method (e.g., password). Try logging in with your password.";
         }
         
-        toast({
-          variant: "destructive",
-          title: title,
-          description: description,
-        });
+        logAndToastError(error, 'handleGoogleSignIn', { title, description });
     } finally {
         setIsGoogleLoading(false);
     }

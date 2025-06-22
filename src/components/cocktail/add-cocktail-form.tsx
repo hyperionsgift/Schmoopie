@@ -31,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { Slider } from "@/components/ui/slider";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 
 export function AddCocktailForm() {
@@ -38,11 +39,12 @@ export function AddCocktailForm() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<any[]>([]);
   const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
   const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof CocktailSchema>>({
     resolver: zodResolver(CocktailSchema),
@@ -76,11 +78,10 @@ export function AddCocktailForm() {
       const dataUri = reader.result as string;
       setPhotoPreview(dataUri);
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, "handlePhotoUpload", {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
     };
   };
@@ -101,7 +102,7 @@ export function AddCocktailForm() {
         });
         const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'cocktail' });
         if (result && result.items.length > 0) {
-          setSuggestions(result.items);
+          setSuggestions(result.items.map(item => item.name));
           setIsSuggestionModalOpen(true);
           toast({
             title: "Suggestions found!",
@@ -115,21 +116,18 @@ export function AddCocktailForm() {
           });
         }
       } catch (error) {
-        console.error("AI menu extraction error:", error);
-        toast({
-          title: "Uh oh! Something went wrong.",
-          description: "We couldn't extract details from the menu photo. Please enter them manually.",
-          variant: "destructive",
+        logAndToastError(error, "handleMenuUpload:extractMenuItems", {
+            title: "Uh oh! Something went wrong.",
+            description: "We couldn't extract details from the menu photo. Please enter them manually.",
         });
       } finally {
         setIsAiLoading(false);
       }
     };
-    reader.onerror = () => {
-      toast({
+    reader.onerror = (error) => {
+      logAndToastError(error, 'handleMenuUpload:readFile', {
         title: "File Error",
         description: "Could not read the selected file.",
-        variant: "destructive",
       });
       setIsAiLoading(false);
     };
@@ -158,6 +156,7 @@ export function AddCocktailForm() {
 
         await addDoc(collection(db, "cocktails"), {
             ...values,
+            addedBy: user.name || user.email || "Anonymous",
             photoUrl,
             userId: user.uid,
             coupleId: user.coupleId,
@@ -172,9 +171,7 @@ export function AddCocktailForm() {
         router.push("/dashboard/cocktails");
 
     } catch (error) {
-        console.error("Error adding cocktail: ", error);
-        toast({
-            variant: "destructive",
+        logAndToastError(error, "onSubmit:addCocktail", {
             title: "Error",
             description: "Could not save the cocktail. Please try again."
         });

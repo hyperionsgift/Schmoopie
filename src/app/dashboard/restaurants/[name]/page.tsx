@@ -21,12 +21,14 @@ import { db } from "@/lib/firebase";
 import { collection, query, where, getDocs, writeBatch, limit, onSnapshot } from "firebase/firestore";
 import { useToast } from "@/hooks/use-toast";
 import { useState, useEffect } from "react";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 export default function RestaurantDetailPage() {
     const params = useParams();
     const router = useRouter();
     const { user, isLoading: isUserLoading } = useUser();
     const { toast } = useToast();
+    const logAndToastError = useErrorLogger();
     const [isDeleting, setIsDeleting] = useState(false);
     const [location, setLocation] = useState<{ city: string; state: string } | null>(null);
     const [isLocationLoading, setIsLocationLoading] = useState(true);
@@ -66,14 +68,17 @@ export default function RestaurantDetailPage() {
                     }
                 }
             } catch (error) {
-                console.error("Error fetching restaurant location:", error);
+                logAndToastError(error, "fetchRestaurantLocation", { title: "Error fetching restaurant location" });
             } finally {
                 setIsLocationLoading(false);
             }
+        }, (error) => {
+            logAndToastError(error, "fetchRestaurantLocationSnapshot", { title: "Error fetching restaurant location" });
+            setIsLocationLoading(false);
         });
 
         return () => unsubscribe();
-    }, [user, isUserLoading, restaurantName]);
+    }, [user, isUserLoading, restaurantName, logAndToastError]);
 
     const handleDeleteRestaurant = async () => {
         if (!user) {
@@ -113,8 +118,7 @@ export default function RestaurantDetailPage() {
             router.push('/dashboard/food');
 
         } catch (error) {
-            console.error("Error deleting restaurant:", error);
-            toast({ variant: 'destructive', title: 'Failed to delete restaurant.'});
+            logAndToastError(error, "handleDeleteRestaurant", { title: "Failed to delete restaurant." });
             setIsDeleting(false);
         }
     };

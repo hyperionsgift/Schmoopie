@@ -17,12 +17,14 @@ import { MovieList, type Movie } from '@/components/movie/movie-list';
 import { MovieSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 export default function MoviesPage() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
+  const logAndToastError = useErrorLogger();
 
   const form = useForm<z.infer<typeof MovieSchema>>({
     resolver: zodResolver(MovieSchema),
@@ -46,13 +48,12 @@ export default function MoviesPage() {
       moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
       setMovies(moviesData);
     }, (error) => {
-        console.error("Error fetching movies: ", error);
-        toast({ variant: 'destructive', title: 'Error fetching movies' });
+        logAndToastError(error, "fetchMovies", { title: 'Error fetching movies' });
         setMovies([]);
     });
 
     return () => unsubscribe();
-  }, [user, isUserLoading, toast]);
+  }, [user, isUserLoading, logAndToastError]);
 
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {
@@ -79,8 +80,7 @@ export default function MoviesPage() {
         form.reset();
 
     } catch (error) {
-        console.error("Error adding movie: ", error);
-        toast({ variant: 'destructive', title: 'Failed to add movie' });
+        logAndToastError(error, 'onSubmit:addMovie', { title: 'Failed to add movie' });
     } finally {
         setIsSubmitting(false);
     }
