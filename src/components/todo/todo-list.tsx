@@ -1,10 +1,29 @@
+
 'use client';
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { ListTodo, User, Calendar } from "lucide-react";
-import { cn } from "@/lib/utils";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ListTodo, User, Calendar, Pencil, Trash2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import type { Timestamp } from 'firebase/firestore';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '../ui/button';
 
 export interface Todo {
   id: string;
@@ -17,15 +36,21 @@ export interface Todo {
 interface TodoListProps {
   todos: Todo[];
   onToggle: (id: string, completed: boolean) => void;
+  onEdit: (todo: Todo) => void;
+  onDelete: (id: string) => void;
 }
 
-export function TodoList({ todos, onToggle }: TodoListProps) {
+export function TodoList({ todos, onToggle, onEdit, onDelete }: TodoListProps) {
   if (todos.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20 text-center">
         <ListTodo className="w-16 h-16 text-muted-foreground/50 mb-4" />
-        <h3 className="text-xl font-semibold font-headline">Your to-do list is empty.</h3>
-        <p className="text-muted-foreground mt-2">Add a task to get started!</p>
+        <h3 className="text-xl font-semibold font-headline">
+          Your to-do list is empty.
+        </h3>
+        <p className="text-muted-foreground mt-2">
+          Add a task to get started!
+        </p>
       </Card>
     );
   }
@@ -43,12 +68,17 @@ export function TodoList({ todos, onToggle }: TodoListProps) {
     <Card>
       <CardHeader>
         <CardTitle>To-Do List</CardTitle>
-        <CardDescription>A shared checklist for you and your partner.</CardDescription>
+        <CardDescription>
+          A shared checklist for you and your partner.
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
           {sortedTodos.map((todo) => (
-            <div key={todo.id} className="flex items-start gap-4 p-4 border rounded-lg">
+            <div
+              key={todo.id}
+              className="group flex items-center gap-4 p-4 border rounded-lg"
+            >
               <Checkbox
                 id={`todo-${todo.id}`}
                 checked={todo.completed}
@@ -59,22 +89,64 @@ export function TodoList({ todos, onToggle }: TodoListProps) {
                 <label
                   htmlFor={`todo-${todo.id}`}
                   className={cn(
-                    "font-semibold text-lg cursor-pointer",
-                    todo.completed && "line-through text-muted-foreground"
+                    'font-semibold text-lg cursor-pointer',
+                    todo.completed && 'line-through text-muted-foreground'
                   )}
                 >
                   {todo.task}
                 </label>
                 <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
-                    <div className="flex items-center gap-1.5">
-                        <User className="w-3.5 h-3.5" />
-                        <span>Added by {todo.addedBy}</span>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5" />
-                        <span>{todo.createdAt ? todo.createdAt.toDate().toLocaleDateString() : '...'}</span>
-                    </div>
+                  <div className="flex items-center gap-1.5">
+                    <User className="w-3.5 h-3.5" />
+                    <span>Added by {todo.addedBy}</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>
+                      {todo.createdAt
+                        ? todo.createdAt.toDate().toLocaleDateString()
+                        : '...'}
+                    </span>
+                  </div>
                 </div>
+              </div>
+              <div className="flex items-center gap-1 ml-auto opacity-0 group-hover:opacity-100 transition-opacity focus-within:opacity-100">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => onEdit(todo)}
+                >
+                  <Pencil className="h-4 w-4" />
+                  <span className="sr-only">Edit Task</span>
+                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 text-destructive/70 hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      <span className="sr-only">Delete Task</span>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently delete the task "{todo.task}".
+                        This cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => onDelete(todo.id)}>
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </div>
           ))}

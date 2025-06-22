@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,10 +18,13 @@ import { TodoSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EditTodoForm } from '@/components/todo/edit-todo-form';
 
 export default function TodosPage() {
   const [todos, setTodos] = useState<Todo[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingTodo, setEditingTodo] = useState<Todo | null>(null);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
   const logAndToastError = useErrorLogger();
@@ -95,6 +98,16 @@ export default function TodosPage() {
     }
   };
 
+  const handleDeleteTodo = async (id: string) => {
+    const todoRef = doc(db, 'todos', id);
+    try {
+      await deleteDoc(todoRef);
+      toast({ title: 'Task deleted' });
+    } catch (error) {
+      logAndToastError(error, "handleDeleteTodo", { title: 'Failed to delete task' });
+    }
+  };
+
   return (
     <main className="flex-1 p-4 md:p-8 space-y-8">
       <div className="flex items-center">
@@ -142,8 +155,29 @@ export default function TodosPage() {
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>
       ) : (
-        <TodoList todos={todos} onToggle={handleToggleTodo} />
+        <TodoList
+          todos={todos}
+          onToggle={handleToggleTodo}
+          onEdit={setEditingTodo}
+          onDelete={handleDeleteTodo}
+        />
       )}
+      <Dialog open={!!editingTodo} onOpenChange={(isOpen) => !isOpen && setEditingTodo(null)}>
+          <DialogContent>
+              <DialogHeader>
+                  <DialogTitle>Edit Task</DialogTitle>
+                  <DialogDescription>
+                      Update your task details below.
+                  </DialogDescription>
+              </DialogHeader>
+              {editingTodo && (
+                  <EditTodoForm 
+                      todo={editingTodo}
+                      onFinished={() => setEditingTodo(null)}
+                  />
+              )}
+          </DialogContent>
+      </Dialog>
     </main>
   );
 }
