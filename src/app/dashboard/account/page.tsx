@@ -441,7 +441,7 @@ export default function AccountPage() {
     }
   };
 
-  const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
+  const userInitial = user?.name?.charAt(0).toUpperCase();
 
   return (
     <main className="flex-1 p-4 md:p-8 space-y-8">
@@ -470,7 +470,7 @@ export default function AccountPage() {
                     alt="Partner's profile picture"
                   />
                   <AvatarFallback>
-                    {partner.name ? partner.name.charAt(0) : '?'}
+                    {partner.name?.charAt(0).toUpperCase()}
                   </AvatarFallback>
                 </Avatar>
                 <div>

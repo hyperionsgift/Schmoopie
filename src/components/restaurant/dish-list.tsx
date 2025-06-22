@@ -152,7 +152,7 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
                     {dish.experiences.map(exp => (
                         <div key={exp.id} className="flex items-center gap-2">
                              <Avatar className="h-6 w-6 text-xs">
-                                <AvatarFallback>{exp.addedBy ? exp.addedBy.charAt(0) : '?'}</AvatarFallback>
+                                <AvatarFallback>{exp.addedBy?.charAt(0).toUpperCase()}</AvatarFallback>
                             </Avatar>
                             <div className="flex items-center gap-1" title={`${exp.rating} out of 5 by ${exp.addedBy}`}>
                                 {Array.from({ length: 5 }, (_, i) => (

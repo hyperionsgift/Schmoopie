@@ -118,7 +118,7 @@ export default function DishDetailPage() {
                                 experiences.map(exp => (
                                     <div key={exp.id} className="flex items-start gap-4">
                                         <Avatar>
-                                            <AvatarFallback>{exp.addedBy ? exp.addedBy.charAt(0) : '?'}</AvatarFallback>
+                                            <AvatarFallback>{exp.addedBy?.charAt(0).toUpperCase()}</AvatarFallback>
                                         </Avatar>
                                         <div className="flex-1">
                                             <div className="flex items-center justify-between">

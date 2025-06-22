@@ -59,7 +59,7 @@ export function AppHeader() {
       }
     };
 
-    const userInitial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
+    const userInitial = user?.name?.charAt(0).toUpperCase();
 
     return (
         <header className="flex h-14 items-center justify-between border-b bg-background px-4 sm:h-[60px] sm:justify-end sm:px-6">
