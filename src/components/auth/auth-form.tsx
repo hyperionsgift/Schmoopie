@@ -9,8 +9,7 @@ import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
-  getRedirectResult,
-  signInWithRedirect,
+  signInWithPopup,
   updateProfile,
   AuthErrorCodes,
 } from "firebase/auth";
@@ -66,58 +65,11 @@ export default function AuthForm({ mode }: AuthFormProps) {
   });
 
   useEffect(() => {
-    // This effect handles the result of the Google sign-in redirect.
-    // It runs when the component mounts (i.e., when the user is redirected back to this page).
-    setIsGoogleLoading(true);
-    getRedirectResult(auth)
-      .then(async (result) => {
-        if (result) {
-          // User successfully signed in.
-          const firebaseUser = result.user;
-          const userDocRef = doc(db, 'users', firebaseUser.uid);
-          const docSnap = await getDoc(userDocRef);
-
-          if (!docSnap.exists()) {
-            // New user, create their profile.
-            await setDoc(doc(db, "users", firebaseUser.uid), {
-                uid: firebaseUser.uid,
-                name: firebaseUser.displayName,
-                email: firebaseUser.email,
-                createdAt: serverTimestamp(),
-                coupleId: null,
-                profilePictureUrl: firebaseUser.photoURL,
-                preferences: {
-                  enableNotifications: true,
-                  theme: 'light'
-                }
-              });
-          }
-          toast({
-            title: "Login Successful",
-            description: "Redirecting to your dashboard...",
-          });
-          router.push("/dashboard");
-        } else {
-          // No redirect result, so this is a normal page load.
-          setIsGoogleLoading(false);
-        }
-      })
-      .catch((error) => {
-        // Handle any errors from the redirect.
-        console.error("Google sign-in error:", error);
-        let title = "Sign-In Failed";
-        let description = "An unexpected error occurred. Please try again.";
-
-        // You can add more specific error handling here if needed.
-        
-        toast({
-          variant: "destructive",
-          title: title,
-          description: description,
-        });
-        setIsGoogleLoading(false);
-      });
-  }, [router, toast]);
+    // If a user is somehow already logged in and lands here, redirect them away.
+    if (auth.currentUser) {
+        router.push('/dashboard');
+    }
+  }, [router]);
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
@@ -210,17 +162,54 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function handleGoogleSignIn() {
     setIsGoogleLoading(true);
-    // This function now just starts the redirect process.
-    // The result is handled by the useEffect hook when the user returns to the page.
-    await signInWithRedirect(auth, googleProvider).catch((error) => {
-        console.error("Google sign-in redirect initiation error:", error);
+    try {
+        const result = await signInWithPopup(auth, googleProvider);
+        const firebaseUser = result.user;
+        const userDocRef = doc(db, 'users', firebaseUser.uid);
+        const docSnap = await getDoc(userDocRef);
+
+        if (!docSnap.exists()) {
+            // New user, create their profile.
+            await setDoc(doc(db, "users", firebaseUser.uid), {
+                uid: firebaseUser.uid,
+                name: firebaseUser.displayName,
+                email: firebaseUser.email,
+                createdAt: serverTimestamp(),
+                coupleId: null,
+                profilePictureUrl: firebaseUser.photoURL,
+                preferences: {
+                  enableNotifications: true,
+                  theme: 'light'
+                }
+              });
+        }
         toast({
-            variant: "destructive",
-            title: "Could not start sign-in process",
-            description: "An unexpected error occurred. Please check your network and try again.",
+            title: "Login Successful",
+            description: "Redirecting to your dashboard...",
         });
+        router.push("/dashboard");
+
+    } catch (error: any) {
+        console.error("Google sign-in error:", error);
+        let title = "Sign-In Failed";
+        let description = "An unexpected error occurred. Please try again.";
+
+        if (error.code === 'auth/popup-closed-by-user') {
+            title = "Sign-In Cancelled";
+            description = "You closed the sign-in window before completing the process.";
+        } else if (error.code === 'auth/account-exists-with-different-credential') {
+             title = "Email already in use";
+             description = "An account with this email already exists using a different sign-in method (e.g., password). Try logging in with your password.";
+        }
+        
+        toast({
+          variant: "destructive",
+          title: title,
+          description: description,
+        });
+    } finally {
         setIsGoogleLoading(false);
-    });
+    }
   }
 
   return (
