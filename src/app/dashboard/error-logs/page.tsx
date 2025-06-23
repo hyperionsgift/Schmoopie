@@ -37,6 +37,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
+import { useRouter } from 'next/navigation';
 
 interface ErrorLog {
   id: string;
@@ -55,9 +56,20 @@ export default function ErrorLogsPage() {
   const { user } = useUser();
   const logAndToastError = useErrorLogger();
   const { toast } = useToast();
+  const router = useRouter();
+
+  const ADMIN_EMAIL = "admin@example.com";
+
+  // Redirect if not admin
+  useEffect(() => {
+    if (user && user.email !== ADMIN_EMAIL) {
+      router.push('/dashboard');
+    }
+  }, [user, router, ADMIN_EMAIL]);
+  
 
   useEffect(() => {
-    if (!user) {
+    if (!user || user.email !== ADMIN_EMAIL) {
       setIsLoading(false);
       return;
     }
@@ -74,7 +86,7 @@ export default function ErrorLogsPage() {
     });
 
     return () => unsubscribe();
-  }, [user, logAndToastError]);
+  }, [user, logAndToastError, ADMIN_EMAIL]);
 
   const handleDeleteLog = async (logId: string) => {
     try {
@@ -110,6 +122,15 @@ export default function ErrorLogsPage() {
       setIsClearing(false);
     }
   };
+  
+  // Render a loading state or nothing while checking for admin status
+  if (isLoading || !user || user.email !== ADMIN_EMAIL) {
+    return (
+        <main className="flex-1 p-4 md:p-8 flex items-center justify-center">
+            <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        </main>
+    )
+  }
 
   return (
     <main className="flex-1 p-4 md:p-8 space-y-8">
@@ -150,11 +171,7 @@ export default function ErrorLogsPage() {
           )}
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <div className="flex justify-center items-center h-64">
-              <Loader2 className="h-16 w-16 animate-spin text-primary" />
-            </div>
-          ) : logs.length === 0 ? (
+          {logs.length === 0 ? (
             <div className="text-center py-20">
               <AlertTriangle className="mx-auto h-12 w-12 text-muted-foreground" />
               <p className="mt-4 text-muted-foreground">No errors logged. Everything looks good!</p>

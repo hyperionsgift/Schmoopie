@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
+import { useUser } from "@/context/user-context";
 
 const navItems = [
   { href: "/dashboard/wines", icon: Wine, label: "Wines" },
@@ -24,6 +25,9 @@ const navItems = [
 
 export function AppSidebar() {
   const pathname = usePathname();
+  const { user } = useUser();
+
+  const ADMIN_EMAIL = "admin@example.com";
 
   return (
     <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-background sm:flex">
@@ -62,16 +66,18 @@ export function AppSidebar() {
                     <Settings className="h-4 w-4" />
                     Account
                 </Link>
-                <Link
-                    href="/dashboard/error-logs"
-                    className={cn(
-                        "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
-                        pathname.startsWith('/dashboard/error-logs') && "bg-muted text-primary"
-                    )}
-                    >
-                    <Bug className="h-4 w-4" />
-                    Error Logs
-                </Link>
+                {user?.email === ADMIN_EMAIL && (
+                    <Link
+                        href="/dashboard/error-logs"
+                        className={cn(
+                            "flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary",
+                            pathname.startsWith('/dashboard/error-logs') && "bg-muted text-primary"
+                        )}
+                        >
+                        <Bug className="h-4 w-4" />
+                        Error Logs
+                    </Link>
+                )}
             </nav>
         </div>
     </aside>

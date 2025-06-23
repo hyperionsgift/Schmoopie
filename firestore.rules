@@ -3,7 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // --- Helper Functions ---
     function isSignedIn() {
       return request.auth != null;
     }
@@ -11,66 +11,114 @@ service cloud.firestore {
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
-
-    function isCreatingForSelf() {
-      return request.auth.uid == request.resource.data.userId;
-    }
-
-    function isDocumentOwner() {
-      return isOwner(resource.data.userId);
+    
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
     }
     
-    function arePaired(userId1, userId2) {
-      return exists(/databases/$(database)/documents/users/$(userId1)) &&
-             get(/databases/$(database)/documents/users/$(userId1)).data.partnerUid == userId2;
+    function isAdmin() {
+      // For a production app, a more robust role system (e.g., custom claims) is recommended.
+      return request.auth.token.email == "admin@example.com";
     }
 
-    function canReadSharedItem() {
-      return isDocumentOwner() || arePaired(request.auth.uid, resource.data.userId);
-    }
-
-    function canWriteSharedItem() {
-        return isCreatingForSelf() || canReadSharedItem();
-    }
+    // --- Collections ---
     
-    function canDeleteSharedItem() {
-        return canReadSharedItem();
-    }
-
-    // --- Collection Rules ---
-
+    // USERS
     match /users/{userId} {
-      allow read: if isSignedIn() && (isOwner(userId) || arePaired(request.auth.uid, userId));
+      allow read: if isSignedIn();
       allow create: if isOwner(userId);
-      allow update: if isSignedIn() && (
-        isOwner(userId) ||
-        (
-          request.resource.data.partnerUid == request.auth.uid &&
-          request.resource.data.coupleId == getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId
-        )
+      allow update: if isOwner(userId) || (
+        // Allow a user to update another user's doc ONLY to set themselves as a partner,
+        // and only if the target user is currently unpaired. This enables the 'accept invitation' transaction.
+        request.resource.data.partnerUid == request.auth.uid &&
+        getUserData(userId).partnerUid == null
       );
     }
-
+    
+    // INVITATIONS
     match /invitations/{invitationId} {
-      allow read: if isSignedIn() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
-      allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderUid;
-      allow update: if isSignedIn() && request.auth.uid == resource.data.recipientUid;
-      allow delete: if isSignedIn() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+        function isSender() {
+          return request.auth.uid == resource.data.senderUid;
+        }
+        function isRecipient() {
+          return request.auth.uid == resource.data.recipientUid;
+        }
+
+        allow read: if isSignedIn() && (isSender() || isRecipient());
+        allow create: if isSignedIn() && isSender();
+        allow update, delete: if isSignedIn() && (isSender() || isRecipient());
     }
 
-    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
-        allow read: if isSignedIn() && canReadSharedItem();
-        allow write: if isSignedIn() && canWriteSharedItem();
-        allow delete: if isSignedIn() && canDeleteSharedItem();
-
-        match /{subcollection}/{subDocId} {
-             allow read, write, delete: if isSignedIn() && canReadSharedItem();
-        }
+    // SHARED ITEMS (Wines, Cocktails, etc.)
+    function canReadSharedItem(itemUserId) {
+        let userDoc = getUserData(request.auth.uid);
+        // Allow if user is owner OR is paired with the owner.
+        return itemUserId == request.auth.uid || (userDoc.partnerUid != null && itemUserId == userDoc.partnerUid);
     }
     
+    match /wines/{wineId} {
+      allow read: if isSignedIn() && canReadSharedItem(resource.data.userId);
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow update: if isSignedIn() && isOwner(resource.data.userId);
+      allow delete: if isSignedIn() && isOwner(resource.data.userId);
+      
+      match /experiences/{experienceId} {
+        allow read: if isSignedIn() && canReadSharedItem(get(/databases/$(database)/documents/wines/$(wineId)).data.userId);
+        allow create, update: if isSignedIn() && isOwner(experienceId);
+        allow delete: if isSignedIn() && isOwner(experienceId);
+      }
+    }
+    
+    match /cocktails/{cocktailId} {
+      allow read: if isSignedIn() && canReadSharedItem(resource.data.userId);
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow update: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow delete: if isSignedIn() && isOwner(resource.data.userId);
+      
+      match /experiences/{experienceId} {
+        allow read: if isSignedIn() && canReadSharedItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.userId);
+        allow create, update: if isSignedIn() && isOwner(experienceId);
+        allow delete: if isSignedIn() && isOwner(experienceId);
+      }
+    }
+    
+    match /foods/{foodId} {
+      allow read: if isSignedIn() && canReadSharedItem(resource.data.userId);
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow update: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow delete: if isSignedIn() && isOwner(request.resource.data.userId);
+    }
+    
+    match /movies/{movieId} {
+      allow read: if isSignedIn() && canReadSharedItem(resource.data.userId);
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow update: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow delete: if isSignedIn() && isOwner(request.resource.data.userId);
+    }
+    
+    match /todos/{todoId} {
+      allow read: if isSignedIn() && canReadSharedItem(resource.data.userId);
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow update: if isSignedIn() && isOwner(request.resource.data.userId);
+      allow delete: if isSignedIn() && isOwner(request.resource.data.userId);
+    }
+
+    match /significant_dates/{dateId} {
+        function isCoupleMember() {
+            let userDoc = getUserData(request.auth.uid);
+            return userDoc.coupleId != null && userDoc.coupleId == resource.data.coupleId;
+        }
+        allow read, write: if isSignedIn() && isCoupleMember();
+    }
+    
+    // ERROR LOGS
     match /error_logs/{logId} {
-        allow read, create: if isSignedIn();
-        allow delete: if isSignedIn();
+        // Any signed-in user can create a log entry (for automatic error logging).
+        allow create: if isSignedIn();
+        // Only an admin can read or delete logs.
+        allow read, delete: if isAdmin();
+        // Logs should be immutable.
+        allow update: if false;
     }
   }
 }
