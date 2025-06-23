@@ -1,20 +1,33 @@
+
 rules_version = '2';
+
 service firebase.storage {
   match /b/{bucket}/o {
+    // By default, no one can read or write.
+    // We will grant access on a per-path basis below.
 
-    // ---- Public Assets ----
-    // Make the specific login hero image publicly readable by anyone.
+    // Allow anyone to read the public login image.
+    // Disallow writing to prevent it from being changed.
     match /assets/login-hero.png {
-      allow read;
-      allow write: if false; // Disallow writing
+      allow read: if true;
+      allow write: if false;
     }
 
-    // ---- User-Specific Private Files ----
-    // Secure all user-uploaded files based on their UID in the path.
-    // This covers profile pictures, wines, cocktails, and foods.
-    // It ensures a user can only access their own files.
-    // Example path: /wines/someUserId/image.jpg
-    match /{folder}/{userId}/{allPaths=**} {
+    // Allow authenticated users to read and write their own files
+    // in their own designated folders.
+    match /wines/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /cocktails/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /foods/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    match /profile-pictures/{userId}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
