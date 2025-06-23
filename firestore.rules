@@ -1,112 +1,90 @@
 
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===== HELPER FUNCTIONS =====
+    // HELPER FUNCTIONS
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
     function isOwner(userId) {
       return request.auth.uid == userId;
     }
 
-    function isSignedIn() {
-        return request.auth != null;
+    function isCoupleMember(doc) {
+      let user = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return doc.coupleId != null && user.coupleId == doc.coupleId;
     }
     
-    function getUserData(userId) {
-        return get(/databases/$(database)/documents/users/$(userId)).data;
-    }
-
-    function getIncomingUserData() {
-        return request.resource.data;
-    }
-    
-    function isPartnerOf(userId) {
-      let currentUserData = getUserData(request.auth.uid);
-      return currentUserData.partnerUid == userId;
-    }
-    
-    function isPairedWith(userId) {
-      return isOwner(userId) || isPartnerOf(userId);
-    }
-
     function isAdmin() {
       return request.auth.token.email == 'admin@example.com';
     }
-    
-    // ===== SECURITY RULES =====
 
-    // USERS
-    // Users can be created by anyone (for signup).
-    // Users can only read/update their own document or their partner's.
+    function isUpdatingOwnNameOrPhoto() {
+      return request.resource.data.keys().hasAny(['name', 'profilePictureUrl']) && 
+             !request.resource.data.keys().hasAny(['email', 'uid', 'coupleId', 'partnerUid']);
+    }
+
+    function isPairing(targetUserDoc) {
+      return targetUserDoc.partnerUid == null &&
+             request.resource.data.partnerUid == request.auth.uid &&
+             request.resource.data.keys().hasAll(['partnerUid', 'coupleId']);
+    }
+
+    function isUnpairing(targetUserDoc) {
+      let currentUserDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return currentUserDoc.partnerUid == targetUserDoc.uid && 
+             request.resource.data.partnerUid == null &&
+             request.resource.data.keys().hasAll(['partnerUid', 'coupleId']);
+    }
+
+    // USER PROFILES
     match /users/{userId} {
-      allow create: if true;
-      allow read: if isPairedWith(userId);
-
-      // A user can update their own document.
-      // A user can also become a partner if the target user is currently unpaired.
-      // This is crucial for the "accept invitation" flow.
-      allow update: if isOwner(userId) || 
-                     (getIncomingUserData().partnerUid == request.auth.uid && resource.data.partnerUid == null);
+      allow create: if isSignedIn() && isOwner(userId);
+      allow read: if isSignedIn() && isOwner(userId);
+      allow update: if isSignedIn() && (
+        (isOwner(userId) && isUpdatingOwnNameOrPhoto()) ||
+        (isOwner(userId) == false && isPairing(resource.data)) ||
+        (isOwner(userId) == false && isUnpairing(get(/databases/$(database)/documents/users/$(userId)).data))
+      );
+      allow delete: if false; // Deleting users can orphan data, disable for now.
     }
-    
+
     // INVITATIONS
-    // Authenticated users can create invitations.
-    // Only the sender can read, update, or delete an invitation they sent.
     match /invitations/{invitationId} {
-        allow read, update, delete: if isSignedIn() && isOwner(resource.data.senderUid);
-        allow create: if isSignedIn() && isOwner(request.resource.data.senderUid);
+      allow read: if isSignedIn() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
+      allow create: if isSignedIn() && isOwner(request.resource.data.senderUid);
+      allow update: if isSignedIn() && isOwner(resource.data.recipientUid); // Only recipient can accept/decline
+      allow delete: if isSignedIn() && isOwner(resource.data.senderUid); // Only sender can cancel
     }
 
-    // WINES
-    match /wines/{wineId} {
-      allow read: if isSignedIn() && isPairedWith(resource.data.userId);
-      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow delete, update: if isSignedIn() && isOwner(resource.data.userId);
+    // SHARED DATA (Wines, Cocktails, Food, etc.)
+    match /{itemCollection}/{itemId}
+    where itemCollection in ['wines', 'cocktails', 'foods', 'movies', 'todos'] {
+      allow read, write: if isSignedIn() && isCoupleMember(resource.data);
     }
     
     match /wines/{wineId}/experiences/{experienceId} {
-        allow read, delete: if isSignedIn() && isPairedWith(get(/databases/$(database)/documents/wines/$(wineId)).data.userId) && isOwner(resource.data.userId);
-        allow create, update: if isSignedIn() && isPairedWith(get(/databases/$(database)/documents/wines/$(wineId)).data.userId) && isOwner(request.resource.data.userId);
-    }
-    
-    // COCKTAILS
-    match /cocktails/{cocktailId} {
-      allow read: if isSignedIn() && isPairedWith(resource.data.userId);
-      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow delete, update: if isSignedIn() && isOwner(resource.data.userId);
-    }
-    
-    match /cocktails/{cocktailId}/experiences/{experienceId} {
-        allow read, delete: if isSignedIn() && isPairedWith(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.userId) && isOwner(resource.data.userId);
-        allow create, update: if isSignedIn() && isPairedWith(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.userId) && isOwner(request.resource.data.userId);
+        allow read: if isSignedIn() && isCoupleMember(get(/databases/$(database)/documents/wines/$(wineId)).data);
+        allow write: if isSignedIn() && isOwner(experienceId);
     }
 
-    // FOODS
-    match /foods/{foodId} {
-      allow read: if isSignedIn() && isPairedWith(resource.data.userId);
-      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow delete, update: if isSignedIn() && isOwner(resource.data.userId);
-    }
-    
-    // MOVIES
-    match /movies/{movieId} {
-      allow read, create, delete, update: if isSignedIn() && isPairedWith(resource.data.userId);
-    }
-    
-    // TODOS
-    match /todos/{todoId} {
-      allow read, create, delete, update: if isSignedIn() && isPairedWith(resource.data.userId);
+    match /cocktails/{cocktailId}/experiences/{experienceId} {
+        allow read: if isSignedIn() && isCoupleMember(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+        allow write: if isSignedIn() && isOwner(experienceId);
     }
 
     // SIGNIFICANT DATES
     match /significant_dates/{dateId} {
-        allow read, create: if isSignedIn() && request.resource.data.coupleId == getUserData(request.auth.uid).coupleId;
-        allow delete: if isSignedIn() && resource.data.coupleId == getUserData(request.auth.uid).coupleId;
+      allow read, write: if isSignedIn() && isCoupleMember(resource.data);
     }
-    
+
     // ERROR LOGS (Admin only)
     match /error_logs/{logId} {
-      allow read, write, create, delete, update: if isAdmin();
+      allow create: if true; // Anyone can log an error
+      allow read, write, delete: if isAdmin();
     }
   }
 }
