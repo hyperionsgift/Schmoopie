@@ -389,7 +389,10 @@ export default function AccountPage() {
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}. Your existing items have been merged.` });
     } catch (error) {
-        console.error("Detailed error accepting invitation:", error);
+        console.error(
+            "Detailed error accepting invitation. This is likely a Firestore Security Rules violation. Ensure your rules allow all operations in this batch write: 1. Update sender's user doc. 2. Update recipient's user doc. 3. Update invitation doc. 4. Update ALL items (wines, foods, etc.) for BOTH users to add the new coupleId.",
+            error
+        );
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
           description: "There was a problem finalizing the pairing process. This is usually due to a security rule violation when updating user profiles or migrating items. Please check the logs."
