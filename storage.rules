@@ -1,20 +1,24 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
-    // Default deny all reads and writes
-    match /{allPaths=**} {
-      allow read, write: if false;
+    // Public assets for login/signup screens are readable by anyone
+    match /assets/{allPaths=**} {
+      allow read: if true;
+      allow write: if false; // Disallow writes from client
     }
 
-    // Allow users to read and write to their own private folder for app content.
-    // The folder is named after their user ID.
-    // Example path: /wines/USER_ID/some-file.jpg
-    match /{folder}/{userId}/{allPaths=**} {
+    // User-specific files are private and only accessible to the owner.
+    // The app gets a download URL with a short-lived token to share images
+    // with a partner, which is more secure than broad read rules.
+    match /wines/{userId}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
-    
-    // Allow users to read and write to their own profile pictures folder.
+    match /cocktails/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    match /foods/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
     match /profile-pictures/{userId}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
