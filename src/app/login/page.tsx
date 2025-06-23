@@ -1,6 +1,7 @@
 import AuthForm from "@/components/auth/auth-form";
 import { Wine } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Card,
   CardContent,
@@ -12,8 +13,17 @@ import {
 export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-md shadow-xl">
-        <CardHeader className="text-center">
+      <Card className="w-full max-w-md shadow-xl overflow-hidden">
+        <div className="relative aspect-[16/10] w-full">
+          <Image
+              src="https://placehold.co/960x600/5C4B88/F9F9FA.png"
+              alt="An illustration representing shared moments: wine, food, and movies."
+              fill
+              className="object-cover"
+              data-ai-hint="wine movie food lineart"
+          />
+        </div>
+        <CardHeader className="text-center pt-6">
           <Link
             href="/"
             className="flex items-center justify-center gap-2 font-bold text-3xl text-primary mb-2"
