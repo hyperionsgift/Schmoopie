@@ -1,25 +1,21 @@
+
 rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
-    // Public assets for login/signup screens are readable by anyone
-    match /assets/{allPaths=**} {
+    // PUBLIC ASSETS: Make the specific login hero image publicly readable.
+    // This allows the login/signup screens to display it for unauthenticated users.
+    match /assets/login-hero.png {
       allow read: if true;
-      allow write: if false; // Disallow writes from client
+      allow write: if false; // No one should be able to write/delete it via rules.
     }
 
-    // User-specific files are private and only accessible to the owner.
-    // The app gets a download URL with a short-lived token to share images
-    // with a partner, which is more secure than broad read rules.
-    match /wines/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    match /cocktails/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    match /foods/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    match /profile-pictures/{userId}/{allPaths=**} {
+    // USER-SPECIFIC FILES:
+    // This rule covers user-uploaded photos for wines, cocktails, food, and profiles.
+    // The path structure is assumed to be: /{category}/{userId}/{fileName}
+    // e.g., /wines/user123/my-wine.jpg or /profile-pictures/user123/profile.png
+    match /{category}/{userId}/{allPaths=**} {
+      // Only the authenticated user matching the {userId} in the path can read or write.
+      // This prevents users from accessing each other's private photos.
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
   }
