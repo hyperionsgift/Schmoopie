@@ -392,7 +392,7 @@ export default function AccountPage() {
         console.error("Detailed error accepting invitation:", error);
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
-          description: "This is often due to a security rule violation. Please ensure you and the sender are not already paired. The detailed error has been logged."
+          description: "There was a problem finalizing the pairing process. This is usually due to a security rule violation when updating user profiles or migrating items. Please check the logs."
         });
     } finally {
         setIsAccepting(false);
