@@ -1,11 +1,10 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- HELPER FUNCTIONS ---
-    function isAuthenticated() {
+    // --- Helper Functions ---
+    function isSignedIn() {
       return request.auth != null;
     }
 
@@ -13,102 +12,82 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
 
-    // Checks if the requesting user's coupleId matches the one provided.
-    function isCoupleMember(coupleId) {
-      let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-      return coupleId != null && userCoupleId == coupleId;
-    }
-
-    // --- USER MANAGEMENT ---
+    // --- USERS ---
     match /users/{userId} {
-      allow read: if isAuthenticated();
+      allow read: if isSignedIn();
+      
+      // Allow a user to create their own profile document
       allow create: if isOwner(userId);
-      allow delete: if isOwner(userId);
 
-      // A user can update their own document.
-      // A user can also update their PARTNER's document (for unpairing).
-      // Critically, allow a user to update another user's doc IF they are setting the `partnerUid` to be themselves.
-      // This is required for the "accept invitation" transaction.
-      allow update: if isAuthenticated() && (
-        isOwner(userId) ||
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId ||
-        request.resource.data.partnerUid == request.auth.uid
-      );
+      // Allow a user to update their own profile, OR
+      // allow a user's new partner to set the coupleId and their own UID as the partnerUid.
+      // This is critical for the pairing transaction.
+      allow update: if isSignedIn() && (isOwner(userId) || request.auth.uid == request.resource.data.partnerUid);
     }
 
+    // --- INVITATIONS ---
     match /invitations/{invitationId} {
-      // Can read/update/delete an invitation if you are the sender or recipient.
-      allow read, update, delete: if isAuthenticated() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
-      // Can create an invitation if you are the sender.
-      allow create: if isAuthenticated() && request.resource.data.senderUid == request.auth.uid;
+        // A user can create an invitation for someone else.
+        allow create: if isSignedIn() && isOwner(request.resource.data.senderUid);
+        
+        // Only the sender or the recipient can see the invitation.
+        allow read: if isSignedIn() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
+
+        // Only the recipient can accept or decline the invitation.
+        allow update: if isSignedIn() && isOwner(resource.data.recipientUid);
+
+        // Only the sender can delete (cancel) a pending invitation.
+        allow delete: if isSignedIn() && isOwner(resource.data.senderUid);
     }
-    
-    match /error_logs/{logId} {
-        allow create: if true;
-        allow read, update, delete: if false;
+
+    // --- SIGNIFICANT DATES ---
+    // These rules rely on a shared coupleId.
+    function isPartOfCouple(coupleId) {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
     }
     
     match /significant_dates/{dateId} {
-        // Can read/write if the user is part of the couple.
-        allow read, write: if isAuthenticated() && isCoupleMember(resource.data.coupleId);
-        // Can create if the user is part of the couple being assigned.
-        allow create: if isAuthenticated() && isCoupleMember(request.resource.data.coupleId);
+        // Users can only read, create, or delete dates if they are part of that couple.
+        allow read, create, delete: if isSignedIn() && isPartOfCouple(resource.data.coupleId);
     }
 
-    // --- SHARED DATA RULE (GENERIC) ---
-    function canReadSharedItem(itemData) {
-        return isOwner(itemData.userId) || isCoupleMember(itemData.coupleId);
+    // --- SHARED ITEMS (wines, cocktails, foods, movies, todos) ---
+    function canAccessSharedItem(itemUserId) {
+        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+        // You can access an item if you are the owner, OR if the item's owner is your partner.
+        return isOwner(itemUserId) || userDoc.partnerUid == itemUserId;
     }
 
-    function canWriteSharedItem(itemBefore, itemAfter) {
-        // Case 1: Creating a new item for yourself. `itemBefore` is null.
-        let isCreatingForSelf = itemBefore == null && isOwner(itemAfter.userId);
+    match /{collection}/{itemId} 
+        where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos'] {
         
-        // Case 2: Has existing access (owner or couple member) and is updating/deleting.
-        let hasExistingAccess = itemBefore != null && (isOwner(itemBefore.userId) || isCoupleMember(itemBefore.coupleId));
+        // Allow reading or deleting if you are the owner or the owner's partner.
+        allow read, delete: if isSignedIn() && canAccessSharedItem(resource.data.userId);
+
+        // Allow creating an item if you are the owner.
+        allow create: if isSignedIn() && isOwner(request.resource.data.userId);
         
-        // Case 3: The critical data migration step for pairing.
-        // Allow the update if the user is changing an item's `coupleId` from null to a non-null value.
-        // This is permissive but required for the transaction to succeed.
-        let isMigratingItem = itemBefore != null && itemBefore.coupleId == null && itemAfter.coupleId != null;
-
-        return isCreatingForSelf || hasExistingAccess || isMigratingItem;
+        // Only the original owner of an item can update it.
+        allow update: if isSignedIn() && isOwner(resource.data.userId);
     }
-    
-    // --- EXPLICIT MATCH FOR EACH SHARED COLLECTION ---
-    match /wines/{itemId} {
-        allow read: if isAuthenticated() && canReadSharedItem(resource.data);
-        allow write: if isAuthenticated() && canWriteSharedItem(resource.data, request.resource.data);
+
+    // --- SUBCOLLECTIONS (experiences for wines, cocktails) ---
+    match /{collection}/{itemId}/experiences/{experienceId} 
+        where collection in ['wines', 'cocktails'] {
         
-        match /experiences/{experienceId} {
-            allow read: if isAuthenticated() && canReadSharedItem(get(/databases/$(database)/documents/wines/$(itemId)).data);
-            allow write: if isAuthenticated() && isOwner(experienceId);
-        }
-    }
-    
-    match /cocktails/{itemId} {
-        allow read: if isAuthenticated() && canReadSharedItem(resource.data);
-        allow write: if isAuthenticated() && canWriteSharedItem(resource.data, request.resource.data);
-
-        match /experiences/{experienceId} {
-            allow read: if isAuthenticated() && canReadSharedItem(get(/databases/$(database)/documents/cocktails/$(itemId)).data);
-            allow write: if isAuthenticated() && isOwner(experienceId);
-        }
-    }
-    
-    match /foods/{itemId} {
-        allow read: if isAuthenticated() && canReadSharedItem(resource.data);
-        allow write: if isAuthenticated() && canWriteSharedItem(resource.data, request.resource.data);
-    }
-    
-    match /movies/{itemId} {
-        allow read: if isAuthenticated() && canReadSharedItem(resource.data);
-        allow write: if isAuthenticated() && canWriteSharedItem(resource.data, request.resource.data);
+        // Allow reading experiences if you can access the parent item.
+        allow read: if isSignedIn() && canAccessSharedItem(get(/databases/$(database)/documents/$(collection)/$(itemId)).data.userId);
+        
+        // A user can only write (create/update) their own experience sub-document.
+        allow write: if isSignedIn() && isOwner(experienceId);
     }
 
-    match /todos/{itemId} {
-        allow read: if isAuthenticated() && canReadSharedItem(resource.data);
-        allow write: if isAuthenticated() && canWriteSharedItem(resource.data, request.resource.data);
+    // --- ERROR LOGS ---
+    match /error_logs/{logId} {
+        // Anyone can create an error log.
+        // No one can read, update, or delete them from the client for security.
+        allow create: if true;
+        allow read, update, delete: if false;
     }
   }
 }

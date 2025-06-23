@@ -38,10 +38,13 @@ export default function MoviesPage() {
       if (!isUserLoading) setMovies([]);
       return;
     }
+    
+    const uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+    }
 
-    const moviesQuery = user.coupleId
-      ? query(collection(db, 'movies'), where('coupleId', '==', user.coupleId))
-      : query(collection(db, 'movies'), where('userId', '==', user.uid));
+    const moviesQuery = query(collection(db, 'movies'), where('userId', 'in', uidsToQuery));
 
     const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
       const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));

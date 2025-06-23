@@ -63,19 +63,17 @@ export default function DishDetailPage() {
             return;
         };
 
-        const foodsQuery = user.coupleId
-            ? query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('dishName', '==', dishName),
-                where('coupleId', '==', user.coupleId)
-                )
-            : query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('dishName', '==', dishName),
-                where('userId', '==', user.uid)
-                );
+        const uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+            uidsToQuery.push(user.partnerUid);
+        }
+
+        const foodsQuery = query(
+            collection(db, 'foods'),
+            where('venueName', '==', restaurantName),
+            where('dishName', '==', dishName),
+            where('userId', 'in', uidsToQuery)
+        );
         
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
             const currentExperiences = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FoodExperience));
@@ -112,20 +110,18 @@ export default function DishDetailPage() {
         }
         setIsDeletingDish(true);
     
+        const uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+            uidsToQuery.push(user.partnerUid);
+        }
+
         try {
-            const foodsQuery = user.coupleId
-                ? query(
-                    collection(db, 'foods'),
-                    where('venueName', '==', restaurantName),
-                    where('dishName', '==', dishName),
-                    where('coupleId', '==', user.coupleId)
-                    )
-                : query(
-                    collection(db, 'foods'),
-                    where('venueName', '==', restaurantName),
-                    where('dishName', '==', dishName),
-                    where('userId', '==', user.uid)
-                    );
+            const foodsQuery = query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('dishName', '==', dishName),
+                where('userId', 'in', uidsToQuery)
+            );
     
             const querySnapshot = await getDocs(foodsQuery);
             if (querySnapshot.empty) {

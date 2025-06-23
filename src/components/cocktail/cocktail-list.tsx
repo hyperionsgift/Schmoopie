@@ -33,6 +33,7 @@ interface Cocktail {
             rating: number;
         }
     }
+    userId: string;
 }
 
 export function CocktailList() {
@@ -45,9 +46,11 @@ export function CocktailList() {
       return;
     }
 
-    const cocktailsQuery = user.coupleId
-      ? query(collection(db, 'cocktails'), where('coupleId', '==', user.coupleId))
-      : query(collection(db, 'cocktails'), where('userId', '==', user.uid));
+    const uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+    }
+    const cocktailsQuery = query(collection(db, 'cocktails'), where('userId', 'in', uidsToQuery));
 
     const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
       const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));

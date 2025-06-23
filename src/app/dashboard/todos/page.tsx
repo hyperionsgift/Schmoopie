@@ -41,10 +41,13 @@ export default function TodosPage() {
         if (!isUserLoading) setTodos([]);
         return;
     }
+    
+    const uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+    }
 
-    const todosQuery = user.coupleId
-      ? query(collection(db, 'todos'), where('coupleId', '==', user.coupleId))
-      : query(collection(db, 'todos'), where('userId', '==', user.uid));
+    const todosQuery = query(collection(db, 'todos'), where('userId', 'in', uidsToQuery));
 
     const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
       const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));

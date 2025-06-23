@@ -151,7 +151,7 @@ export default function AccountPage() {
   }, [user?.partnerUid, logAndToastError]);
 
   useEffect(() => {
-    if (user && !user.coupleId) {
+    if (user && !user.partnerUid) {
       const sentInvitesQuery = query(
         collection(db, 'invitations'),
         where('senderUid', '==', user.uid),
@@ -175,7 +175,7 @@ export default function AccountPage() {
   }, [user, logAndToastError]);
 
   useEffect(() => {
-    if (user?.uid && !user.coupleId) {
+    if (user?.uid && !user.partnerUid) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
         where('recipientUid', '==', user.uid),
@@ -231,7 +231,7 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You must be logged in.' });
       return;
     }
-    if (user.coupleId) {
+    if (user.partnerUid) {
       toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
       return;
     }
@@ -253,7 +253,7 @@ export default function AccountPage() {
       }
       
       const recipient = querySnapshot.docs[0].data() as User;
-      if (recipient.coupleId || recipient.partnerUid) {
+      if (recipient.partnerUid) {
         toast({ variant: 'destructive', title: 'User already paired', description: 'This user is already in a partnership.' });
         setIsInviteLoading(false);
         return;
@@ -344,7 +344,7 @@ export default function AccountPage() {
   const handleAcceptInvitation = async () => {
     if (!user || !receivedInvitation) return;
 
-    if (user?.coupleId || user?.partnerUid) {
+    if (user?.partnerUid) {
         toast({ variant: 'destructive', title: 'Already Paired', description: 'You are already paired with someone.' });
         return;
     }
@@ -357,45 +357,29 @@ export default function AccountPage() {
         
         const batch = writeBatch(db);
 
-        // Update user documents
+        // Update sender's user document
         const senderRef = doc(db, "users", partnerUid);
         batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
+        // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
-        // Update invitation status
+        // Update invitation status to accepted
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
         
-        // --- Data Migration Logic ---
-        const collectionsToMigrate = ['wines', 'cocktails', 'foods', 'movies', 'todos'];
-        const uidsToMigrate = [user.uid, partnerUid];
-
-        for (const collectionName of collectionsToMigrate) {
-            const q = query(
-                collection(db, collectionName), 
-                where('userId', 'in', uidsToMigrate),
-                where('coupleId', '==', null)
-            );
-            const querySnapshot = await getDocs(q);
-            querySnapshot.forEach((doc) => {
-                batch.update(doc.ref, { coupleId: coupleId });
-            });
-        }
-        // --- End Data Migration Logic ---
-
         await batch.commit();
 
-        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}. Your existing items have been merged.` });
+        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
     } catch (error) {
         console.error(
-            "Detailed error accepting invitation. This is likely a Firestore Security Rules violation. Ensure your rules allow all operations in this batch write: 1. Update sender's user doc. 2. Update recipient's user doc. 3. Update invitation doc. 4. Update ALL items (wines, foods, etc.) for BOTH users to add the new coupleId.",
+            "Detailed error accepting invitation. This is likely a Firestore Security Rules violation. Ensure your rules allow the following updates in a single transaction: 1. Update sender's user doc. 2. Update recipient's user doc. 3. Update the invitation doc.",
             error
         );
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
-          description: "There was a problem finalizing the pairing process. This is usually due to a security rule violation when updating user profiles or migrating items. Please check the logs."
+          description: "There was a problem finalizing the pairing process. This is usually due to a security rule violation. Please check the logs."
         });
     } finally {
         setIsAccepting(false);
@@ -560,16 +544,16 @@ export default function AccountPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Heart className="text-primary" />
-              {user?.coupleId ? 'Your Schmoopie' : 'Partner Invitation'}
+              {user?.partnerUid ? 'Your Schmoopie' : 'Partner Invitation'}
             </CardTitle>
             <CardDescription>
-              {user?.coupleId
+              {user?.partnerUid
                 ? 'Your account is linked with your partner.'
                 : 'Invite your partner to start sharing your catalog.'}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {user?.coupleId ? (
+            {user?.partnerUid ? (
                 partner ? (
                     <div className="flex items-center gap-4">
                         <Avatar className="h-16 w-16">
@@ -684,7 +668,7 @@ export default function AccountPage() {
               </Form>
             )}
           </CardContent>
-          {user?.coupleId && (
+          {user?.partnerUid && (
             <CardFooter className="border-t pt-6">
                 <AlertDialog>
                     <AlertDialogTrigger asChild>

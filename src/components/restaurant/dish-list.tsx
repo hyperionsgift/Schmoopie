@@ -44,18 +44,17 @@ export function DishList({ restaurantName }: { restaurantName: string }) {
       if (!isUserLoading) setFoodItems([]);
       return;
     }
+    
+    const uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+    }
 
-    const foodsQuery = user.coupleId
-      ? query(
-          collection(db, 'foods'),
-          where('venueName', '==', restaurantName),
-          where('coupleId', '==', user.coupleId)
-        )
-      : query(
-          collection(db, 'foods'),
-          where('venueName', '==', restaurantName),
-          where('userId', '==', user.uid)
-        );
+    const foodsQuery = query(
+        collection(db, 'foods'),
+        where('venueName', '==', restaurantName),
+        where('userId', 'in', uidsToQuery)
+    );
 
 
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {

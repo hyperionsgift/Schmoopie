@@ -40,19 +40,17 @@ export default function RestaurantDetailPage() {
             return;
         }
 
-        const locationQuery = user.coupleId
-            ? query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('coupleId', '==', user.coupleId),
-                limit(1)
-              )
-            : query(
-                collection(db, 'foods'),
-                where('venueName', '==', restaurantName),
-                where('userId', '==', user.uid),
-                limit(1)
-              );
+        const uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+            uidsToQuery.push(user.partnerUid);
+        }
+
+        const locationQuery = query(
+            collection(db, 'foods'),
+            where('venueName', '==', restaurantName),
+            where('userId', 'in', uidsToQuery),
+            limit(1)
+        );
 
         const unsubscribe = onSnapshot(locationQuery, (snapshot) => {
             try {
@@ -87,18 +85,17 @@ export default function RestaurantDetailPage() {
         }
         setIsDeleting(true);
 
+        const uidsToQuery = [user.uid];
+        if (user.partnerUid) {
+            uidsToQuery.push(user.partnerUid);
+        }
+
         try {
-            const foodsQuery = user.coupleId
-                ? query(
-                    collection(db, 'foods'),
-                    where('venueName', '==', restaurantName),
-                    where('coupleId', '==', user.coupleId)
-                )
-                : query(
-                    collection(db, 'foods'),
-                    where('venueName', '==', restaurantName),
-                    where('userId', '==', user.uid)
-                );
+            const foodsQuery = query(
+                collection(db, 'foods'),
+                where('venueName', '==', restaurantName),
+                where('userId', 'in', uidsToQuery)
+            );
 
             const querySnapshot = await getDocs(foodsQuery);
             if (querySnapshot.empty) {

@@ -33,6 +33,7 @@ interface Wine {
             rating: number;
         }
     }
+    userId: string;
 }
 
 export function WineList() {
@@ -45,9 +46,12 @@ export function WineList() {
       return;
     }
 
-    const winesQuery = user.coupleId
-      ? query(collection(db, 'wines'), where('coupleId', '==', user.coupleId))
-      : query(collection(db, 'wines'), where('userId', '==', user.uid));
+    const uidsToQuery = [user.uid];
+    if (user.partnerUid) {
+        uidsToQuery.push(user.partnerUid);
+    }
+
+    const winesQuery = query(collection(db, 'wines'), where('userId', 'in', uidsToQuery));
 
     const unsubscribe = onSnapshot(winesQuery, (snapshot) => {
       const winesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Wine));
