@@ -17,7 +17,7 @@ const ExtractMenuItemsInputSchema = z.object({
     .describe(
       "A photo of a menu, as a data URI that must include a MIME type and use Base64 encoding. Expected format: 'data:<mimetype>;base64,<encoded_data>'."
     ),
-  itemType: z.enum(['cocktail']).describe('The type of items to extract from the menu.')
+  itemType: z.enum(['cocktail', 'dish']).describe('The type of items to extract from the menu.')
 });
 export type ExtractMenuItemsInput = z.infer<typeof ExtractMenuItemsInputSchema>;
 

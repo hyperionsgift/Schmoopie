@@ -1,0 +1,397 @@
+
+'use client';
+
+import { useParams, useRouter } from 'next/navigation';
+import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useUser } from '@/context/user-context';
+import { db, storage } from '@/lib/firebase';
+import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch, serverTimestamp, setDoc, updateDoc, addDoc } from 'firebase/firestore';
+import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles } from 'lucide-react';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { DishSchema } from '@/lib/schemas';
+import { useToast } from '@/hooks/use-toast';
+import { useErrorLogger } from '@/hooks/use-error-logger';
+import { extractMenuItems } from '@/ai/flows/extract-menu-items';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { ScrollArea } from '@/components/ui/scroll-area';
+
+interface RestaurantDoc {
+    id: string;
+    venueName: string;
+    locationCity?: string;
+    locationState?: string;
+    rating: number;
+    notes?: string;
+    photoUrl?: string;
+    createdAt: Timestamp;
+    addedBy: string;
+    userId: string;
+    coupleId: string | null;
+}
+
+interface Dish {
+    id: string;
+    name: string;
+    description?: string;
+    createdAt: Timestamp;
+}
+
+export default function RestaurantDetailPage() {
+    const params = useParams();
+    const router = useRouter();
+    const { user, isLoading: isUserLoading } = useUser();
+    const { toast } = useToast();
+    const logAndToastError = useErrorLogger();
+    
+    const restaurantId = params.restaurantId as string;
+
+    const [restaurant, setRestaurant] = useState<RestaurantDoc | null>(null);
+    const [dishes, setDishes] = useState<Dish[]>([]);
+    const [isLoading, setIsLoading] = useState(true);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [isAiLoading, setIsAiLoading] = useState(false);
+    const [suggestions, setSuggestions] = useState<{name: string, description?: string}[]>([]);
+    const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
+    const [editingDish, setEditingDish] = useState<Dish | null>(null);
+
+    const dishForm = useForm<z.infer<typeof DishSchema>>({
+        resolver: zodResolver(DishSchema),
+        defaultValues: { name: "", description: "" },
+    });
+
+    useEffect(() => {
+        if (editingDish) {
+            dishForm.reset({
+                name: editingDish.name,
+                description: editingDish.description,
+            });
+        }
+    }, [editingDish, dishForm]);
+
+    // Fetch main restaurant document
+    useEffect(() => {
+        if (!restaurantId) return;
+        const unsub = onSnapshot(doc(db, "restaurants", restaurantId), (docSnap) => {
+            if (docSnap.exists()) {
+                setRestaurant({ id: docSnap.id, ...docSnap.data() } as RestaurantDoc);
+            } else {
+                if (!isDeleting) {
+                    toast({ variant: 'destructive', title: 'Restaurant not found' });
+                    router.push('/dashboard/food');
+                }
+            }
+            setIsLoading(false);
+        }, (error) => {
+            if (!isDeleting) {
+                logAndToastError(error, 'fetchRestaurantDoc', { title: 'Error fetching restaurant details' });
+            }
+            setIsLoading(false);
+        });
+        return () => unsub();
+    }, [restaurantId, router, toast, logAndToastError, isDeleting]);
+
+    // Fetch dishes subcollection
+    useEffect(() => {
+        if(!restaurantId) return;
+        const dishesQuery = query(collection(db, "restaurants", restaurantId, "dishes"));
+        const unsub = onSnapshot(dishesQuery, (snapshot) => {
+            const dishData = snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Dish));
+            dishData.sort((a,b) => (a.createdAt?.toMillis() ?? 0) - (b.createdAt?.toMillis() ?? 0));
+            setDishes(dishData);
+        }, (error) => {
+            if (!isDeleting) {
+                logAndToastError(error, 'fetchDishes', { title: 'Error fetching dishes' });
+            }
+        })
+        return () => unsub();
+    }, [restaurantId, logAndToastError, isDeleting]);
+
+    async function handleDeleteRestaurant() {
+        if (!restaurant) return;
+        setIsDeleting(true);
+        try {
+            const batch = writeBatch(db);
+            const dishesQuery = collection(db, "restaurants", restaurant.id, "dishes");
+            const expSnapshot = await getDocs(dishesQuery);
+            expSnapshot.forEach(doc => batch.delete(doc.ref));
+            
+            batch.delete(doc(db, "restaurants", restaurant.id));
+            
+            await batch.commit();
+
+            toast({ title: "Restaurant Deleted", description: `All logs for ${restaurant.venueName} have been removed.`});
+            router.push('/dashboard/food');
+        } catch(error) {
+            logAndToastError(error, 'handleDeleteRestaurant', { title: 'Failed to delete restaurant' });
+            setIsDeleting(false);
+        }
+    }
+    
+    const handleMenuUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        setIsAiLoading(true);
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = async () => {
+            const dataUri = reader.result as string;
+            try {
+                toast({ title: "Scanning menu...", description: "AI is looking for dishes. This might take a moment." });
+                const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'dish' });
+                if (result && result.items.length > 0) {
+                    setSuggestions(result.items);
+                    setIsSuggestionModalOpen(true);
+                    toast({ title: "Suggestions found!", description: "Select dishes from the menu to add." });
+                } else {
+                    toast({ title: "No dishes found", variant: "destructive", description: "We couldn't find any dishes on the menu." });
+                }
+            } catch (error) {
+                logAndToastError(error, "handleMenuUpload:extractMenuItems", { title: "AI Scan Failed" });
+            } finally {
+                setIsAiLoading(false);
+            }
+        };
+        reader.onerror = (error) => {
+            logAndToastError(error, 'handleMenuUpload:readFile', { title: "File Error" });
+            setIsAiLoading(false);
+        };
+    };
+
+    const handleAddDish = async (dish: { name: string; description?: string }) => {
+        if (!restaurant) return;
+        try {
+            await addDoc(collection(db, "restaurants", restaurant.id, "dishes"), {
+                ...dish,
+                createdAt: serverTimestamp(),
+            });
+            toast({ title: "Dish Added", description: `"${dish.name}" has been added.` });
+        } catch (error) {
+            logAndToastError(error, "handleAddDish", { title: "Failed to add dish" });
+        }
+    };
+
+    const onEditDishSubmit = async (values: z.infer<typeof DishSchema>) => {
+        if (!restaurant || !editingDish) return;
+        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', editingDish.id);
+        try {
+            await updateDoc(dishRef, values);
+            toast({ title: "Dish Updated" });
+            setEditingDish(null);
+        } catch (error) {
+            logAndToastError(error, 'onEditDishSubmit', { title: "Failed to update dish" });
+        }
+    };
+
+    const handleDeleteDish = async (dishId: string) => {
+        if (!restaurant) return;
+        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', dishId);
+        try {
+            await deleteDoc(dishRef);
+            toast({ title: 'Dish Deleted' });
+        } catch (error) {
+            logAndToastError(error, 'handleDeleteDish', { title: 'Failed to delete dish' });
+        }
+    };
+
+    if (isLoading || isUserLoading) {
+        return <main className="flex-1 p-8 flex items-center justify-center"><Loader2 className="h-16 w-16 animate-spin text-primary" /></main>;
+    }
+    
+    if (!restaurant) {
+        return <main className="flex-1 p-8 flex items-center justify-center"><p>Redirecting to your restaurant log...</p></main>;
+    }
+    
+    const canManage = user && restaurant && ((restaurant.coupleId && restaurant.coupleId === user.coupleId) || restaurant.userId === user.uid);
+
+    return (
+        <main className="flex-1 p-4 md:p-8">
+            <div className="flex items-center gap-4 mb-8">
+                <Button asChild variant="outline" size="icon" className="h-8 w-8">
+                    <Link href="/dashboard/food"><ArrowLeft className="h-4 w-4" /><span className="sr-only">Back</span></Link>
+                </Button>
+                <div className="flex-1">
+                    <h1 className="font-headline text-3xl font-bold tracking-tight">{restaurant.venueName}</h1>
+                    <p className="text-lg text-muted-foreground">{restaurant.locationCity}, {restaurant.locationState}</p>
+                </div>
+                { canManage && (
+                    <div className="flex items-center gap-2">
+                        <Button asChild variant="outline" size="sm">
+                           <Link href={`/dashboard/food/${restaurant.id}/edit`}><Edit className="h-4 w-4 mr-2" />Edit</Link>
+                        </Button>
+                        <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                                <Button variant="destructive" size="icon"><Trash2 className="h-4 w-4" /></Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>Delete this restaurant log?</AlertDialogTitle>
+                                    <AlertDialogDescription>This will permanently delete "{restaurant.venueName}" and all of its dishes. This cannot be undone.</AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                    <AlertDialogAction onClick={handleDeleteRestaurant} disabled={isDeleting}>
+                                        {isDeleting ? <Loader2 className="animate-spin" /> : "Delete"}
+                                    </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
+                    </div>
+                )}
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-8">
+                <div className="md:col-span-2 space-y-8">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Utensils className="h-5 w-5 text-primary" /> Our Dishes</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            {dishes.length > 0 ? (
+                                dishes.map(dish => (
+                                    <div key={dish.id} className="group relative flex items-start gap-4 p-4 border rounded-lg bg-muted/25">
+                                        <div className="flex-1">
+                                            <p className="font-semibold">{dish.name}</p>
+                                            {dish.description && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{dish.description}</p>}
+                                        </div>
+                                        <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
+                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingDish(dish)}><Pencil className="h-4 w-4" /></Button>
+                                            <AlertDialog>
+                                                <AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>Delete "{dish.name}"?</AlertDialogTitle>
+                                                        <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDeleteDish(dish.id)}>Delete</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <p className="text-muted-foreground text-center py-4">No dishes logged yet. Scan a menu to add some!</p>
+                            )}
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-primary" /> AI Menu Scanner</CardTitle>
+                            <CardDescription>Upload a photo of the menu to find dishes to add.</CardDescription>
+                        </CardHeader>
+                        <CardContent>
+                            <div className="flex flex-col items-center gap-4">
+                                <Button asChild variant="outline" className="relative w-full sm:w-auto">
+                                    <label htmlFor="menu-upload">
+                                        <Camera className="mr-2 h-4 w-4" />
+                                        Upload Menu Photo
+                                        <input id="menu-upload" type="file" accept="image/*" className="sr-only" onChange={handleMenuUpload} disabled={isAiLoading} />
+                                    </label>
+                                </Button>
+                                {isAiLoading && <div className="flex items-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Analyzing...</div>}
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <div className="md:col-span-1 space-y-8">
+                     <Card>
+                        <CardHeader><CardTitle>Photo</CardTitle></CardHeader>
+                        <CardContent>
+                             <div className="aspect-square relative">
+                                <Image src={restaurant.photoUrl || "https://placehold.co/400x400.png"} alt={`Photo of ${restaurant.venueName}`} fill className="rounded-lg object-cover" data-ai-hint="restaurant food" />
+                            </div>
+                        </CardContent>
+                    </Card>
+                     <Card>
+                        <CardHeader><CardTitle>Our Rating & Notes</CardTitle></CardHeader>
+                        <CardContent>
+                            <div className="flex items-center gap-1 mb-4" title={`${restaurant.rating} out of 5`}>
+                                {Array.from({ length: 5 }, (_, i) => ( <Star key={i} className={`h-6 w-6 ${i < restaurant.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} /> ))}
+                                <span className="ml-2 font-bold text-xl">{restaurant.rating.toFixed(1)}</span>
+                            </div>
+                            {restaurant.notes && <p className="text-sm text-muted-foreground mt-2 whitespace-pre-wrap">{restaurant.notes}</p>}
+                            {!restaurant.notes && <p className="text-sm text-muted-foreground mt-2">No notes were added for this visit.</p>}
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+
+            <Dialog open={isSuggestionModalOpen} onOpenChange={setIsSuggestionModalOpen}>
+                <DialogContent className="sm:max-w-[425px]">
+                    <DialogHeader>
+                        <DialogTitle>Menu Suggestions</DialogTitle>
+                        <DialogDescription>We found these dishes on the menu. Click one to add it to your log.</DialogDescription>
+                    </DialogHeader>
+                    <ScrollArea className="h-72 w-full rounded-md border">
+                        <div className="p-4 space-y-2">
+                        {suggestions.map((item, index) => (
+                            <Button key={index} variant="ghost" className="w-full justify-start h-auto text-left" onClick={() => handleAddDish(item)}>
+                                <div>
+                                    <p>{item.name}</p>
+                                    {item.description && <p className="text-xs text-muted-foreground whitespace-normal">{item.description}</p>}
+                                </div>
+                            </Button>
+                        ))}
+                        </div>
+                    </ScrollArea>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!editingDish} onOpenChange={(open) => !open && setEditingDish(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit Dish</DialogTitle>
+                        <DialogDescription>Update the details for this dish.</DialogDescription>
+                    </DialogHeader>
+                    <Form {...dishForm}>
+                        <form onSubmit={dishForm.handleSubmit(onEditDishSubmit)} className="space-y-4 py-4">
+                            <FormField control={dishForm.control} name="name" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Name</FormLabel>
+                                    <FormControl><Input {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                            <FormField control={dishForm.control} name="description" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Description (Optional)</FormLabel>
+                                    <FormControl><Textarea {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                            <DialogFooter>
+                                <Button type="button" variant="ghost" onClick={() => setEditingDish(null)}>Cancel</Button>
+                                <Button type="submit">Save Changes</Button>
+                            </DialogFooter>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+        </main>
+    )
+}

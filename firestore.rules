@@ -32,7 +32,7 @@ service cloud.firestore {
       // The exists() check is crucial.
       return isSignedIn() 
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (isOwner(doc.userId) || getUserData().partnerUid == doc.userId);
+        && (doc.userId == request.auth.uid || doc.userId == getUserData().partnerUid);
     }
     
     // --- Collection Rules ---
@@ -79,6 +79,10 @@ service cloud.firestore {
     match /restaurants/{restaurantId} {
       allow read: if canAccessSharedItem(resource.data);
       allow write: if canAccessSharedItem(request.resource.data);
+      
+      match /dishes/{dishId} {
+        allow read, write: if canAccessSharedItem(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+      }
     }
     
     match /movies/{movieId} {

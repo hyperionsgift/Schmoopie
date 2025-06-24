@@ -68,6 +68,11 @@ export const RestaurantSchema = z.object({
   photo: z.any().optional(),
 });
 
+export const DishSchema = z.object({
+    name: z.string().min(1, 'Dish name is required.'),
+    description: z.string().optional(),
+});
+
 export const MovieSchema = z.object({
   title: z.string().min(1, { message: "Movie title cannot be empty." }),
 });

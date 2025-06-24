@@ -177,14 +177,14 @@ export function AddRestaurantForm() {
                 senderName: user.name || user.email,
                 type: "restaurant",
                 message: `added a new restaurant: "${values.venueName}"`,
-                link: `/dashboard/food`,
+                link: `/dashboard/food/${docRef.id}`,
                 isRead: false,
                 createdAt: serverTimestamp(),
             });
         }
 
         toast({ title: "Restaurant Added!", description: `${values.venueName} has been logged.` });
-        router.push("/dashboard/food");
+        router.push(`/dashboard/food/${docRef.id}`);
 
     } catch (error) {
         logAndToastError(error, "onSubmit:addRestaurant", { title: "Error Adding Restaurant" });

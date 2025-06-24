@@ -40,8 +40,8 @@ export function RestaurantList() {
         }
 
         let restaurantsQuery;
-        if (user.partnerUid) {
-            restaurantsQuery = query(collection(db, 'restaurants'), where('userId', 'in', [user.uid, user.partnerUid]));
+        if (user.coupleId) {
+            restaurantsQuery = query(collection(db, 'restaurants'), where('coupleId', '==', user.coupleId));
         } else {
             restaurantsQuery = query(collection(db, 'restaurants'), where('userId', '==', user.uid));
         }
@@ -85,6 +85,7 @@ export function RestaurantList() {
                         <TableHead>Restaurant</TableHead>
                         <TableHead>Location</TableHead>
                         <TableHead>Our Rating</TableHead>
+                        <TableHead className="w-[100px] text-right">Details</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -111,6 +112,14 @@ export function RestaurantList() {
                                     <Star className={`h-5 w-5 ${restaurant.rating > 0 ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
                                     <span>{restaurant.rating.toFixed(1)}</span>
                                 </div>
+                            </TableCell>
+                            <TableCell className="text-right">
+                                <Button asChild variant="outline" size="sm">
+                                    <Link href={`/dashboard/food/${restaurant.id}`}>
+                                        View
+                                        <ChevronRight className="h-4 w-4 ml-2" />
+                                    </Link>
+                                </Button>
                             </TableCell>
                         </TableRow>
                     ))}
