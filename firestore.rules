@@ -4,7 +4,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
+    // --- Helper Functions ---
     function isSignedIn() {
       return request.auth != null;
     }
@@ -13,79 +13,59 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
     
-    function isPairedWith(userId) {
-        let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-        return userDoc.partnerUid == userId;
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function canAccessData(userId) {
-        return isOwner(userId) || isPairedWith(userId);
-    }
-    
     function isAdmin() {
-        return request.auth.token.email == 'admin@example.com';
-    }
-
-    // User profiles
-    match /users/{userId} {
-      // Anyone can create their own user profile during signup
-      allow create: if isSignedIn() && isOwner(userId);
-      // Users can read their own and their partner's profile
-      allow get: if isSignedIn() && canAccessData(userId);
-      // Users can only update their own profile
-      allow update: if isSignedIn() && isOwner(userId);
-      // Users can only delete their own profile
-      allow delete: if isSignedIn() && isOwner(userId);
-    }
-
-    // Invitations
-    match /invitations/{invitationId} {
-        // Logged-in users can create invitations for others
-        allow create: if isSignedIn();
-        // Involved parties can read the invitation
-        allow get: if isSignedIn() && (
-          resource.data.senderUid == request.auth.uid ||
-          resource.data.recipientUid == request.auth.uid
-        );
-        // Recipient can update (accept/decline), sender can update (cancel, which is a delete)
-        allow update, delete: if isSignedIn() && (
-            resource.data.senderUid == request.auth.uid ||
-            resource.data.recipientUid == request.auth.uid
-        );
-    }
-
-    // Shared data collections
-    match /{collection}/{docId} 
-        where collection in ['wines', 'cocktails', 'foods', 'movies', 'todos', 'significant_dates'] {
-      
-      // Anyone in a couple can create an item for that couple, or a single user for themselves
-      allow create: if isSignedIn();
-      
-      // Anyone in the couple can read the data
-      allow list, get: if isSignedIn() && canAccessData(resource.data.userId);
-
-      // Only the original creator can update their own entries
-      // (e.g., editing a review you wrote)
-      allow update: if isSignedIn() && isOwner(resource.data.userId);
-      
-      // Both partners can delete shared items
-      allow delete: if isSignedIn() && canAccessData(resource.data.userId);
-    }
-
-    // Subcollections for experiences (wines, cocktails)
-    match /{collection}/{docId}/experiences/{experienceId}
-      where collection in ['wines', 'cocktails'] {
-      // Anyone can create their own experience review
-      allow create, update: if isSignedIn() && isOwner(experienceId);
-      // Anyone in the couple can read experiences
-      allow list, get: if isSignedIn() && canAccessData(get(/databases/$(database)/documents/$(collection)/$(docId)).data.userId);
-      // You can only delete your own review
-      allow delete: if isSignedIn() && isOwner(experienceId);
+      return request.auth.token.email == 'admin@example.com';
     }
     
-    // Error Logs - Admin Only
+    // --- Rules ---
+    
+    // USERS: A user can read and update their own document.
+    // They can also read their partner's document.
+    // The insecure cross-user write during pairing is NOT allowed.
+    match /users/{userId} {
+      allow read: if isSignedIn() && (isOwner(userId) || getUserData().partnerUid == userId);
+      allow update: if isSignedIn() && isOwner(userId);
+    }
+
+    // INVITATIONS: Standard logic for an invitation system.
+    match /invitations/{invitationId} {
+      allow create: if isSignedIn() && request.resource.data.senderUid == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow update: if isSignedIn() && resource.data.recipientUid == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.senderUid == request.auth.uid;
+    }
+    
+    // SHARED DATA COLLECTIONS:
+    // This rule applies to wines, cocktails, foods, movies, todos, and significant_dates.
+    // It assumes each document has a 'coupleId' and a 'userId'.
+    match /{collection:(wines|cocktails|foods|movies|todos|significant_dates)}/{docId} {
+      // READ: If you are part of the couple, you can read the item.
+      allow read: if isSignedIn() && resource.data.coupleId != null && getUserData().coupleId == resource.data.coupleId;
+
+      // CREATE: You can create an item if you are signed in and are the owner.
+      allow create: if isSignedIn() && isOwner(request.resource.data.userId);
+
+      // UPDATE, DELETE: Only the original creator/owner can modify or delete the item.
+      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
+      
+      // EXPERIENCES Sub-collection (for wines/cocktails)
+      match /experiences/{experienceId} {
+         // READ: If you can read the parent item, you can read its experiences.
+         allow read: if isSignedIn() && get(/databases/$(database)/documents/$(collection)/$(docId)).data.coupleId != null && getUserData().coupleId == get(/databases/$(database)/documents/$(collection)/$(docId)).data.coupleId;
+         
+         // CREATE, UPDATE, DELETE: Only the experience author can manage it. 
+         // The experienceId is the author's userId.
+         allow create, update, delete: if isSignedIn() && isOwner(experienceId);
+      }
+    }
+
+    // ERROR LOGS: Only accessible by the admin.
     match /error_logs/{logId} {
-      allow read, write, delete, list: if isSignedIn() && isAdmin();
+      allow read, write: if isSignedIn() && isAdmin();
     }
   }
 }
