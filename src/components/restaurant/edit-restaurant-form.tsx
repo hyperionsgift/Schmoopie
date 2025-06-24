@@ -107,19 +107,19 @@ export function EditRestaurantForm() {
     setIsLoading(true);
 
     try {
-        let photoUrl: string | undefined = photoPreview ?? undefined;
+        let finalPhotoUrl: string | null = photoPreview;
 
         if (photoFile) {
             const storagePath = `restaurants/${user.uid}/${Date.now()}-${photoFile.name}`;
             const fileRef = ref(storage, storagePath);
             await uploadBytes(fileRef, photoFile);
-            photoUrl = await getDownloadURL(fileRef);
+            finalPhotoUrl = await getDownloadURL(fileRef);
         }
         
         const restaurantRef = doc(db, "restaurants", restaurantId);
         await updateDoc(restaurantRef, {
             ...values,
-            photoUrl,
+            photoUrl: finalPhotoUrl,
         });
 
         toast({ title: "Restaurant Updated!", description: `${values.venueName} has been updated.` });
