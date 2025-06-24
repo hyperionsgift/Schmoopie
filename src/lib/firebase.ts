@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, enableIndexedDbPersistence } from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 
 const firebaseConfig = {
@@ -30,20 +30,5 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
 const googleProvider = new GoogleAuthProvider();
-
-// Enable offline persistence on the client-side
-if (typeof window !== 'undefined') {
-    enableIndexedDbPersistence(db)
-    .catch((err) => {
-        if (err.code === 'failed-precondition') {
-            // This can happen if multiple tabs are open. Not a critical error.
-            console.warn("Firestore persistence failed to enable. This can happen if you have multiple tabs open. The app will still work, but offline functionality may be limited.");
-        } else if (err.code === 'unimplemented') {
-            // The browser doesn't support persistence.
-            console.warn("Firestore persistence is not supported in this browser. The app will work, but not offline.");
-        }
-    });
-}
-
 
 export { app, auth, db, storage, googleProvider };
