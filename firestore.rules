@@ -2,10 +2,11 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-  
+
     // =================================
     // Helper Functions
     // =================================
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -13,35 +14,32 @@ service cloud.firestore {
     function isUser(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
-    
+
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    // Use this for CREATE operations, checking the incoming data
-    function isOwnerOfRequest(requestResource) {
-      return request.auth.uid == requestResource.data.userId;
+    function isOwner(docData) {
+      return isUser(docData.userId);
+    }
+    
+    function isPartner(docData) {
+      return isSignedIn() 
+             && getUserData().coupleId != null 
+             && getUserData().coupleId == docData.coupleId;
     }
 
-    // Use this for READ, UPDATE, DELETE on existing data
-    function canAccessSharedResource(resource) {
-      // Allow access if the user is the direct owner
-      if (request.auth.uid == resource.data.userId) {
-        return true;
-      }
-      // Allow access if the user is a partner via a shared coupleId
-      // This check is safe because it only runs if the first check fails.
-      // It also safely handles cases where coupleId might be null.
-      let userData = getUserData();
-      if (userData.coupleId != null && userData.coupleId == resource.data.coupleId) {
-        return true;
-      }
-      return false;
+    function canAccessSharedResource(docData) {
+      return isOwner(docData) || isPartner(docData);
+    }
+
+    function isCreatingValidSharedResource() {
+      return isOwner(request.resource.data) && request.resource.data.coupleId == getUserData().coupleId;
     }
     
     function isAdmin() {
-      // Use request.auth.token.email which is more secure and doesn't require a DB read.
-      return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
+      // Check the email from the user's document in Firestore, not the auth token, for consistency.
+      return isSignedIn() && getUserData().email == "hyperions.gift@gmail.com";
     }
 
     // =================================
@@ -50,64 +48,66 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow read, update: if isUser(userId);
-      // Disallow client-side creation/deletion of user docs.
-      // Creation is handled by Auth triggers/backend.
-      allow create, delete: if false; 
+      allow create, delete: if false;
     }
 
     match /invitations/{inviteId} {
       allow read, update, delete: if isUser(resource.data.senderUid) || isUser(resource.data.recipientUid);
       allow create: if isUser(request.resource.data.senderUid);
     }
-    
-    // --- UNIFIED RULE FOR ALL SHARED CATALOGS ---
-    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'movies', 'todos'] {
-      allow create: if isOwnerOfRequest(request);
-      allow read, update, delete: if canAccessSharedResource(resource);
-    }
-    
+
+    // --- Shared Resource Rules ---
     match /wines/{wineId} {
-      // Subcollection rules
+      allow read, update, delete: if canAccessSharedResource(resource.data);
+      allow create: if isCreatingValidSharedResource();
+      
       match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/wines/$(wineId)));
-        // Only the specific user can create or update their own experience document
+        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/wines/$(wineId)).data);
         allow create, update: if isUser(expId);
         allow delete: if false;
       }
     }
-
+    
     match /cocktails/{cocktailId} {
-       // Subcollection rules
+      allow read, update, delete: if canAccessSharedResource(resource.data);
+      allow create: if isCreatingValidSharedResource();
+
       match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
+        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
         allow create, update: if isUser(expId);
         allow delete: if false;
       }
     }
     
     match /restaurants/{restaurantId} {
-      allow create: if isOwnerOfRequest(request);
-      allow read, update, delete: if canAccessSharedResource(resource);
+      allow read, update, delete: if canAccessSharedResource(resource.data);
+      allow create: if isCreatingValidSharedResource();
 
       match /dishes/{dishId} {
-        // Anyone who can access the parent restaurant can manage its dishes
-        allow read, create, update, delete: if canAccessSharedResource(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
+        allow read, create, update, delete: if canAccessSharedResource(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
       }
+    }
+
+    match /movies/{movieId} {
+      allow read, delete: if canAccessSharedResource(resource.data);
+      allow create: if isCreatingValidSharedResource();
+      allow update: if isOwner(resource.data);
+    }
+    
+    match /todos/{todoId} {
+      allow read, update, delete: if canAccessSharedResource(resource.data);
+      allow create: if isCreatingValidSharedResource();
     }
     
     match /significant_dates/{dateId} {
-        // Reading/deleting requires being a partner of the existing doc.
-        // Creating requires being a partner of the new doc being created.
-        allow read, delete: if canAccessSharedResource(resource);
-        allow create: if canAccessSharedResource(request.resource);
+        allow read, delete: if isPartner(resource.data);
+        allow create: if isPartner(request.resource.data);
         allow update: if false;
     }
     
     match /notifications/{notificationId} {
       allow read: if isUser(resource.data.recipientUid);
-      // Anyone signed in can create a notification. Recipient is checked in app logic.
-      allow create: if isSignedIn();
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
     
     match /error_logs/{logId} {
