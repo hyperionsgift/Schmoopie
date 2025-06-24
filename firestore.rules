@@ -13,33 +13,36 @@ service cloud.firestore {
     }
 
     function getUserData() {
-      // Use exists() to prevent errors if the user doc doesn't exist yet
-      if (exists(/databases/$(database)/documents/users/$(request.auth.uid))) {
-        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      }
-      return null;
+      // This helper gets the current user's document data.
+      // IMPORTANT: It must only be called after an exists() check.
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
     function isAdmin() {
-      let userData = getUserData();
-      return isSignedIn() && userData != null && userData.email == 'hyperions.gift@gmail.com';
+      // The exists() check is crucial to prevent errors for new users.
+      return isSignedIn() 
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)) 
+        && getUserData().email == 'hyperions.gift@gmail.com';
     }
 
     // Generic rule for shared items. Checks if the current user is the owner
     // of the document, or if their partner is the owner.
     function canAccessSharedItem(doc) {
-      let userData = getUserData();
-      return isSignedIn() && userData != null && (
-        isOwner(doc.userId) || userData.partnerUid == doc.userId
-      );
+      // The exists() check is crucial.
+      return isSignedIn() 
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && (isOwner(doc.userId) || getUserData().partnerUid == doc.userId);
     }
     
     // --- Collection Rules ---
 
     match /users/{userId} {
-      // User can read their own doc, or their partner's doc
-      allow read: if isSignedIn() && (isOwner(userId) || isOwner(getUserData().partnerUid));
-      // User can create, update, or delete their own doc
+      // User can read their own doc, or their partner's doc.
+      allow read: if isSignedIn() && (
+        isOwner(userId) || 
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().partnerUid == userId)
+      );
+      // User can create, update, or delete their own doc.
       allow write: if isSignedIn() && isOwner(userId);
     }
 
@@ -55,7 +58,9 @@ service cloud.firestore {
       allow write: if canAccessSharedItem(request.resource.data);
 
       match /experiences/{experienceId} {
+        // Users can read experiences if they can read the parent wine.
         allow read: if canAccessSharedItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
+        // Users can only write their own experience doc (experienceId == uid).
         allow write: if isSignedIn() && isOwner(experienceId);
       }
     }
@@ -86,8 +91,9 @@ service cloud.firestore {
     }
 
     match /significant_dates/{dateId} {
-      allow read: if isSignedIn() && getUserData().coupleId == resource.data.coupleId;
-      allow write: if isSignedIn() && getUserData().coupleId == request.resource.data.coupleId;
+      // Must be part of the same couple to access dates.
+      allow read: if isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().coupleId == resource.data.coupleId;
+      allow write: if isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().coupleId == request.resource.data.coupleId;
     }
 
     match /notifications/{notificationId} {
