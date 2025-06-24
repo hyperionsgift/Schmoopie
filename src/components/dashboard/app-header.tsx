@@ -52,7 +52,7 @@ export function AppHeader() {
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const { user } = useUser();
 
-    const ADMIN_EMAIL = "admin@example.com";
+    const ADMIN_EMAIL = "hyperions.gift@gmail.com";
 
     const handleLogout = async () => {
       try {

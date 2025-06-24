@@ -58,14 +58,14 @@ export default function ErrorLogsPage() {
   const { toast } = useToast();
   const router = useRouter();
 
-  const ADMIN_EMAIL = "admin@example.com";
+  const ADMIN_EMAIL = "hyperions.gift@gmail.com";
 
   // Redirect if not admin
   useEffect(() => {
     if (user && user.email !== ADMIN_EMAIL) {
       router.push('/dashboard');
     }
-  }, [user, router, ADMIN_EMAIL]);
+  }, [user, router]);
   
 
   useEffect(() => {
@@ -86,7 +86,7 @@ export default function ErrorLogsPage() {
     });
 
     return () => unsubscribe();
-  }, [user, logAndToastError, ADMIN_EMAIL]);
+  }, [user, logAndToastError]);
 
   const handleDeleteLog = async (logId: string) => {
     try {

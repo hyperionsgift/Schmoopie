@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return request.auth.token.email == 'admin@example.com';
+      return request.auth.token.email == 'hyperions.gift@gmail.com';
     }
 
     function isPartOfCouple(coupleId) {

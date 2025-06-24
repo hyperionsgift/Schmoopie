@@ -27,7 +27,7 @@ export function AppSidebar() {
   const pathname = usePathname();
   const { user } = useUser();
 
-  const ADMIN_EMAIL = "admin@example.com";
+  const ADMIN_EMAIL = "hyperions.gift@gmail.com";
 
   return (
     <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-background sm:flex">
