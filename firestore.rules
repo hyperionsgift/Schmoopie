@@ -1,106 +1,113 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // --- Helper Functions ---
-    function isUserAuthenticated() {
+    
+    // Helper functions
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    function isUserProfileOwner(userId) {
-      return request.auth.uid == userId;
+    function isUser(uid) {
+      return isSignedIn() && request.auth.uid == uid;
     }
     
-    function getUserData(userId) {
-        return get(/databases/$(database)/documents/users/$(userId)).data;
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isUserInCouple(coupleId) {
-        let userCoupleId = getUserData(request.auth.uid).coupleId;
-        return userCoupleId != null && userCoupleId == coupleId;
+    function isOwnerOrPartner(docData) {
+      if (docData.userId == request.auth.uid) {
+        return true;
+      }
+      let userData = getUserData();
+      // Check if partnerUid exists and is not null before using it.
+      if ('partnerUid' in userData && userData.partnerUid != null) {
+        return docData.userId == userData.partnerUid;
+      }
+      return false;
     }
 
-    // Helper to check if a user can access a shared item.
-    // An item is accessible if it was created by the user OR if it belongs to the user's couple.
-    function canAccess(item) {
-        let userDoc = getUserData(request.auth.uid);
-        return item.userId == request.auth.uid 
-               || (userDoc.coupleId != null && item.coupleId == userDoc.coupleId);
-    }
-    
-    // --- Collection Rules ---
-
+    // USERS: Can read/write their own user doc. Cannot be deleted.
     match /users/{userId} {
-      allow read: if isUserAuthenticated();
-      allow create: if isUserProfileOwner(userId);
-      allow update: if isUserProfileOwner(userId); // Partner updates are handled by the app logic.
-      allow delete: if isUserProfileOwner(userId);
+      allow read, update: if isUser(userId);
+      allow create: if isSignedIn();
     }
-    
+
+    // INVITATIONS: Can be created by any signed-in user.
+    // Can be read/updated only by the sender or recipient.
+    // Can be deleted only by the sender.
     match /invitations/{invitationId} {
-        allow read: if isUserAuthenticated() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
-        allow create: if isUserAuthenticated() && request.resource.data.senderUid == request.auth.uid;
-        allow update: if isUserAuthenticated() && (resource.data.recipientUid == request.auth.uid || resource.data.senderUid == request.auth.uid);
-        allow delete: if isUserAuthenticated() && resource.data.senderUid == request.auth.uid;
+      allow read, update: if isSignedIn() && (resource.data.senderUid == request.auth.uid || resource.data.recipientUid == request.auth.uid);
+      allow create: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.senderUid == request.auth.uid;
     }
 
+    // SIGNIFICANT DATES: Can be read/created/deleted by a member of the couple.
     match /significant_dates/{dateId} {
-        // Must be part of the couple to read/delete an existing date.
-        allow read, update, delete: if isUserAuthenticated() && isUserInCouple(resource.data.coupleId);
-        // Must be part of the couple to create a new date.
-        allow create: if isUserAuthenticated() && isUserInCouple(request.resource.data.coupleId);
-    }
-
-    match /error_logs/{logId} {
-      // Only a specific admin user can manage error logs
-      allow read, write: if isUserAuthenticated() && getUserData(request.auth.uid).email == "hyperions.gift@gmail.com";
+      allow read, create, delete: if isSignedIn() && getUserData().coupleId == resource.data.coupleId;
     }
     
-    // ---- Shared Content Collections ----
-
-    match /wines/{wineId} {
-      allow create: if isUserAuthenticated() && canAccess(request.resource.data);
-      allow read, update, delete: if isUserAuthenticated() && canAccess(resource.data);
-      
-      match /experiences/{experienceId} {
-        allow create, read, update, delete: if isUserAuthenticated() && canAccess(get(/databases/$(database)/documents/wines/$(wineId)).data);
-      }
-    }
-
-    match /cocktails/{cocktailId} {
-      allow create: if isUserAuthenticated() && canAccess(request.resource.data);
-      allow read, update, delete: if isUserAuthenticated() && canAccess(resource.data);
-      
-      match /experiences/{experienceId} {
-        allow create, read, update, delete: if isUserAuthenticated() && canAccess(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
-      }
-    }
-
-    match /restaurants/{restaurantId} {
-      allow create: if isUserAuthenticated() && canAccess(request.resource.data);
-      allow read, update, delete: if isUserAuthenticated() && canAccess(resource.data);
-      
-      match /dishes/{dishId} {
-         allow create, read, update, delete: if isUserAuthenticated() && canAccess(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
-      }
-    }
-    
-    match /movies/{movieId} {
-       allow create: if isUserAuthenticated() && canAccess(request.resource.data);
-       allow read, update, delete: if isUserAuthenticated() && canAccess(resource.data);
-    }
-
-    match /todos/{todoId} {
-       allow create: if isUserAuthenticated() && canAccess(request.resource.data);
-       allow read, update, delete: if isUserAuthenticated() && canAccess(resource.data);
-    }
-    
+    // NOTIFICATIONS: Can be read/updated by the recipient. Can be created by anyone.
     match /notifications/{notificationId} {
-        allow read, update: if isUserAuthenticated() && resource.data.recipientUid == request.auth.uid;
-        allow create: if isUserAuthenticated() && request.resource.data.senderUid == request.auth.uid;
-        // Users should not be able to delete notifications.
-        allow delete: if false; 
+        allow read, update: if isUser(resource.data.recipientUid);
+        allow create: if isSignedIn();
+    }
+    
+    // ERROR LOGS: Read/write only for admin user.
+    match /error_logs/{logId} {
+      allow read, write, delete: if getUserData().email == "hyperions.gift@gmail.com";
+    }
+
+    // WINES
+    match /wines/{wineId} {
+      // Allow list/get if the user owns the wine or is the partner of the owner.
+      // This supports the client queries.
+      allow read, delete: if isOwnerOrPartner(resource.data);
+      allow create: if isUser(request.resource.data.userId);
+      
+      match /experiences/{experienceId} {
+        allow read: if isOwnerOrPartner(get(/databases/$(database)/documents/wines/$(wineId)).data);
+        // Users can only create/update their own experience doc, keyed by their UID.
+        allow create, update: if isUser(experienceId);
+      }
+    }
+    
+    // COCKTAILS
+    match /cocktails/{cocktailId} {
+        allow read, delete: if isOwnerOrPartner(resource.data);
+        allow create: if isUser(request.resource.data.userId);
+
+        match /experiences/{experienceId} {
+            allow read: if isOwnerOrPartner(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+            allow create, update: if isUser(experienceId);
+        }
+    }
+    
+    // RESTAURANTS
+    match /restaurants/{restaurantId} {
+        allow read, delete, update: if isOwnerOrPartner(resource.data);
+        allow create: if isUser(request.resource.data.userId);
+
+        match /dishes/{dishId} {
+            allow read, create, update, delete: if isOwnerOrPartner(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+        }
+    }
+
+    // MOVIES
+    match /movies/{movieId} {
+        allow read, delete: if isOwnerOrPartner(resource.data);
+        allow create: if isUser(request.resource.data.userId);
+    }
+    
+    // TODOS
+    match /todos/{todoId} {
+        allow read, delete: if isOwnerOrPartner(resource.data);
+        allow create: if isUser(request.resource.data.userId);
+        // Allow anyone who can read it to also update it (e.g., check it off)
+        // as long as they don't change ownership.
+        allow update: if isOwnerOrPartner(resource.data) && request.resource.data.userId == resource.data.userId;
     }
   }
 }
