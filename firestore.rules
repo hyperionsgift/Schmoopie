@@ -7,6 +7,7 @@ service cloud.firestore {
     // =================================
     // Helper Functions
     // =================================
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -14,33 +15,14 @@ service cloud.firestore {
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
-    
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
+
+    // Checks if the requester is the partner of the user whose document is being read.
+    function isPartner(userId) {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(userId)).data.partnerUid == request.auth.uid;
     }
 
-    // Checks if the person making the request is the partner of the user whose document is being accessed
-    function isPartnerOf(userId) {
-      let partnerUid = getUserData(userId).partnerUid;
-      return partnerUid != null && request.auth.uid == partnerUid;
-    }
-    
     function isAdmin() {
       return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
-    }
-    
-    // Checks if a user can see a shared item, with a fallback for older data
-    function isVisible(data) {
-        // If 'visibleTo' field exists, use it. This is for all new data.
-        if 'visibleTo' in data {
-            return request.auth.uid in data.visibleTo;
-        }
-        // Fallback for older data: only the original owner can see it.
-        if 'userId' in data {
-            return isOwner(data.userId);
-        }
-        // Default to deny if neither field is present.
-        return false;
     }
 
     // =================================
@@ -48,83 +30,82 @@ service cloud.firestore {
     // =================================
 
     match /users/{userId} {
-      // You can read your own profile or your partner's profile.
-      allow read: if isOwner(userId) || isPartnerOf(userId);
+      // A user can read their own profile, or their partner's profile.
+      allow read: if isOwner(userId) || isPartner(userId);
 
-      // Defines the three valid ways a user document can be updated.
-      allow update: if
-        // 1. Update own profile (name, photo etc.)
-        (isOwner(userId) && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['partnerUid', 'coupleId'])) ||
-        // 2. Unpair from partner (the user updates their partner's document)
-        (isPartnerOf(userId) && request.resource.data.partnerUid == null && request.resource.data.coupleId == null && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId'])) ||
-        // 3. Accept an invitation (the recipient updates the sender's document to pair up)
-        (getUserData(request.auth.uid).partnerUid == null && resource.data.partnerUid == null && request.resource.data.partnerUid == request.auth.uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId']));
+      // A user can update their own document.
+      // A user can also update another user's document, BUT ONLY to modify the
+      // 'partnerUid' and 'coupleId' fields. This is required for the atomic
+      // pairing/unpairing process, which is handled in a client-side batch write.
+      allow update: if isOwner(userId) ||
+                      (isSignedIn() &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId']));
 
+      // User documents are created via Auth, not directly.
       allow create, delete: if false;
     }
 
     match /invitations/{inviteId} {
-      // The sender or intended recipient can read/manage an invitation.
-      allow read, update, delete: if isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid);
-      
-      // Only the sender can create an invitation.
+      // Sender or recipient can manage a pending invitation.
+      allow read, update, delete: if isSignedIn() && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      // Users can create invitations for others.
       allow create: if isOwner(request.resource.data.senderUid);
     }
-    
+
+    // Generic rule for shared content collections (wines, cocktails, etc.)
+    // These collections rely on a `visibleTo` array containing user UIDs.
+    // Client-side queries MUST use `where('visibleTo', 'array-contains', currentUserId)`
+    // for these rules to work.
+
     match /wines/{wineId} {
-      allow read, delete: if isVisible(resource.data);
-      allow create: if isVisible(request.resource.data) && isOwner(request.resource.data.userId);
-      allow update: if isVisible(resource.data);
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if isOwner(request.resource.data.userId) && request.auth.uid in request.resource.data.visibleTo;
 
       match /experiences/{expId} {
-        allow read, write: if isVisible(get(/databases/$(database)/documents/wines/$(wineId)).data);
+        allow read, write: if request.auth.uid in get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo;
       }
     }
-    
+
     match /cocktails/{cocktailId} {
-      allow read, delete: if isVisible(resource.data);
-      allow create: if isVisible(request.resource.data) && isOwner(request.resource.data.userId);
-      allow update: if isVisible(resource.data);
-      
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if isOwner(request.resource.data.userId) && request.auth.uid in request.resource.data.visibleTo;
+
       match /experiences/{expId} {
-        allow read, write: if isVisible(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+        allow read, write: if request.auth.uid in get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo;
       }
     }
 
     match /restaurants/{restaurantId} {
-      allow read, delete: if isVisible(resource.data);
-      allow create: if isVisible(request.resource.data) && isOwner(request.resource.data.userId);
-      allow update: if isVisible(resource.data);
-      
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if isOwner(request.resource.data.userId) && request.auth.uid in request.resource.data.visibleTo;
+
       match /dishes/{dishId} {
-        allow read, write: if isVisible(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+        allow read, write: if request.auth.uid in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
       }
     }
-    
+
     match /movies/{movieId} {
-      allow read, delete: if isVisible(resource.data);
-      allow create: if isVisible(request.resource.data) && isOwner(request.resource.data.userId);
-      allow update: if isVisible(resource.data);
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if isOwner(request.resource.data.userId) && request.auth.uid in request.resource.data.visibleTo;
     }
-    
+
     match /todos/{todoId} {
-      allow read, delete: if isVisible(resource.data);
-      allow create: if isVisible(request.resource.data) && isOwner(request.resource.data.userId);
-      allow update: if isVisible(resource.data);
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if isOwner(request.resource.data.userId) && request.auth.uid in request.resource.data.visibleTo;
     }
-    
+
     match /significant_dates/{dateId} {
-        allow read, delete: if getUserData(request.auth.uid).coupleId == resource.data.coupleId;
-        allow create: if getUserData(request.auth.uid).coupleId == request.resource.data.coupleId;
-        allow update: if false;
+      allow read, delete: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == resource.data.coupleId;
+      allow create: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == request.resource.data.coupleId;
+      allow update: if false;
     }
-    
+
     match /notifications/{notificationId} {
-      allow read, update: if isOwner(resource.data.recipientUid);
+      allow read, update: if isOwner(resource.data.recipientUid); // Update is for marking as read.
       allow create: if isOwner(request.resource.data.senderUid);
       allow delete: if false;
     }
-    
+
     match /error_logs/{logId} {
       allow read, write: if isAdmin();
     }
