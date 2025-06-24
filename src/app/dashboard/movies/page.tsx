@@ -63,9 +63,10 @@ export default function MoviesPage() {
     
     try {
         const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+        
         await addDoc(collection(db, "movies"), {
             title: values.title,
-            addedBy: user.name || "Anonymous",
+            addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId, 
             visibleTo,

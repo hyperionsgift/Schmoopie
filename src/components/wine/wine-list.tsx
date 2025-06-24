@@ -19,6 +19,7 @@ import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Avatar, AvatarFallback } from '../ui/avatar';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 interface Wine {
     id: string;
@@ -34,11 +35,13 @@ interface Wine {
         }
     }
     userId: string;
+    visibleTo: string[];
 }
 
 export function WineList() {
   const [wines, setWines] = useState<Wine[]>([]);
   const { user, isLoading: isUserLoading } = useUser();
+  const logAndToastError = useErrorLogger();
 
   useEffect(() => {
     if (isUserLoading || !user) {
@@ -53,12 +56,12 @@ export function WineList() {
       winesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
       setWines(winesData);
     }, (error) => {
-        console.error("Error fetching wines: ", error);
+        logAndToastError(error, "fetchWines", { title: "Error fetching wines" });
         setWines([]);
     });
 
     return () => unsubscribe();
-  }, [user, isUserLoading]);
+  }, [user, isUserLoading, logAndToastError]);
 
 
   if (isUserLoading) {

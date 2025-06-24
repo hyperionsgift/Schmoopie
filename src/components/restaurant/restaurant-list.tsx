@@ -18,6 +18,7 @@ import { db } from "@/lib/firebase";
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import Image from "next/image";
 import { Avatar, AvatarFallback } from "../ui/avatar";
+import { useErrorLogger } from "@/hooks/use-error-logger";
 
 interface Restaurant {
     id: string;
@@ -27,6 +28,7 @@ interface Restaurant {
     photoUrl?: string;
     createdAt: Timestamp;
     userId: string;
+    visibleTo: string[];
     reviews?: {
         [key: string]: {
             userName: string;
@@ -39,6 +41,7 @@ interface Restaurant {
 export function RestaurantList() {
     const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
     const { user, isLoading: isUserLoading } = useUser();
+    const logAndToastError = useErrorLogger();
 
     useEffect(() => {
         if (isUserLoading || !user) {
@@ -53,12 +56,12 @@ export function RestaurantList() {
             restaurantsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
             setRestaurants(restaurantsData);
         }, (error) => {
-            console.error("Error fetching restaurants: ", error);
+            logAndToastError(error, "fetchRestaurants", { title: "Error fetching restaurants" });
             setRestaurants([]);
         });
 
         return () => unsubscribe();
-    }, [user, isUserLoading]);
+    }, [user, isUserLoading, logAndToastError]);
 
     if (isUserLoading) {
         return (

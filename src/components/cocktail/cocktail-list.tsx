@@ -18,6 +18,7 @@ import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import { Avatar, AvatarFallback } from '../ui/avatar';
+import { useErrorLogger } from '@/hooks/use-error-logger';
 
 interface Cocktail {
     id: string;
@@ -34,11 +35,13 @@ interface Cocktail {
         }
     }
     userId: string;
+    visibleTo: string[];
 }
 
 export function CocktailList() {
   const [cocktails, setCocktails] = useState<Cocktail[]>([]);
   const { user, isLoading: isUserLoading } = useUser();
+  const logAndToastError = useErrorLogger();
 
   useEffect(() => {
     if (isUserLoading || !user) {
@@ -53,12 +56,12 @@ export function CocktailList() {
       cocktailsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
       setCocktails(cocktailsData);
     }, (error) => {
-        console.error("Error fetching cocktails: ", error);
+        logAndToastError(error, "fetchCocktails", { title: "Error fetching cocktails" });
         setCocktails([]);
     });
 
     return () => unsubscribe();
-  }, [user, isUserLoading]);
+  }, [user, isUserLoading, logAndToastError]);
 
   if (isUserLoading) {
     return (

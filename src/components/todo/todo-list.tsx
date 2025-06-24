@@ -31,6 +31,7 @@ export interface Todo {
   completed: boolean;
   addedBy: string;
   createdAt: Timestamp;
+  visibleTo: string[];
 }
 
 interface TodoListProps {

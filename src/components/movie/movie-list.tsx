@@ -10,6 +10,7 @@ export interface Movie {
   title: string;
   addedBy: string;
   createdAt: Timestamp;
+  visibleTo: string[];
 }
 
 interface MovieListProps {
