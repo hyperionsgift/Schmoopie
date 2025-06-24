@@ -12,7 +12,7 @@ import { useUser } from '@/context/user-context';
 import { db, storage } from '@/lib/firebase';
 import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch, serverTimestamp, setDoc, updateDoc, addDoc } from 'firebase/firestore';
 import { deleteObject, ref as storageRef } from 'firebase/storage';
-import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles } from 'lucide-react';
+import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles, PlusCircle } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +38,7 @@ import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { EditDishForm } from '@/components/restaurant/edit-dish-form';
+import { AddDishForm } from '@/components/restaurant/add-dish-form';
 
 
 interface RestaurantDoc {
@@ -95,6 +96,7 @@ export default function RestaurantDetailPage() {
     const [reviewingDish, setReviewingDish] = useState<Dish | null>(null);
     const [editingDish, setEditingDish] = useState<Dish | null>(null);
     const [isReviewingRestaurant, setIsReviewingRestaurant] = useState(false);
+    const [isAddingDish, setIsAddingDish] = useState(false);
 
     const reviewForm = useForm<z.infer<typeof DishReviewSchema>>({
         resolver: zodResolver(DishReviewSchema),
@@ -373,8 +375,12 @@ export default function RestaurantDetailPage() {
                     </Card>
 
                     <Card>
-                        <CardHeader>
+                        <CardHeader className="flex flex-row items-center justify-between">
                             <CardTitle className="flex items-center gap-2"><Utensils className="h-5 w-5 text-primary" /> Our Dishes</CardTitle>
+                             <Button variant="outline" size="sm" onClick={() => setIsAddingDish(true)}>
+                                <PlusCircle className="mr-2 h-4 w-4" />
+                                Add Dish
+                            </Button>
                         </CardHeader>
                         <CardContent className="space-y-4">
                             {dishes.length > 0 ? (
@@ -448,7 +454,7 @@ export default function RestaurantDetailPage() {
                                     </div>
                                 ))
                             ) : (
-                                <p className="text-muted-foreground text-center py-4">No dishes logged yet. Scan a menu to add some!</p>
+                                <p className="text-muted-foreground text-center py-4">No dishes logged yet. Add one or scan a menu!</p>
                             )}
                         </CardContent>
                     </Card>
@@ -597,6 +603,21 @@ export default function RestaurantDetailPage() {
                             onFinished={() => setEditingDish(null)}
                         />
                     )}
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={isAddingDish} onOpenChange={setIsAddingDish}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Add New Dish</DialogTitle>
+                        <DialogDescription>
+                            Manually add a dish you tried at this restaurant.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <AddDishForm 
+                        restaurantId={restaurantId}
+                        onFinished={() => setIsAddingDish(false)}
+                    />
                 </DialogContent>
             </Dialog>
         </main>
