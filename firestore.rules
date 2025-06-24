@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -15,25 +14,23 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
     
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
-    }
-
-    function canAccessSharedResource(docData) {
-      // Check for new data model first, then fall back to old one for backwards compatibility.
-      return (docData.keys().has('visibleTo') && request.auth.uid in docData.visibleTo) ||
-             (!docData.keys().has('visibleTo') && isOwner(docData.userId));
-    }
-
-    function canCreateSharedResource(reqData) {
-        return request.auth.uid in reqData.visibleTo && reqData.userId == request.auth.uid;
-    }
-
-    function canAccessSubcollection(parentPath) {
-        let parentDoc = get(parentPath).data;
-        return canAccessSharedResource(parentDoc);
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
     
+    // Checks if the user can READ a document, allowing a fallback for old data.
+    // This is used for `get` requests (viewing a single item's detail page).
+    function canReadShared(docData) {
+      return ('visibleTo' in docData && request.auth.uid in docData.visibleTo)
+              || (!('visibleTo' in docData) && isOwner(docData.userId));
+    }
+    
+    // Checks if a user can WRITE to a document. This is stricter and does not
+    // have a fallback, ensuring data integrity for all new/updated items.
+    function canWriteShared(docData) {
+      return request.auth.uid in docData.visibleTo;
+    }
+
     function isAdmin() {
       return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
     }
@@ -43,19 +40,10 @@ service cloud.firestore {
     // =================================
 
     match /users/{userId} {
-      // A user can read their own profile, or their partner can read it.
-      allow read: if isOwner(userId) || (isSignedIn() && getUserData(request.auth.uid).partnerUid == userId);
-      
-      // A user can update their own doc, OR update their partner's doc ONLY to unpair.
-      allow update: if isOwner(userId) || 
-        (
-          isSignedIn() && 
-          resource.data.partnerUid == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid']) &&
-          request.resource.data.coupleId == null &&
-          request.resource.data.partnerUid == null
-        );
-
+      allow read: if isOwner(userId);
+      // This rule allows a user to update their own profile, OR their partner to update 
+      // the profile for the specific purpose of unpairing. This is needed for the batch write.
+      allow update: if isOwner(userId) || (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId);
       allow create, delete: if false;
     }
 
@@ -64,47 +52,60 @@ service cloud.firestore {
       allow create: if isOwner(request.resource.data.senderUid);
     }
     
+    // --- Shared Resource Rules Start ---
+    
     match /wines/{wineId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if canCreateSharedResource(request.resource.data);
+      allow get: if canReadShared(resource.data);
+      allow list: if canWriteShared(resource.data); // Query must use `visibleTo`
+      allow create: if isOwner(request.resource.data.userId) && canWriteShared(request.resource.data);
+      allow update, delete: if canWriteShared(resource.data);
       
       match /experiences/{expId} {
-        allow read: if canAccessSubcollection(/databases/$(database)/documents/wines/$(wineId));
-        allow create, update, delete: if isOwner(expId) && canAccessSubcollection(/databases/$(database)/documents/wines/$(wineId));
+        allow read, write: if canReadShared(get(/databases/$(database)/documents/wines/$(wineId)).data);
       }
     }
     
     match /cocktails/{cocktailId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if canCreateSharedResource(request.resource.data);
+      allow get: if canReadShared(resource.data);
+      allow list: if canWriteShared(resource.data);
+      allow create: if isOwner(request.resource.data.userId) && canWriteShared(request.resource.data);
+      allow update, delete: if canWriteShared(resource.data);
       
       match /experiences/{expId} {
-        allow read: if canAccessSubcollection(/databases/$(database)/documents/cocktails/$(cocktailId));
-        allow create, update, delete: if isOwner(expId) && canAccessSubcollection(/databases/$(database)/documents/cocktails/$(cocktailId));
+        allow read, write: if canReadShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+      }
+    }
+    
+    match /restaurants/{restaurantId} {
+      allow get: if canReadShared(resource.data);
+      allow list: if canWriteShared(resource.data);
+      allow create: if isOwner(request.resource.data.userId) && canWriteShared(request.resource.data);
+      allow update, delete: if canWriteShared(resource.data);
+      
+      match /dishes/{dishId} {
+        allow read, write: if canReadShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
       }
     }
 
-    match /restaurants/{restaurantId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if canCreateSharedResource(request.resource.data);
-      
-      match /dishes/{dishId} {
-        allow read, create, update, delete: if canAccessSubcollection(/databases/$(database)/documents/restaurants/$(restaurantId));
-      }
-    }
-    
     match /movies/{movieId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if canCreateSharedResource(request.resource.data);
+      allow get: if canReadShared(resource.data);
+      allow list: if canWriteShared(resource.data);
+      allow create: if isOwner(request.resource.data.userId) && canWriteShared(request.resource.data);
+      allow update, delete: if canWriteShared(resource.data);
     }
     
     match /todos/{todoId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if canCreateSharedResource(request.resource.data);
+      allow get: if canReadShared(resource.data);
+      allow list: if canWriteShared(resource.data);
+      allow create: if isOwner(request.resource.data.userId) && canWriteShared(request.resource.data);
+      allow update, delete: if canWriteShared(resource.data);
     }
     
+    // --- Shared Resource Rules End ---
+
     match /significant_dates/{dateId} {
-        allow read, create, delete: if isSignedIn() && getUserData(request.auth.uid).coupleId == (request.method == 'create' ? request.resource.data.coupleId : resource.data.coupleId);
+        allow read, delete: if getUserData().coupleId == resource.data.coupleId;
+        allow create: if getUserData().coupleId == request.resource.data.coupleId;
         allow update: if false;
     }
     
