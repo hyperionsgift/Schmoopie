@@ -64,7 +64,8 @@ service cloud.firestore {
     
     match /significant_dates/{dateId} {
       // Anyone in the couple can manage these dates.
-      allow read, write: if isSignedIn() && request.resource.data.coupleId != null && isPartOfCouple(request.resource.data.coupleId);
+      allow read: if isSignedIn() && isPartOfCouple(resource.data.coupleId);
+      allow write: if isSignedIn() && isPartOfCouple(request.resource.data.coupleId);
     }
 
     match /wines/{wineId} {
