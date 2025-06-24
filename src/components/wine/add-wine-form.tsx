@@ -274,7 +274,7 @@ export function AddWineForm() {
                      <FormField control={form.control} name="price" render={({ field }) => (
                         <FormItem>
                             <FormLabel>Price (Optional)</FormLabel>
-                            <FormControl><Input type="number" placeholder="e.g., 29.99" step="0.01" {...field} /></FormControl>
+                            <FormControl><Input type="number" placeholder="e.g., 29.99" step="0.01" {...field} value={field.value ?? ''} /></FormControl>
                             <FormMessage />
                         </FormItem>
                     )} />
