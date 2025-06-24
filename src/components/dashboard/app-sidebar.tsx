@@ -14,6 +14,9 @@ import {
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/context/user-context";
+import { useState, useEffect } from "react";
+import { db } from "@/lib/firebase";
+import { collection, query, onSnapshot, limit } from "firebase/firestore";
 
 const navItems = [
   { href: "/dashboard/wines", icon: Wine, label: "Wines" },
@@ -26,8 +29,26 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const { user } = useUser();
+  const [hasNewErrors, setHasNewErrors] = useState(false);
 
   const ADMIN_EMAIL = "hyperions.gift@gmail.com";
+
+  useEffect(() => {
+    if (user?.email !== ADMIN_EMAIL) {
+      setHasNewErrors(false);
+      return;
+    }
+
+    const errorLogsQuery = query(collection(db, 'error_logs'), limit(1));
+    const unsubscribe = onSnapshot(errorLogsQuery, (snapshot) => {
+      setHasNewErrors(!snapshot.empty);
+    }, (error) => {
+      console.error("Failed to check for new error logs:", error);
+      setHasNewErrors(false);
+    });
+
+    return () => unsubscribe();
+  }, [user]);
 
   return (
     <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-background sm:flex">
@@ -75,7 +96,10 @@ export function AppSidebar() {
                         )}
                         >
                         <Bug className="h-4 w-4" />
-                        Error Logs
+                        <span className="flex-1">Error Logs</span>
+                        {hasNewErrors && (
+                            <span className="h-2 w-2 rounded-full bg-destructive" />
+                        )}
                     </Link>
                 )}
             </nav>

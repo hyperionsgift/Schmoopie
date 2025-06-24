@@ -23,7 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { usePathname, useRouter } from 'next/navigation';
 import { cn } from '@/lib/utils';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,8 +35,9 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useUser } from '@/context/user-context';
 import { signOut } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { NotificationBell } from './notification-bell';
+import { collection, query, limit, onSnapshot } from 'firebase/firestore';
 
 
 const navItems = [
@@ -52,8 +53,26 @@ export function AppHeader() {
     const router = useRouter();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const { user } = useUser();
+    const [hasNewErrors, setHasNewErrors] = useState(false);
 
     const ADMIN_EMAIL = "hyperions.gift@gmail.com";
+
+    useEffect(() => {
+        if (user?.email !== ADMIN_EMAIL) {
+          setHasNewErrors(false);
+          return;
+        }
+    
+        const errorLogsQuery = query(collection(db, 'error_logs'), limit(1));
+        const unsubscribe = onSnapshot(errorLogsQuery, (snapshot) => {
+          setHasNewErrors(!snapshot.empty);
+        }, (error) => {
+          console.error("Failed to check for new error logs:", error);
+          setHasNewErrors(false);
+        });
+    
+        return () => unsubscribe();
+    }, [user]);
 
     const handleLogout = async () => {
       try {
@@ -129,7 +148,10 @@ export function AppHeader() {
                                 )}
                             >
                                 <Bug className="h-4 w-4" />
-                                Error Logs
+                                <span className="flex-1">Error Logs</span>
+                                {hasNewErrors && (
+                                    <span className="h-2 w-2 rounded-full bg-destructive" />
+                                )}
                             </Link>
                         )}
                     </nav>
