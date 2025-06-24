@@ -26,7 +26,7 @@ import { Loader2, Camera, X } from "lucide-react";
 import { EditDishSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { useErrorLogger } from "@/hooks/use-error-logger";
-import { DialogFooter } from "../ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 
 interface Dish {
     id: string;
