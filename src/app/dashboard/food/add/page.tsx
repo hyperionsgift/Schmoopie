@@ -1,5 +1,5 @@
 
-import { AddRestaurantForm } from "@/components/restaurant/add-restaurant-form";
+import { AddRestaurantForm } from "@/components/restaurant/create-restaurant-form";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
