@@ -161,14 +161,26 @@ export function AddRestaurantForm() {
             photoUrl = await getDownloadURL(fileRef);
         }
         
-        const docRef = await addDoc(collection(db, "restaurants"), {
-            ...values,
+        const restaurantDocData = {
+            venueName: values.venueName,
+            locationCity: values.locationCity,
+            locationState: values.locationState,
             photoUrl,
             addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
-        });
+            reviews: {
+                [user.uid]: {
+                    userName: user.name || user.email,
+                    rating: values.rating,
+                    notes: values.notes,
+                    updatedAt: serverTimestamp()
+                }
+            }
+        };
+
+        const docRef = await addDoc(collection(db, "restaurants"), restaurantDocData);
         
         if (user.partnerUid) {
             await addDoc(collection(db, "notifications"), {

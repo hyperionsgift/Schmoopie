@@ -24,17 +24,16 @@ import {
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Loader2, Camera, X } from "lucide-react";
-import { RestaurantSchema } from "@/lib/schemas";
+import { EditRestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { useErrorLogger } from "@/hooks/use-error-logger";
-import { Slider } from "../ui/slider";
-import { Textarea } from "../ui/textarea";
 
 export function EditRestaurantForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
 
   const router = useRouter();
   const params = useParams();
@@ -43,14 +42,12 @@ export function EditRestaurantForm() {
   const logAndToastError = useErrorLogger();
   const { user } = useUser();
 
-  const form = useForm<z.infer<typeof RestaurantSchema>>({
-    resolver: zodResolver(RestaurantSchema),
+  const form = useForm<z.infer<typeof EditRestaurantSchema>>({
+    resolver: zodResolver(EditRestaurantSchema),
     defaultValues: {
       venueName: "",
       locationCity: "",
       locationState: "",
-      rating: 3,
-      notes: "",
     },
   });
 
@@ -58,30 +55,35 @@ export function EditRestaurantForm() {
     if (!restaurantId) return;
 
     const fetchRestaurant = async () => {
-      const docRef = doc(db, 'restaurants', restaurantId);
-      const docSnap = await getDoc(docRef);
+      setIsFetching(true);
+      try {
+        const docRef = doc(db, 'restaurants', restaurantId);
+        const docSnap = await getDoc(docRef);
 
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        form.reset({
-          venueName: data.venueName,
-          locationCity: data.locationCity || "",
-          locationState: data.locationState || "",
-          rating: data.rating,
-          notes: data.notes || "",
-        });
-        if (data.photoUrl) {
-          setPhotoPreview(data.photoUrl);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          form.reset({
+            venueName: data.venueName,
+            locationCity: data.locationCity || "",
+            locationState: data.locationState || "",
+          });
+          if (data.photoUrl) {
+            setPhotoPreview(data.photoUrl);
+            setExistingPhotoUrl(data.photoUrl);
+          }
+        } else {
+          toast({ variant: 'destructive', title: 'Restaurant not found' });
+          router.push('/dashboard/food');
         }
-      } else {
-        toast({ variant: 'destructive', title: 'Restaurant not found' });
-        router.push('/dashboard/food');
+      } catch (error) {
+        logAndToastError(error, "fetchRestaurant:edit", { title: 'Failed to load restaurant data.' });
+      } finally {
+        setIsFetching(false);
       }
-      setIsFetching(false);
     };
 
     fetchRestaurant();
-  }, [restaurantId, form, router, toast]);
+  }, [restaurantId, form, router, toast, logAndToastError]);
 
   const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -102,18 +104,22 @@ export function EditRestaurantForm() {
   };
 
 
-  async function onSubmit(values: z.infer<typeof RestaurantSchema>) {
+  async function onSubmit(values: z.infer<typeof EditRestaurantSchema>) {
     if (!user || !restaurantId) return;
     setIsLoading(true);
 
     try {
-        let finalPhotoUrl: string | null = photoPreview;
+        let finalPhotoUrl: string | null = existingPhotoUrl;
 
+        // A new file was uploaded, so upload it and get the new URL
         if (photoFile) {
             const storagePath = `restaurants/${user.uid}/${Date.now()}-${photoFile.name}`;
             const fileRef = ref(storage, storagePath);
             await uploadBytes(fileRef, photoFile);
             finalPhotoUrl = await getDownloadURL(fileRef);
+        } else if (!photoPreview) {
+            // The preview was cleared, meaning we should remove the photo
+            finalPhotoUrl = null;
         }
         
         const restaurantRef = doc(db, "restaurants", restaurantId);
@@ -188,24 +194,8 @@ export function EditRestaurantForm() {
                 )}
               />
             </div>
-             <FormField control={form.control} name="rating" render={({ field }) => (
-                <FormItem>
-                    <FormLabel>Your Rating: {field.value} / 5 ⭐</FormLabel>
-                    <FormControl>
-                        <Slider min={0} max={5} step={0.5} value={[field.value]} onValueChange={(vals) => field.onChange(vals[0])} />
-                    </FormControl>
-                    <FormMessage />
-                </FormItem>
-             )} />
-            <FormField control={form.control} name="notes" render={({ field }) => (
-                <FormItem>
-                    <FormLabel>Notes (Optional)</FormLabel>
-                    <FormControl><Textarea {...field} /></FormControl>
-                    <FormMessage />
-                </FormItem>
-            )} />
              <FormItem>
-              <FormLabel>Photo (Optional)</FormLabel>
+              <FormLabel>Photo</FormLabel>
               <FormControl>
                 <div className="relative flex items-center justify-center w-full h-48 border-2 border-dashed rounded-lg">
                   {!photoPreview && (

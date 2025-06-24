@@ -17,16 +17,23 @@ import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
 import Image from "next/image";
+import { Avatar, AvatarFallback } from "../ui/avatar";
 
 interface Restaurant {
     id: string;
     venueName: string;
     locationCity?: string;
     locationState?: string;
-    rating: number;
     photoUrl?: string;
     createdAt: Timestamp;
     userId: string;
+    reviews?: {
+        [key: string]: {
+            userName: string;
+            rating: number;
+            notes?: string;
+        }
+    }
 }
 
 export function RestaurantList() {
@@ -84,7 +91,7 @@ export function RestaurantList() {
                         <TableHead className="hidden w-[100px] sm:table-cell">Image</TableHead>
                         <TableHead>Restaurant</TableHead>
                         <TableHead>Location</TableHead>
-                        <TableHead>Our Rating</TableHead>
+                        <TableHead>Our Ratings</TableHead>
                         <TableHead className="w-[100px] text-right">Details</TableHead>
                     </TableRow>
                 </TableHeader>
@@ -108,9 +115,24 @@ export function RestaurantList() {
                                 : 'N/A'}
                             </TableCell>
                             <TableCell>
-                                <div className="flex items-center gap-1" title={`${restaurant.rating} out of 5`}>
-                                    <Star className={`h-5 w-5 ${restaurant.rating > 0 ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
-                                    <span>{restaurant.rating.toFixed(1)}</span>
+                                <div className="flex flex-col gap-2">
+                                    {restaurant.reviews && Object.keys(restaurant.reviews).length > 0 ? (
+                                        Object.entries(restaurant.reviews).map(([userId, review]) => (
+                                            <div key={userId} className="flex items-center gap-2">
+                                                <Avatar className="h-6 w-6 text-xs">
+                                                    <AvatarFallback>{(review.userName || '?').charAt(0).toUpperCase()}</AvatarFallback>
+                                                </Avatar>
+                                                <div className="flex items-center gap-1" title={`${review.rating} out of 5 by ${review.userName}`}>
+                                                    {Array.from({ length: 5 }, (_, i) => (
+                                                        <Star key={i} className={`h-4 w-4 ${i < review.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                                    ))}
+                                                    <span className="text-xs font-semibold text-muted-foreground tabular-nums">({review.rating.toFixed(1)})</span>
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <span className='text-muted-foreground text-xs'>No ratings yet</span>
+                                    )}
                                 </div>
                             </TableCell>
                             <TableCell className="text-right">

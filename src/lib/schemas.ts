@@ -68,6 +68,18 @@ export const RestaurantSchema = z.object({
   photo: z.any().optional(),
 });
 
+export const EditRestaurantSchema = z.object({
+    venueName: z.string().min(1, 'Venue name is required'),
+    locationCity: z.string().optional(),
+    locationState: z.string().optional(),
+    photo: z.any().optional(),
+});
+
+export const RestaurantReviewSchema = z.object({
+    rating: z.coerce.number().min(0.5, "Rating must be at least 0.5.").max(5),
+    notes: z.string().optional(),
+});
+
 export const DishReviewSchema = z.object({
     rating: z.coerce.number().min(0.5, "Rating must be at least 0.5.").max(5),
     notes: z.string().optional(),
