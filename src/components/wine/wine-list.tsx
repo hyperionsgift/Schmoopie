@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -47,8 +46,8 @@ export function WineList() {
     }
 
     let winesQuery;
-    if (user.coupleId) {
-        winesQuery = query(collection(db, 'wines'), where('coupleId', '==', user.coupleId));
+    if (user.partnerUid) {
+        winesQuery = query(collection(db, 'wines'), where('userId', 'in', [user.uid, user.partnerUid]));
     } else {
         winesQuery = query(collection(db, 'wines'), where('userId', '==', user.uid));
     }

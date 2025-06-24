@@ -45,21 +45,18 @@ service cloud.firestore {
     }
     
     match /foods/{foodId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
+      allow read, update, delete: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
       allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
     }
 
     match /movies/{movieId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
+      allow read, update, delete: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
       allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
     }
 
     match /todos/{todoId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
+      allow read, update, delete: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
       allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
     }
     
     match /significant_dates/{dateId} {
@@ -69,9 +66,8 @@ service cloud.firestore {
     }
 
     match /wines/{wineId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
+      allow read, update, delete: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
       allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
       
       match /experiences/{experienceId} {
          allow read: if isSignedIn() && (get(/databases/$(database)/documents/wines/$(wineId)).data.coupleId != null && isPartOfCouple(get(/databases/$(database)/documents/wines/$(wineId)).data.coupleId));
@@ -80,9 +76,8 @@ service cloud.firestore {
     }
     
     match /cocktails/{cocktailId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
+      allow read, update, delete: if isSignedIn() && (isOwner(resource.data.userId) || (resource.data.coupleId != null && isPartOfCouple(resource.data.coupleId)));
       allow create: if isSignedIn() && isOwner(request.resource.data.userId);
-      allow update, delete: if isSignedIn() && isOwner(resource.data.userId);
       
       match /experiences/{experienceId} {
          allow read: if isSignedIn() && (get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.coupleId != null && isPartOfCouple(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.coupleId));

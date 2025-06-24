@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -43,8 +42,8 @@ export default function TodosPage() {
     }
     
     let todosQuery;
-    if (user.coupleId) {
-        todosQuery = query(collection(db, 'todos'), where('coupleId', '==', user.coupleId));
+    if (user.partnerUid) {
+        todosQuery = query(collection(db, 'todos'), where('userId', 'in', [user.uid, user.partnerUid]));
     } else {
         todosQuery = query(collection(db, 'todos'), where('userId', '==', user.uid));
     }

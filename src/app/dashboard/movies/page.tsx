@@ -40,10 +40,10 @@ export default function MoviesPage() {
     }
     
     let moviesQuery;
-    if (user.coupleId) {
-        moviesQuery = query(collection(db, 'movies'), where('coupleId', '==', user.coupleId));
+    if (user.partnerUid) {
+      moviesQuery = query(collection(db, 'movies'), where('userId', 'in', [user.uid, user.partnerUid]));
     } else {
-        moviesQuery = query(collection(db, 'movies'), where('userId', '==', user.uid));
+      moviesQuery = query(collection(db, 'movies'), where('userId', '==', user.uid));
     }
 
     const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
@@ -139,5 +139,3 @@ export default function MoviesPage() {
         <MovieList movies={movies} />
       )}
     </main>
-  );
-}

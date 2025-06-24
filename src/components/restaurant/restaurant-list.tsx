@@ -44,8 +44,8 @@ export function RestaurantList() {
         }
 
         let foodsQuery;
-        if (user.coupleId) {
-            foodsQuery = query(collection(db, 'foods'), where('coupleId', '==', user.coupleId));
+        if (user.partnerUid) {
+            foodsQuery = query(collection(db, 'foods'), where('userId', 'in', [user.uid, user.partnerUid]));
         } else {
             foodsQuery = query(collection(db, 'foods'), where('userId', '==', user.uid));
         }
@@ -126,8 +126,4 @@ export function RestaurantList() {
               </TableCell>
             </TableRow>
           ))}
-        </TableBody>
-      </Table>
-    </Card>
-  );
-}
+        </Table
