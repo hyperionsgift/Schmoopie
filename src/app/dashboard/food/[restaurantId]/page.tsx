@@ -28,13 +28,15 @@ import {
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { DishSchema } from '@/lib/schemas';
+import { DishReviewSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { extractMenuItems } from '@/ai/flows/extract-menu-items';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+
 
 interface RestaurantDoc {
     id: string;
@@ -54,9 +56,15 @@ interface Dish {
     id: string;
     name: string;
     description?: string;
-    rating?: number;
-    notes?: string;
     createdAt: Timestamp;
+    reviews?: {
+        [key: string]: {
+            userName: string;
+            rating: number;
+            notes?: string;
+            updatedAt: Timestamp;
+        }
+    }
 }
 
 export default function RestaurantDetailPage() {
@@ -75,23 +83,22 @@ export default function RestaurantDetailPage() {
     const [isAiLoading, setIsAiLoading] = useState(false);
     const [suggestions, setSuggestions] = useState<{name: string, description?: string}[]>([]);
     const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
-    const [editingDish, setEditingDish] = useState<Dish | null>(null);
+    const [reviewingDish, setReviewingDish] = useState<Dish | null>(null);
 
-    const dishForm = useForm<z.infer<typeof DishSchema>>({
-        resolver: zodResolver(DishSchema),
-        defaultValues: { name: "", description: "", rating: 0, notes: "" },
+    const reviewForm = useForm<z.infer<typeof DishReviewSchema>>({
+        resolver: zodResolver(DishReviewSchema),
+        defaultValues: { rating: 3, notes: "" },
     });
 
     useEffect(() => {
-        if (editingDish) {
-            dishForm.reset({
-                name: editingDish.name,
-                description: editingDish.description || "",
-                rating: editingDish.rating || 0,
-                notes: editingDish.notes || "",
+        if (reviewingDish && user) {
+            const currentUserReview = reviewingDish.reviews?.[user.uid];
+            reviewForm.reset({
+                rating: currentUserReview?.rating || 3,
+                notes: currentUserReview?.notes || "",
             });
         }
-    }, [editingDish, dishForm]);
+    }, [reviewingDish, user, reviewForm]);
 
     // Fetch main restaurant document
     useEffect(() => {
@@ -188,6 +195,7 @@ export default function RestaurantDetailPage() {
         try {
             await addDoc(collection(db, "restaurants", restaurant.id, "dishes"), {
                 ...dish,
+                reviews: {},
                 createdAt: serverTimestamp(),
             });
             toast({ title: "Dish Added", description: `"${dish.name}" has been added.` });
@@ -196,15 +204,22 @@ export default function RestaurantDetailPage() {
         }
     };
 
-    const onEditDishSubmit = async (values: z.infer<typeof DishSchema>) => {
-        if (!restaurant || !editingDish) return;
-        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', editingDish.id);
+    const onReviewSubmit = async (values: z.infer<typeof DishReviewSchema>) => {
+        if (!restaurant || !reviewingDish || !user) return;
+        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', reviewingDish.id);
         try {
-            await updateDoc(dishRef, values);
-            toast({ title: "Dish Updated" });
-            setEditingDish(null);
+            await updateDoc(dishRef, {
+                [`reviews.${user.uid}`]: {
+                    userName: user.name || user.email,
+                    rating: values.rating,
+                    notes: values.notes,
+                    updatedAt: serverTimestamp(),
+                }
+            });
+            toast({ title: "Review Saved" });
+            setReviewingDish(null);
         } catch (error) {
-            logAndToastError(error, 'onEditDishSubmit', { title: "Failed to update dish" });
+            logAndToastError(error, 'onReviewSubmit', { title: "Failed to save review" });
         }
     };
 
@@ -245,9 +260,7 @@ export default function RestaurantDetailPage() {
                            <Link href={`/dashboard/food/${restaurant.id}/edit`}><Edit className="h-4 w-4 mr-2" />Edit</Link>
                         </Button>
                         <AlertDialog>
-                            <AlertDialogTrigger asChild>
-                                <Button variant="destructive" size="icon"><Trash2 className="h-4 w-4" /></Button>
-                            </AlertDialogTrigger>
+                            <AlertDialogTrigger asChild><Button variant="destructive" size="icon"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
                             <AlertDialogContent>
                                 <AlertDialogHeader>
                                     <AlertDialogTitle>Delete this restaurant log?</AlertDialogTitle>
@@ -274,25 +287,18 @@ export default function RestaurantDetailPage() {
                         <CardContent className="space-y-4">
                             {dishes.length > 0 ? (
                                 dishes.map(dish => (
-                                    <div key={dish.id} className="group relative flex items-start gap-4 p-4 border rounded-lg bg-muted/25">
-                                        <div className="flex-1">
-                                            <p className="font-semibold">{dish.name}</p>
-                                            {dish.description && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{dish.description}</p>}
-                                            
-                                            {(dish.rating && dish.rating > 0) && (
-                                                <div className="flex items-center gap-1 mt-2" title={`${dish.rating} out of 5`}>
-                                                    {Array.from({ length: 5 }, (_, i) => (
-                                                        <Star key={i} className={`h-5 w-5 ${i < dish.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
-                                                    ))}
-                                                    <span className="ml-1 text-sm font-bold text-muted-foreground">({dish.rating.toFixed(1)})</span>
-                                                </div>
-                                            )}
-                                            {dish.notes && <p className="text-sm text-muted-foreground mt-2 border-l-2 pl-3 italic whitespace-pre-wrap">{dish.notes}</p>}
-                                        </div>
-                                        <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingDish(dish)}><Pencil className="h-4 w-4" /></Button>
-                                            <AlertDialog>
-                                                <AlertDialogTrigger asChild><Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive"><Trash2 className="h-4 w-4" /></Button></AlertDialogTrigger>
+                                    <div key={dish.id} className="group relative flex flex-col gap-4 p-4 border rounded-lg bg-muted/25">
+                                        <div className="flex-1 flex justify-between items-start">
+                                            <div>
+                                                <p className="font-semibold">{dish.name}</p>
+                                                {dish.description && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{dish.description}</p>}
+                                            </div>
+                                             <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                </AlertDialogTrigger>
                                                 <AlertDialogContent>
                                                     <AlertDialogHeader>
                                                         <AlertDialogTitle>Delete "{dish.name}"?</AlertDialogTitle>
@@ -304,6 +310,34 @@ export default function RestaurantDetailPage() {
                                                     </AlertDialogFooter>
                                                 </AlertDialogContent>
                                             </AlertDialog>
+                                        </div>
+                                        
+                                        <div className="space-y-3 w-full">
+                                            {dish.reviews && Object.keys(dish.reviews).length > 0 ? (
+                                                Object.entries(dish.reviews).sort((a,b) => a[0] === user?.uid ? -1 : 1).map(([uid, review]) => (
+                                                    <div key={uid} className="flex items-start gap-3">
+                                                        <Avatar className="h-8 w-8 mt-1"><AvatarFallback>{(review.userName || '?').charAt(0).toUpperCase()}</AvatarFallback></Avatar>
+                                                        <div className="flex-1">
+                                                            <div className="flex items-center gap-1" title={`${review.rating} out of 5`}>
+                                                                {Array.from({ length: 5 }, (_, i) => (
+                                                                    <Star key={i} className={`h-5 w-5 ${i < review.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                                                ))}
+                                                                <span className="ml-1 text-sm font-bold text-muted-foreground">({review.rating.toFixed(1)})</span>
+                                                            </div>
+                                                            {review.notes && <p className="text-sm text-muted-foreground mt-1 border-l-2 pl-3 italic whitespace-pre-wrap">{review.notes}</p>}
+                                                        </div>
+                                                    </div>
+                                                ))
+                                            ) : (
+                                                <p className="text-xs text-muted-foreground">No reviews yet.</p>
+                                            )}
+                                        </div>
+
+                                        <div className="border-t pt-3 flex justify-end">
+                                            <Button variant="outline" size="sm" onClick={() => setReviewingDish(dish)}>
+                                                <Pencil className="mr-2 h-4 w-4" />
+                                                {dish.reviews?.[user?.uid ?? ''] ? "Edit Your Review" : "Add Your Review"}
+                                            </Button>
                                         </div>
                                     </div>
                                 ))
@@ -377,34 +411,20 @@ export default function RestaurantDetailPage() {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={!!editingDish} onOpenChange={(open) => !open && setEditingDish(null)}>
+            <Dialog open={!!reviewingDish} onOpenChange={(open) => !open && setReviewingDish(null)}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Edit Dish</DialogTitle>
-                        <DialogDescription>Update the details for this dish.</DialogDescription>
+                        <DialogTitle>Review: {reviewingDish?.name}</DialogTitle>
+                        <DialogDescription>Rate this dish and add your notes.</DialogDescription>
                     </DialogHeader>
-                    <Form {...dishForm}>
-                        <form onSubmit={dishForm.handleSubmit(onEditDishSubmit)} className="space-y-4 py-4">
-                            <FormField control={dishForm.control} name="name" render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Name</FormLabel>
-                                    <FormControl><Input {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
-                            <FormField control={dishForm.control} name="description" render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Description (Optional)</FormLabel>
-                                    <FormControl><Textarea {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
-                             <FormField control={dishForm.control} name="rating" render={({ field }) => (
+                    <Form {...reviewForm}>
+                        <form onSubmit={reviewForm.handleSubmit(onReviewSubmit)} className="space-y-4 py-4">
+                            <FormField control={reviewForm.control} name="rating" render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Rating: {field.value?.toFixed(1) ?? '0.0'} / 5 ⭐</FormLabel>
                                     <FormControl>
                                         <Slider
-                                            min={0}
+                                            min={0.5}
                                             max={5}
                                             step={0.5}
                                             value={[field.value || 0]}
@@ -414,7 +434,7 @@ export default function RestaurantDetailPage() {
                                     <FormMessage />
                                 </FormItem>
                             )} />
-                            <FormField control={dishForm.control} name="notes" render={({ field }) => (
+                            <FormField control={reviewForm.control} name="notes" render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Notes (Optional)</FormLabel>
                                     <FormControl><Textarea placeholder="What did you think of the dish?" {...field} /></FormControl>
@@ -422,8 +442,8 @@ export default function RestaurantDetailPage() {
                                 </FormItem>
                             )} />
                             <DialogFooter>
-                                <Button type="button" variant="ghost" onClick={() => setEditingDish(null)}>Cancel</Button>
-                                <Button type="submit">Save Changes</Button>
+                                <Button type="button" variant="ghost" onClick={() => setReviewingDish(null)}>Cancel</Button>
+                                <Button type="submit">Save Review</Button>
                             </DialogFooter>
                         </form>
                     </Form>
