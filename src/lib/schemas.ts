@@ -71,6 +71,8 @@ export const RestaurantSchema = z.object({
 export const DishSchema = z.object({
     name: z.string().min(1, 'Dish name is required.'),
     description: z.string().optional(),
+    rating: z.coerce.number().min(0).max(5).optional(),
+    notes: z.string().optional(),
 });
 
 export const MovieSchema = z.object({

@@ -34,6 +34,7 @@ import { useErrorLogger } from '@/hooks/use-error-logger';
 import { extractMenuItems } from '@/ai/flows/extract-menu-items';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Slider } from '@/components/ui/slider';
 
 interface RestaurantDoc {
     id: string;
@@ -53,6 +54,8 @@ interface Dish {
     id: string;
     name: string;
     description?: string;
+    rating?: number;
+    notes?: string;
     createdAt: Timestamp;
 }
 
@@ -76,14 +79,16 @@ export default function RestaurantDetailPage() {
 
     const dishForm = useForm<z.infer<typeof DishSchema>>({
         resolver: zodResolver(DishSchema),
-        defaultValues: { name: "", description: "" },
+        defaultValues: { name: "", description: "", rating: 0, notes: "" },
     });
 
     useEffect(() => {
         if (editingDish) {
             dishForm.reset({
                 name: editingDish.name,
-                description: editingDish.description,
+                description: editingDish.description || "",
+                rating: editingDish.rating || 0,
+                notes: editingDish.notes || "",
             });
         }
     }, [editingDish, dishForm]);
@@ -273,6 +278,16 @@ export default function RestaurantDetailPage() {
                                         <div className="flex-1">
                                             <p className="font-semibold">{dish.name}</p>
                                             {dish.description && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{dish.description}</p>}
+                                            
+                                            {(dish.rating && dish.rating > 0) && (
+                                                <div className="flex items-center gap-1 mt-2" title={`${dish.rating} out of 5`}>
+                                                    {Array.from({ length: 5 }, (_, i) => (
+                                                        <Star key={i} className={`h-5 w-5 ${i < dish.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                                    ))}
+                                                    <span className="ml-1 text-sm font-bold text-muted-foreground">({dish.rating.toFixed(1)})</span>
+                                                </div>
+                                            )}
+                                            {dish.notes && <p className="text-sm text-muted-foreground mt-2 border-l-2 pl-3 italic whitespace-pre-wrap">{dish.notes}</p>}
                                         </div>
                                         <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity">
                                             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setEditingDish(dish)}><Pencil className="h-4 w-4" /></Button>
@@ -381,6 +396,28 @@ export default function RestaurantDetailPage() {
                                 <FormItem>
                                     <FormLabel>Description (Optional)</FormLabel>
                                     <FormControl><Textarea {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                             <FormField control={dishForm.control} name="rating" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Rating: {field.value?.toFixed(1) ?? '0.0'} / 5 ⭐</FormLabel>
+                                    <FormControl>
+                                        <Slider
+                                            min={0}
+                                            max={5}
+                                            step={0.5}
+                                            value={[field.value || 0]}
+                                            onValueChange={(vals) => field.onChange(vals[0])}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                            <FormField control={dishForm.control} name="notes" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Notes (Optional)</FormLabel>
+                                    <FormControl><Textarea placeholder="What did you think of the dish?" {...field} /></FormControl>
                                     <FormMessage />
                                 </FormItem>
                             )} />
