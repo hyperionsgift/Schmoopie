@@ -46,11 +46,12 @@ export function CocktailList() {
       return;
     }
 
-    const uidsToQuery = [user.uid];
-    if (user.partnerUid) {
-        uidsToQuery.push(user.partnerUid);
+    let cocktailsQuery;
+    if (user.coupleId) {
+      cocktailsQuery = query(collection(db, 'cocktails'), where('coupleId', '==', user.coupleId));
+    } else {
+      cocktailsQuery = query(collection(db, 'cocktails'), where('userId', '==', user.uid));
     }
-    const cocktailsQuery = query(collection(db, 'cocktails'), where('userId', 'in', uidsToQuery));
 
     const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
       const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));

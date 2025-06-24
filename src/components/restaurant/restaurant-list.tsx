@@ -24,6 +24,7 @@ interface Food {
     rating: number;
     createdAt: Timestamp;
     userId: string;
+    coupleId?: string;
 }
 
 interface Restaurant {
@@ -42,12 +43,12 @@ export function RestaurantList() {
             return;
         }
 
-        const uidsToQuery = [user.uid];
-        if (user.partnerUid) {
-            uidsToQuery.push(user.partnerUid);
+        let foodsQuery;
+        if (user.coupleId) {
+            foodsQuery = query(collection(db, 'foods'), where('coupleId', '==', user.coupleId));
+        } else {
+            foodsQuery = query(collection(db, 'foods'), where('userId', '==', user.uid));
         }
-
-        const foodsQuery = query(collection(db, 'foods'), where('userId', 'in', uidsToQuery));
 
         const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
             const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
