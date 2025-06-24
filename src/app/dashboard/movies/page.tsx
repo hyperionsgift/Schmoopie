@@ -40,8 +40,8 @@ export default function MoviesPage() {
     }
     
     let moviesQuery;
-    if (user.partnerUid) {
-      moviesQuery = query(collection(db, 'movies'), where('userId', 'in', [user.uid, user.partnerUid]));
+    if (user.coupleId) {
+      moviesQuery = query(collection(db, 'movies'), where('coupleId', '==', user.coupleId));
     } else {
       moviesQuery = query(collection(db, 'movies'), where('userId', '==', user.uid));
     }

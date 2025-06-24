@@ -3,9 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
   
-    // =================================
     // Helper Functions
-    // =================================
     function isSignedIn() {
       return request.auth != null;
     }
@@ -13,103 +11,74 @@ service cloud.firestore {
     function isUser(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
-    
+
+    // Securely get the requesting user's data from the /users collection
     function getUserData() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
 
-    function isOwnerOf(doc) {
-      return isUser(doc.data.userId);
-    }
-    
-    function isPartnerOf(doc) {
+    // Check if the user is part of the couple that owns the document
+    function isPartOfCouple(doc) {
       let userData = getUserData();
-      return isSignedIn() && userData.coupleId != null && userData.coupleId == doc.data.coupleId;
+      // Ensure the user has a coupleId and it's not null before comparing
+      return userData.coupleId != null && userData.coupleId == doc.coupleId;
     }
 
-    function canAccessSharedResource(doc) {
-      return isOwnerOf(doc) || isPartnerOf(doc);
-    }
-    
-    function isAdmin() {
-      return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
-    }
-
-    // =================================
-    // Collection Rules
-    // =================================
-
-    // Users can read/update their own profile.
+    // Rules for the users collection
     match /users/{userId} {
-      allow read, update: if isUser(userId);
-      allow create, delete: if false; // Creation handled by Auth triggers
+      // Users can read their own document
+      allow get: if isUser(userId);
+      // Users can create their own document
+      allow create: if isUser(userId);
+      // Users can update their own document, with some restrictions
+      allow update: if isUser(userId)
+                    && request.resource.data.uid == userId // Cannot change their own UID
+                    && request.resource.data.email == resource.data.email; // Cannot change their email
     }
 
-    // Users can create invites, and sender/recipient can manage them.
-    match /invitations/{inviteId} {
-      allow read, update, delete: if isUser(resource.data.senderUid) || isUser(resource.data.recipientUid);
-      allow create: if isUser(request.resource.data.senderUid);
+    // Rules for the invitations collection
+    match /invitations/{invitationId} {
+      // Sender can create an invitation
+      allow create: if isSignedIn() 
+                    && request.resource.data.senderUid == request.auth.uid;
+      // Recipient or Sender can read the invitation
+      allow get: if isSignedIn() 
+                 && (request.auth.uid == resource.data.recipientUid || request.auth.uid == resource.data.senderUid);
+      // Recipient can update the status (accept/decline)
+      allow update: if isSignedIn() 
+                    && request.auth.uid == resource.data.recipientUid;
+      // Sender can delete a pending invitation
+      allow delete: if isSignedIn() 
+                    && request.auth.uid == resource.data.senderUid;
     }
 
-    // Shared item collections (wines, cocktails, movies, todos)
-    match /wines/{wineId} {
-      allow create: if isOwnerOf(request.resource);
-      allow read, update, delete: if canAccessSharedResource(resource);
+    // Rules for all shared content (Wines, Cocktails, Food, Movies, Todos)
+    match /{collection}/{docId} 
+          where collection in ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'significant_dates'] {
+        
+        // Allow read/write if the user is the direct owner OR part of the couple
+        allow read, write: if isUser(resource.data.userId) || isPartOfCouple(resource.data);
+    }
+    
+    // Rules for subcollections
+    match /{collection}/{docId}/experiences/{experienceId} where collection in ['wines', 'cocktails'] {
+        allow read, write: if isPartOfCouple(get(/databases/$(database)/documents/$(collection)/$(docId)).data) || isUser(get(/databases/$(database)/documents/$(collection)/$(docId)).data.userId);
+    }
 
-      match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/wines/$(wineId)));
-        allow create, update: if isUser(expId) && isOwnerOf(request.resource);
-        allow delete: if false;
-      }
+    match /restaurants/{restaurantId}/dishes/{dishId} {
+        allow read, write: if isPartOfCouple(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data) || isUser(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.userId);
     }
     
-    match /cocktails/{cocktailId} {
-      allow create: if isOwnerOf(request.resource);
-      allow read, update, delete: if canAccessSharedResource(resource);
-
-      match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
-        allow create, update: if isUser(expId) && isOwnerOf(request.resource);
-        allow delete: if false;
-      }
-    }
-    
-    match /movies/{movieId} {
-      allow create: if isOwnerOf(request.resource);
-      allow read, delete: if canAccessSharedResource(resource);
-      allow update: if isOwnerOf(resource); // Only owner can update movie
-    }
-    
-    match /todos/{todoId} {
-      allow create: if isOwnerOf(request.resource);
-      allow read, update, delete: if canAccessSharedResource(resource);
-    }
-    
-    // Restaurants have nested dishes
-    match /restaurants/{restaurantId} {
-      allow create: if isOwnerOf(request.resource);
-      allow read, update, delete: if canAccessSharedResource(resource);
-
-      match /dishes/{dishId} {
-        allow read, create, update, delete: if canAccessSharedResource(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
-      }
-    }
-    
-    // Significant Dates are only accessible by partners
-    match /significant_dates/{dateId} {
-        allow read, create, delete: if isPartnerOf(request.resource) || isPartnerOf(resource);
-        allow update: if false;
-    }
-    
-    // Notifications are write-only by backend, readable by recipient
+    // Rules for notifications
     match /notifications/{notificationId} {
-      allow read: if isUser(resource.data.recipientUid);
-      allow create, update, delete: if false;
+        allow read, update, delete: if isUser(resource.data.recipientUid);
+        allow create: if isSignedIn();
     }
     
-    // Error logs are admin-only
+    // Rules for error logs
     match /error_logs/{logId} {
-      allow read, write: if isAdmin();
+        allow create: if true; // Allow any client to log errors
+        allow read, write, delete: if getUserData().email == "hyperions.gift@gmail.com"; // Admin only
     }
   }
 }

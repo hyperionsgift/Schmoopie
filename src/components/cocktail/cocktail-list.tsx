@@ -46,8 +46,8 @@ export function CocktailList() {
     }
 
     let cocktailsQuery;
-    if (user.partnerUid) {
-      cocktailsQuery = query(collection(db, 'cocktails'), where('userId', 'in', [user.uid, user.partnerUid]));
+    if (user.coupleId) {
+      cocktailsQuery = query(collection(db, 'cocktails'), where('coupleId', '==', user.coupleId));
     } else {
       cocktailsQuery = query(collection(db, 'cocktails'), where('userId', '==', user.uid));
     }

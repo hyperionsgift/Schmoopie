@@ -43,8 +43,8 @@ export default function TodosPage() {
     }
     
     let todosQuery;
-    if (user.partnerUid) {
-        todosQuery = query(collection(db, 'todos'), where('userId', 'in', [user.uid, user.partnerUid]));
+    if (user.coupleId) {
+        todosQuery = query(collection(db, 'todos'), where('coupleId', '==', user.coupleId));
     } else {
         todosQuery = query(collection(db, 'todos'), where('userId', '==', user.uid));
     }
