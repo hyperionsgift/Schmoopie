@@ -32,7 +32,7 @@ import { DishSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { extractMenuItems } from '@/ai/flows/extract-menu-items';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 
 interface RestaurantDoc {
