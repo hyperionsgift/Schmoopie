@@ -46,6 +46,7 @@ import {
   limit,
   deleteDoc,
   type Timestamp,
+  getDoc,
 } from 'firebase/firestore';
 import { useRouter } from 'next/navigation';
 import {
@@ -71,7 +72,7 @@ type Invitation = {
   senderUid: string;
   senderName: string;
   recipientEmail: string;
-  recipientUid: string;
+  recipientUid: string | null;
   status: 'pending' | 'accepted' | 'declined';
 };
 
@@ -175,23 +176,35 @@ export default function AccountPage() {
   }, [user, logAndToastError]);
 
   useEffect(() => {
-    if (user?.uid && !user.partnerUid) {
+    if (user?.email && !user.partnerUid) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
-        where('recipientUid', '==', user.uid),
+        where('recipientEmail', '==', user.email.toLowerCase()),
         where('status', '==', 'pending'),
         limit(1)
       );
-      const unsubscribe = onSnapshot(receivedInvitesQuery, (snapshot) => {
+
+      const unsubscribe = onSnapshot(receivedInvitesQuery, async (snapshot) => {
         if (!snapshot.empty) {
-          const data = { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
+          const invDoc = snapshot.docs[0];
+          const data = { id: invDoc.id, ...invDoc.data() } as Invitation;
+
+          if (user.uid && !data.recipientUid) {
+            try {
+              await updateDoc(doc(db, 'invitations', invDoc.id), { recipientUid: user.uid });
+              data.recipientUid = user.uid; 
+            } catch (updateError) {
+              logAndToastError(updateError, 'claimInvitation', { title: 'Error Claiming Invitation' });
+            }
+          }
+          
           setReceivedInvitation(data);
         } else {
           setReceivedInvitation(null);
         }
       }, (error) => {
         console.error("Error fetching received invitations:", error);
-        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations", description: "This could be a permissions issue. Please check your security rules and that your query is indexed." });
+        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations" });
       });
       return () => unsubscribe();
     } else {
@@ -235,35 +248,18 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
       return;
     }
-    if (values.email === user.email) {
+    if (values.email.toLowerCase() === user.email.toLowerCase()) {
       toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
       return;
     }
     setIsInviteLoading(true);
     
     try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('email', '==', values.email), limit(1));
-      const querySnapshot = await getDocs(q);
-
-      if (querySnapshot.empty) {
-        toast({ variant: 'destructive', title: 'User not found', description: 'No user exists with that email address.' });
-        setIsInviteLoading(false);
-        return;
-      }
-      
-      const recipient = querySnapshot.docs[0].data() as User;
-      if (recipient.partnerUid) {
-        toast({ variant: 'destructive', title: 'User already paired', description: 'This user is already in a partnership.' });
-        setIsInviteLoading(false);
-        return;
-      }
-      
       await addDoc(collection(db, 'invitations'), {
         senderUid: user.uid,
         senderName: user.name,
-        recipientEmail: values.email,
-        recipientUid: recipient.uid,
+        recipientEmail: values.email.toLowerCase(),
+        recipientUid: null, 
         status: 'pending',
         createdAt: serverTimestamp(),
       });
@@ -274,7 +270,7 @@ export default function AccountPage() {
       });
       invitationForm.reset();
     } catch (error) {
-      logAndToastError(error, 'onInviteSubmit', { title: 'Failed to send invitation', description: "This is often due to a security rule. Please ensure your Firestore security rules allow creating documents in the 'invitations' collection." });
+      logAndToastError(error, 'onInviteSubmit', { title: 'Failed to send invitation', description: "This could be due to a network issue or security rules." });
     } finally {
       setIsInviteLoading(false);
     }
@@ -342,30 +338,37 @@ export default function AccountPage() {
   };
   
   const handleAcceptInvitation = async () => {
-    if (!user || !receivedInvitation) return;
+    if (!user || !receivedInvitation || !receivedInvitation.recipientUid) return;
 
-    if (user?.partnerUid) {
+    if (user.partnerUid) {
         toast({ variant: 'destructive', title: 'Already Paired', description: 'You are already paired with someone.' });
         return;
     }
 
     setIsAccepting(true);
-
     try {
-        const coupleId = doc(collection(db, "couples")).id;
         const partnerUid = receivedInvitation.senderUid;
+        
+        const partnerDocRef = doc(db, 'users', partnerUid);
+        const partnerDocSnap = await getDoc(partnerDocRef);
+
+        if (!partnerDocSnap.exists() || partnerDocSnap.data().partnerUid) {
+            toast({ variant: 'destructive', title: 'Invitation No Longer Valid', description: 'The sender is already paired with someone else.' });
+            await deleteDoc(doc(db, 'invitations', receivedInvitation.id));
+            setIsAccepting(false);
+            return;
+        }
+
+        const coupleId = doc(collection(db, "couples")).id;
         
         const batch = writeBatch(db);
 
-        // Update sender's user document
         const senderRef = doc(db, "users", partnerUid);
         batch.update(senderRef, { coupleId, partnerUid: user.uid });
 
-        // Update current user's document
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
 
-        // Update invitation status to accepted
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
         
@@ -373,13 +376,9 @@ export default function AccountPage() {
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
     } catch (error) {
-        console.error(
-            "Detailed error accepting invitation. This is likely a Firestore Security Rules violation. Ensure your rules allow the following updates in a single transaction: 1. Update sender's user doc. 2. Update recipient's user doc. 3. Update the invitation doc.",
-            error
-        );
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
-          description: "There was a problem finalizing the pairing process. This is usually due to a security rule violation. Please check the logs."
+          description: "There was a problem finalizing the pairing process. This could be a permission issue or a network problem."
         });
     } finally {
         setIsAccepting(false);
@@ -419,11 +418,9 @@ export default function AccountPage() {
     try {
         const batch = writeBatch(db);
         
-        // Unpair current user
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId: null, partnerUid: null });
 
-        // Unpair partner, if they exist
         if (user.partnerUid) {
             const partnerRef = doc(db, "users", user.partnerUid);
             batch.update(partnerRef, { coupleId: null, partnerUid: null });
@@ -480,7 +477,6 @@ export default function AccountPage() {
       return;
     }
     
-    // Use a native confirm dialog for simplicity and robustness
     const confirmed = window.confirm("Are you absolutely sure? This action cannot be undone. This will permanently delete your account and all associated data.");
     if (!confirmed) {
         return;
