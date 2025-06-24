@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -45,12 +46,7 @@ export function CocktailList() {
       return;
     }
 
-    let cocktailsQuery;
-    if (user.coupleId) {
-      cocktailsQuery = query(collection(db, 'cocktails'), where('coupleId', '==', user.coupleId));
-    } else {
-      cocktailsQuery = query(collection(db, 'cocktails'), where('userId', '==', user.uid));
-    }
+    const cocktailsQuery = query(collection(db, 'cocktails'), where('visibleTo', 'array-contains', user.uid));
 
     const unsubscribe = onSnapshot(cocktailsQuery, (snapshot) => {
       const cocktailsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Cocktail));

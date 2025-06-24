@@ -116,7 +116,8 @@ export function AddWineForm() {
             toast({ description: "Photo uploaded successfully." });
         }
         
-        // 1. Create the main wine document first
+        const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+
         const wineDocData = {
             wineName: values.wineName,
             winery: values.winery,
@@ -126,6 +127,7 @@ export function AddWineForm() {
             addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
+            visibleTo,
             createdAt: serverTimestamp(),
             ratingsSummary: {
                 [user.uid]: {
@@ -136,7 +138,6 @@ export function AddWineForm() {
         };
         const wineRef = await addDoc(collection(db, "wines"), wineDocData);
 
-        // 2. Then, create the experience sub-document
         const experienceRef = doc(db, "wines", wineRef.id, "experiences", user.uid);
         await setDoc(experienceRef, {
             rating: values.rating,

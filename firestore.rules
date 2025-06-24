@@ -1,45 +1,18 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
+  
     // =================================
     // Helper Functions
     // =================================
-
     function isSignedIn() {
       return request.auth != null;
     }
 
     function isUser(userId) {
       return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function isOwner(docData) {
-      return isUser(docData.userId);
-    }
-    
-    function isPartner(docData) {
-      return isSignedIn() 
-             && getUserData().coupleId != null 
-             && getUserData().coupleId == docData.coupleId;
-    }
-
-    function canAccessSharedResource(docData) {
-      return isOwner(docData) || isPartner(docData);
-    }
-
-    function isCreatingValidSharedResource() {
-      return isOwner(request.resource.data) && request.resource.data.coupleId == getUserData().coupleId;
-    }
-    
-    function isAdmin() {
-      // Check the email from the user's document in Firestore, not the auth token, for consistency.
-      return isSignedIn() && getUserData().email == "hyperions.gift@gmail.com";
     }
 
     // =================================
@@ -55,54 +28,56 @@ service cloud.firestore {
       allow read, update, delete: if isUser(resource.data.senderUid) || isUser(resource.data.recipientUid);
       allow create: if isUser(request.resource.data.senderUid);
     }
-
+    
     // --- Shared Resource Rules ---
+    // The `visibleTo` array contains UIDs of users who can see the doc.
+    // This works for both single users and paired users.
     match /wines/{wineId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if isCreatingValidSharedResource();
-      
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo && isUser(request.resource.data.userId);
+
       match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/wines/$(wineId)).data);
-        allow create, update: if isUser(expId);
+        allow read: if request.auth.uid in get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo;
+        allow create, update: if isUser(expId) && request.auth.uid in get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo;
         allow delete: if false;
       }
     }
     
     match /cocktails/{cocktailId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if isCreatingValidSharedResource();
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo && isUser(request.resource.data.userId);
 
       match /experiences/{expId} {
-        allow read: if canAccessSharedResource(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
-        allow create, update: if isUser(expId);
+        allow read: if request.auth.uid in get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo;
+        allow create, update: if isUser(expId) && request.auth.uid in get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo;
         allow delete: if false;
       }
     }
     
     match /restaurants/{restaurantId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if isCreatingValidSharedResource();
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo && isUser(request.resource.data.userId);
 
       match /dishes/{dishId} {
-        allow read, create, update, delete: if canAccessSharedResource(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+        allow read, create, update, delete: if request.auth.uid in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
       }
     }
 
     match /movies/{movieId} {
-      allow read, delete: if canAccessSharedResource(resource.data);
-      allow create: if isCreatingValidSharedResource();
-      allow update: if isOwner(resource.data);
+      allow read, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo && isUser(request.resource.data.userId);
+      allow update: if isUser(resource.data.userId);
     }
     
     match /todos/{todoId} {
-      allow read, update, delete: if canAccessSharedResource(resource.data);
-      allow create: if isCreatingValidSharedResource();
+      allow read, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo && isUser(request.resource.data.userId);
     }
     
     match /significant_dates/{dateId} {
-        allow read, delete: if isPartner(resource.data);
-        allow create: if isPartner(request.resource.data);
-        allow update: if false;
+      allow read, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo;
+      allow update: if false;
     }
     
     match /notifications/{notificationId} {
@@ -111,7 +86,11 @@ service cloud.firestore {
     }
     
     match /error_logs/{logId} {
-      allow read, write: if isAdmin();
+      // Allow create by anyone so errors can be logged before user signs in
+      allow create: if true;
+      // Only admins can read/delete
+      allow read, delete: if isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
+      allow update: if false;
     }
   }
 }

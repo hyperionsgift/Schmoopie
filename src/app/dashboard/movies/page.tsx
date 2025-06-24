@@ -39,12 +39,7 @@ export default function MoviesPage() {
       return;
     }
     
-    let moviesQuery;
-    if (user.coupleId) {
-      moviesQuery = query(collection(db, 'movies'), where('coupleId', '==', user.coupleId));
-    } else {
-      moviesQuery = query(collection(db, 'movies'), where('userId', '==', user.uid));
-    }
+    const moviesQuery = query(collection(db, 'movies'), where('visibleTo', 'array-contains', user.uid));
 
     const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
       const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
@@ -67,11 +62,13 @@ export default function MoviesPage() {
     setIsSubmitting(true);
     
     try {
+        const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
         await addDoc(collection(db, "movies"), {
             title: values.title,
             addedBy: user.name || "Anonymous",
             userId: user.uid,
             coupleId: user.coupleId, 
+            visibleTo,
             createdAt: serverTimestamp(),
         });
         

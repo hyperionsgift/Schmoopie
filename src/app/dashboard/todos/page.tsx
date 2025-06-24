@@ -42,12 +42,7 @@ export default function TodosPage() {
         return;
     }
     
-    let todosQuery;
-    if (user.coupleId) {
-        todosQuery = query(collection(db, 'todos'), where('coupleId', '==', user.coupleId));
-    } else {
-        todosQuery = query(collection(db, 'todos'), where('userId', '==', user.uid));
-    }
+    const todosQuery = query(collection(db, 'todos'), where('visibleTo', 'array-contains', user.uid));
 
     const unsubscribe = onSnapshot(todosQuery, (snapshot) => {
       const todosData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Todo));
@@ -68,12 +63,14 @@ export default function TodosPage() {
     setIsSubmitting(true);
     
     try {
+      const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
       await addDoc(collection(db, "todos"), {
         task: values.task,
         completed: false,
         addedBy: user.name || "Anonymous",
         userId: user.uid,
         coupleId: user.coupleId, 
+        visibleTo,
         createdAt: serverTimestamp(),
       });
 

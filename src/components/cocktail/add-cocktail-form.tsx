@@ -155,6 +155,8 @@ export function AddCocktailForm() {
             toast({ description: "Photo uploaded successfully." });
         }
 
+        const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+
         const cocktailDocData = {
             cocktailName: values.cocktailName,
             venueName: values.venueName,
@@ -164,6 +166,7 @@ export function AddCocktailForm() {
             addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
+            visibleTo,
             createdAt: serverTimestamp(),
             ratingsSummary: {
                 [user.uid]: {

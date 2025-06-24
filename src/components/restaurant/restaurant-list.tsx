@@ -46,12 +46,7 @@ export function RestaurantList() {
             return;
         }
 
-        let restaurantsQuery;
-        if (user.coupleId) {
-            restaurantsQuery = query(collection(db, 'restaurants'), where('coupleId', '==', user.coupleId));
-        } else {
-            restaurantsQuery = query(collection(db, 'restaurants'), where('userId', '==', user.uid));
-        }
+        const restaurantsQuery = query(collection(db, 'restaurants'), where('visibleTo', 'array-contains', user.uid));
 
         const unsubscribe = onSnapshot(restaurantsQuery, (snapshot) => {
             const restaurantsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Restaurant));

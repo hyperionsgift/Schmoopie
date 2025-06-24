@@ -161,6 +161,8 @@ export function AddRestaurantForm() {
             photoUrl = await getDownloadURL(fileRef);
         }
         
+        const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+        
         const restaurantDocData = {
             venueName: values.venueName,
             locationCity: values.locationCity,
@@ -169,6 +171,7 @@ export function AddRestaurantForm() {
             addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId,
+            visibleTo,
             createdAt: serverTimestamp(),
             reviews: {
                 [user.uid]: {
