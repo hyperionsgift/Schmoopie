@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, orderBy, writeBatch, doc, type Timestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, writeBatch, doc, type Timestamp } from 'firebase/firestore';
 import { Bell, Wine, GlassWater, Utensils, Film, ListTodo } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
@@ -46,12 +46,13 @@ export function NotificationBell() {
 
         const q = query(
             collection(db, 'notifications'),
-            where('recipientUid', '==', user.uid),
-            orderBy('createdAt', 'desc')
+            where('recipientUid', '==', user.uid)
         );
 
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const notifs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Notification));
+            // Sort notifications on the client-side to avoid needing a composite index
+            notifs.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
             setNotifications(notifs);
         }, (error) => {
             logAndToastError(error, "fetchNotifications", { title: 'Failed to fetch notifications' });
