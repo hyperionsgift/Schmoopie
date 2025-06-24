@@ -1,3 +1,4 @@
+
 import {
   Card,
   CardContent,
@@ -22,7 +23,7 @@ const dashboardItems = [
     description: 'Remember every cocktail and conversation.',
   },
   {
-    href: '/dashboard/food',
+    href: '/dashboard/restaurants',
     icon: Utensils,
     title: 'Restaurant Log',
     description: 'A diary of your culinary adventures together.',

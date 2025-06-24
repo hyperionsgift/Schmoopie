@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -75,7 +76,7 @@ service cloud.firestore {
       }
     }
 
-    match /foods/{foodId} {
+    match /restaurants/{restaurantId} {
       allow read: if canAccessSharedItem(resource.data);
       allow write: if canAccessSharedItem(request.resource.data);
     }

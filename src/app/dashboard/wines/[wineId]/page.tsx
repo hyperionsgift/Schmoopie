@@ -38,6 +38,7 @@ interface WineDoc {
     wineName: string;
     winery: string;
     vintage: string;
+    price?: number;
     photoUrl?: string;
     createdAt: Timestamp;
     addedBy: string;
@@ -224,6 +225,11 @@ export default function WineDetailPage() {
                 <div className="flex-1">
                     <h1 className="font-headline text-3xl font-bold tracking-tight">{wine.wineName}</h1>
                     <p className="text-lg text-muted-foreground">{wine.winery} - {wine.vintage}</p>
+                    {wine.price && (
+                        <p className="text-sm text-muted-foreground -mt-1">
+                            ${wine.price.toFixed(2)}
+                        </p>
+                    )}
                 </div>
                 { canDelete && (
                     <AlertDialog>

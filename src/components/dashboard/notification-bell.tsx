@@ -17,7 +17,7 @@ import { ScrollArea } from '../ui/scroll-area';
 interface Notification {
     id: string;
     senderName: string;
-    type: 'wine' | 'cocktail' | 'food' | 'movie' | 'todo';
+    type: 'wine' | 'cocktail' | 'movie' | 'todo' | 'restaurant';
     message: string;
     link: string;
     isRead: boolean;
@@ -27,7 +27,7 @@ interface Notification {
 const typeIcons = {
     wine: Wine,
     cocktail: GlassWater,
-    food: Utensils,
+    restaurant: Utensils,
     movie: Film,
     todo: ListTodo,
 };

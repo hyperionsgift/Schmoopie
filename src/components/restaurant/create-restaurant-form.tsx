@@ -6,6 +6,12 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Image from "next/image";
+import { useUser } from "@/context/user-context";
+import { db, storage } from "@/lib/firebase";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -17,27 +23,35 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, MapPin, Sparkles } from "lucide-react";
-import { CreateRestaurantSchema } from "@/lib/schemas";
+import { Loader2, MapPin, Sparkles, Camera, X } from "lucide-react";
+import { RestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
 import { getRestaurantLocation } from "@/ai/flows/get-restaurant-location";
 import { useErrorLogger } from "@/hooks/use-error-logger";
+import { Slider } from "../ui/slider";
+import { Textarea } from "../ui/textarea";
 
-export function CreateRestaurantForm() {
+export function AddRestaurantForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
   const [isAiLocationLoading, setIsAiLocationLoading] = useState(false);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+
   const router = useRouter();
   const { toast } = useToast();
   const logAndToastError = useErrorLogger();
+  const { user } = useUser();
 
-  const form = useForm<z.infer<typeof CreateRestaurantSchema>>({
-    resolver: zodResolver(CreateRestaurantSchema),
+  const form = useForm<z.infer<typeof RestaurantSchema>>({
+    resolver: zodResolver(RestaurantSchema),
     defaultValues: {
       venueName: "",
       locationCity: "",
       locationState: "",
+      rating: 3,
+      notes: "",
     },
   });
 
@@ -112,15 +126,58 @@ export function CreateRestaurantForm() {
     }
   }
 
-  function onSubmit(values: z.infer<typeof CreateRestaurantSchema>) {
-    setIsLoading(true);
-    const encodedVenueName = encodeURIComponent(values.venueName);
-    const searchParams = new URLSearchParams();
-    if (values.locationCity) searchParams.append("city", values.locationCity);
-    if (values.locationState) searchParams.append("state", values.locationState);
+  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
 
-    const queryString = searchParams.toString();
-    router.push(`/dashboard/restaurants/${encodedVenueName}/add${queryString ? `?${queryString}` : ''}`);
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = () => setPhotoPreview(reader.result as string);
+    reader.onerror = (error) => logAndToastError(error, "handlePhotoUpload", { title: "File Error" });
+  };
+  
+  const clearPhoto = () => {
+    setPhotoPreview(null);
+    setPhotoFile(null);
+    const fileInput = document.getElementById('photo-upload') as HTMLInputElement;
+    if (fileInput) fileInput.value = '';
+  };
+
+
+  async function onSubmit(values: z.infer<typeof RestaurantSchema>) {
+    if (!user) {
+        toast({ variant: "destructive", title: "You must be logged in to add a restaurant." });
+        return;
+    }
+    setIsLoading(true);
+
+    try {
+        let photoUrl: string | null = null;
+        if (photoFile) {
+            const storagePath = `restaurants/${user.uid}/${Date.now()}-${photoFile.name}`;
+            const fileRef = ref(storage, storagePath);
+            await uploadBytes(fileRef, photoFile);
+            photoUrl = await getDownloadURL(fileRef);
+        }
+        
+        await addDoc(collection(db, "restaurants"), {
+            ...values,
+            photoUrl,
+            addedBy: user.name || user.email,
+            userId: user.uid,
+            coupleId: user.coupleId,
+            createdAt: serverTimestamp(),
+        });
+
+        toast({ title: "Restaurant Added!", description: `${values.venueName} has been logged.` });
+        router.push("/dashboard/restaurants");
+
+    } catch (error) {
+        logAndToastError(error, "onSubmit:addRestaurant", { title: "Error Adding Restaurant" });
+    } finally {
+        setIsLoading(false);
+    }
   }
 
   return (
@@ -130,7 +187,7 @@ export function CreateRestaurantForm() {
           <CardHeader>
             <CardTitle>Restaurant Details</CardTitle>
             <CardDescription>
-              First, let's get the restaurant's information. You'll add the first dish on the next step.
+              Log a new restaurant you and your partner visited.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -188,12 +245,54 @@ export function CreateRestaurantForm() {
                 )}
               />
             </div>
+             <FormField control={form.control} name="rating" render={({ field }) => (
+                <FormItem>
+                    <FormLabel>Your Rating: {field.value} / 5 ⭐</FormLabel>
+                    <FormControl>
+                        <Slider min={0} max={5} step={0.5} value={[field.value]} onValueChange={(vals) => field.onChange(vals[0])} />
+                    </FormControl>
+                    <FormMessage />
+                </FormItem>
+             )} />
+            <FormField control={form.control} name="notes" render={({ field }) => (
+                <FormItem>
+                    <FormLabel>Notes (Optional)</FormLabel>
+                    <FormControl><Textarea placeholder="What did you think of the place?" {...field} /></FormControl>
+                    <FormMessage />
+                </FormItem>
+            )} />
+             <FormItem>
+              <FormLabel>Photo (Optional)</FormLabel>
+              <FormControl>
+                <div className="relative flex items-center justify-center w-full h-48 border-2 border-dashed rounded-lg">
+                  {!photoPreview && (
+                    <div className="text-center">
+                      <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
+                        <Button asChild variant="link" className="mt-2">
+                        <label htmlFor="photo-upload">
+                            Upload Photo
+                            <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
+                        </label>
+                        </Button>
+                    </div>
+                  )}
+                  {photoPreview && (
+                    <>
+                      <Image src={photoPreview} alt="Restaurant preview" fill className="object-contain rounded-lg p-2" />
+                        <Button type="button" variant="destructive" size="icon" className="absolute -top-3 -right-3 h-7 w-7 rounded-full" onClick={clearPhoto}>
+                          <X className="h-4 w-4" />
+                        </Button>
+                    </>
+                  )}
+                </div>
+              </FormControl>
+            </FormItem>
           </CardContent>
         </Card>
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => router.push('/dashboard/food')}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={() => router.push('/dashboard/restaurants')}>Cancel</Button>
           <Button type="submit" disabled={isLoading || isLocationLoading || isAiLocationLoading}>
-            {isLoading || isLocationLoading || isAiLocationLoading ? <Loader2 className="animate-spin" /> : "Next: Add Dish"}
+            {isLoading || isLocationLoading || isAiLocationLoading ? <Loader2 className="animate-spin" /> : "Save Restaurant"}
           </Button>
         </div>
       </form>

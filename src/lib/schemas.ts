@@ -33,6 +33,7 @@ export const WineSchema = z.object({
   vintage: z.string().refine(val => val === '' || /^\d{4}$/.test(val), {
     message: "Vintage must be a 4-digit year",
   }).optional(),
+  price: z.coerce.number().min(0, "Price must be a valid number.").optional(),
   rating: z.coerce.number().min(0, "A rating is required.").max(5),
   notes: z.string().optional(),
   photo: z.any().optional(), // for file upload
@@ -58,27 +59,13 @@ export const CocktailExperienceSchema = z.object({
   notes: z.string().optional(),
 });
 
-export const FoodSchema = z.object({
-  dishName: z.string().min(1, 'Dish name is required'),
+export const RestaurantSchema = z.object({
   venueName: z.string().min(1, 'Venue name is required'),
   locationCity: z.string().optional(),
   locationState: z.string().optional(),
   rating: z.coerce.number().min(0).max(5).default(0),
-  menuDescription: z.string().optional(),
   notes: z.string().optional(),
   photo: z.any().optional(),
-});
-
-export const EditFoodExperienceSchema = z.object({
-  rating: z.coerce.number().min(0).max(5).default(0),
-  notes: z.string().optional(),
-  photo: z.any().optional(),
-});
-
-export const CreateRestaurantSchema = z.object({
-  venueName: z.string().min(1, 'Venue name is required'),
-  locationCity: z.string().optional(),
-  locationState: z.string().optional(),
 });
 
 export const MovieSchema = z.object({

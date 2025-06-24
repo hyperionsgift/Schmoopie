@@ -11,123 +11,111 @@ import {
 } from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ChevronRight, Utensils, Loader2 } from "lucide-react";
+import { ChevronRight, Utensils, Loader2, Star } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
 import { collection, query, where, onSnapshot, type Timestamp } from 'firebase/firestore';
-
-interface Food {
-    id: string;
-    dishName: string;
-    venueName: string;
-    rating: number;
-    createdAt: Timestamp;
-    userId: string;
-    coupleId?: string;
-}
+import Image from "next/image";
 
 interface Restaurant {
-    name: string;
-    averageRating: number;
-    dishCount: number;
+    id: string;
+    venueName: string;
+    locationCity?: string;
+    locationState?: string;
+    rating: number;
+    photoUrl?: string;
+    createdAt: Timestamp;
+    userId: string;
 }
 
 export function RestaurantList() {
-    const [foodItems, setFoodItems] = useState<Food[]>([]);
+    const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
     const { user, isLoading: isUserLoading } = useUser();
 
     useEffect(() => {
         if (isUserLoading || !user) {
-            if (!isUserLoading) setFoodItems([]);
+            if (!isUserLoading) setRestaurants([]);
             return;
         }
 
-        let foodsQuery;
+        let restaurantsQuery;
         if (user.partnerUid) {
-            foodsQuery = query(collection(db, 'foods'), where('userId', 'in', [user.uid, user.partnerUid]));
+            restaurantsQuery = query(collection(db, 'restaurants'), where('userId', 'in', [user.uid, user.partnerUid]));
         } else {
-            foodsQuery = query(collection(db, 'foods'), where('userId', '==', user.uid));
+            restaurantsQuery = query(collection(db, 'restaurants'), where('userId', '==', user.uid));
         }
 
-        const unsubscribe = onSnapshot(foodsQuery, (snapshot) => {
-            const foodsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
-            setFoodItems(foodsData);
+        const unsubscribe = onSnapshot(restaurantsQuery, (snapshot) => {
+            const restaurantsData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Restaurant));
+            restaurantsData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+            setRestaurants(restaurantsData);
         }, (error) => {
-            console.error("Error fetching food items: ", error);
-            setFoodItems([]);
+            console.error("Error fetching restaurants: ", error);
+            setRestaurants([]);
         });
 
         return () => unsubscribe();
     }, [user, isUserLoading]);
 
-    const restaurants = foodItems.reduce((acc, dish) => {
-        if (!acc[dish.venueName]) {
-            acc[dish.venueName] = { name: dish.venueName, totalRating: 0, dishCount: 0 };
-        }
-        acc[dish.venueName].totalRating += dish.rating;
-        acc[dish.venueName].dishCount++;
-        return acc;
-    }, {} as Record<string, {name: string, totalRating: number, dishCount: number}>);
+    if (isUserLoading) {
+        return (
+            <div className="flex items-center justify-center py-20">
+                <Loader2 className="h-16 w-16 animate-spin text-primary" />
+            </div>
+        )
+    }
 
-    const restaurantList: Restaurant[] = Object.values(restaurants).map(r => ({
-        name: r.name,
-        averageRating: r.dishCount > 0 ? r.totalRating / r.dishCount : 0,
-        dishCount: r.dishCount
-    })).sort((a,b) => a.name.localeCompare(b.name));
+    if (restaurants.length === 0) {
+        return (
+            <Card className="flex flex-col items-center justify-center py-20">
+                <Utensils className="w-16 h-16 text-muted-foreground/50 mb-4" />
+                <h3 className="text-xl font-semibold font-headline">Your restaurant log is empty.</h3>
+                <p className="text-muted-foreground mt-2">Add your first restaurant to get started!</p>
+            </Card>
+        );
+    }
 
-  if (isUserLoading) {
     return (
-        <div className="flex items-center justify-center py-20">
-            <Loader2 className="h-16 w-16 animate-spin text-primary" />
-        </div>
-    )
-  }
-
-  if (restaurantList.length === 0) {
-    return (
-      <Card className="flex flex-col items-center justify-center py-20">
-          <Utensils className="w-16 h-16 text-muted-foreground/50 mb-4" />
-          <h3 className="text-xl font-semibold font-headline">Your restaurant log is empty.</h3>
-          <p className="text-muted-foreground mt-2">Add your first dish to get started!</p>
-      </Card>
+        <Card>
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead className="hidden w-[100px] sm:table-cell">Image</TableHead>
+                        <TableHead>Restaurant</TableHead>
+                        <TableHead>Location</TableHead>
+                        <TableHead>Our Rating</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {restaurants.map((restaurant) => (
+                        <TableRow key={restaurant.id}>
+                             <TableCell className="hidden sm:table-cell">
+                                <Image
+                                    alt={restaurant.venueName}
+                                    className="aspect-square rounded-md object-cover"
+                                    height="80"
+                                    src={restaurant.photoUrl || "https://placehold.co/100x100.png"}
+                                    width="80"
+                                    data-ai-hint="restaurant food"
+                                />
+                            </TableCell>
+                            <TableCell className="font-bold">{restaurant.venueName}</TableCell>
+                            <TableCell>
+                                {restaurant.locationCity || restaurant.locationState ? 
+                                `${restaurant.locationCity || ''}${restaurant.locationCity && restaurant.locationState ? ', ' : ''}${restaurant.locationState || ''}` 
+                                : 'N/A'}
+                            </TableCell>
+                            <TableCell>
+                                <div className="flex items-center gap-1" title={`${restaurant.rating} out of 5`}>
+                                    <Star className={`h-5 w-5 ${restaurant.rating > 0 ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
+                                    <span>{restaurant.rating.toFixed(1)}</span>
+                                </div>
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </Card>
     );
-  }
-
-  return (
-    <Card>
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Restaurant</TableHead>
-            <TableHead>Dishes Logged</TableHead>
-            <TableHead>Average Rating</TableHead>
-            <TableHead className="w-[50px]"></TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {restaurantList.map((restaurant) => (
-            <TableRow key={restaurant.name}>
-              <TableCell className="font-bold">{restaurant.name}</TableCell>
-              <TableCell>{restaurant.dishCount}</TableCell>
-              <TableCell>
-                <div className="flex items-center gap-2" title={`${restaurant.averageRating.toFixed(1)} out of 5`}>
-                  <span>{restaurant.averageRating.toFixed(1)}</span>
-                  <span className="text-amber-400">⭐</span>
-                </div>
-              </TableCell>
-              <TableCell>
-                <Button asChild variant="outline" size="icon">
-                  <Link href={`/dashboard/restaurants/${encodeURIComponent(restaurant.name)}`}>
-                    <ChevronRight className="h-4 w-4" />
-                    <span className="sr-only">View Restaurant</span>
-                  </Link>
-                </Button>
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
-  );
 }

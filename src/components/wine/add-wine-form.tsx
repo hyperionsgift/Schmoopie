@@ -47,6 +47,7 @@ export function AddWineForm() {
       wineName: "",
       winery: "",
       vintage: "",
+      price: undefined,
       rating: 3,
       notes: "",
     },
@@ -120,6 +121,7 @@ export function AddWineForm() {
             wineName: values.wineName,
             winery: values.winery,
             vintage: values.vintage,
+            price: values.price,
             photoUrl,
             addedBy: user.name || user.email,
             userId: user.uid,
@@ -260,13 +262,22 @@ export function AddWineForm() {
                         </FormItem>
                     )} />
                 </div>
-                 <FormField control={form.control} name="vintage" render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Vintage (Year)</FormLabel>
-                        <FormControl><Input type="number" placeholder="e.g., 2021" {...field} /></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} />
+                <div className="grid sm:grid-cols-2 gap-4">
+                    <FormField control={form.control} name="vintage" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>Vintage (Year)</FormLabel>
+                            <FormControl><Input type="number" placeholder="e.g., 2021" {...field} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                     <FormField control={form.control} name="price" render={({ field }) => (
+                        <FormItem>
+                            <FormLabel>Price (Optional)</FormLabel>
+                            <FormControl><Input type="number" placeholder="e.g., 29.99" step="0.01" {...field} /></FormControl>
+                            <FormMessage />
+                        </FormItem>
+                    )} />
+                </div>
 
                 <FormField control={form.control} name="rating" render={({ field }) => (
                     <FormItem>
