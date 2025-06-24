@@ -184,6 +184,19 @@ export function AddCocktailForm() {
             updatedAt: serverTimestamp(),
         });
         
+        if (user.partnerUid) {
+            await addDoc(collection(db, "notifications"), {
+                recipientUid: user.partnerUid,
+                senderUid: user.uid,
+                senderName: user.name || user.email,
+                type: "cocktail",
+                message: `added a new cocktail: "${values.cocktailName}"`,
+                link: `/dashboard/cocktails/${cocktailRef.id}`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+            });
+        }
+        
         toast({
             title: "Cocktail Logged!",
             description: `${values.cocktailName} has been added to your log.`,

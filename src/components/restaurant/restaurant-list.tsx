@@ -126,4 +126,8 @@ export function RestaurantList() {
               </TableCell>
             </TableRow>
           ))}
-        </Table
+        </TableBody>
+      </Table>
+    </Card>
+  );
+}

@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -75,6 +76,19 @@ export default function TodosPage() {
         coupleId: user.coupleId, 
         createdAt: serverTimestamp(),
       });
+
+      if (user.partnerUid) {
+          await addDoc(collection(db, "notifications"), {
+              recipientUid: user.partnerUid,
+              senderUid: user.uid,
+              senderName: user.name || user.email,
+              type: "todo",
+              message: `added a new to-do: "${values.task}"`,
+              link: `/dashboard/todos`,
+              isRead: false,
+              createdAt: serverTimestamp(),
+          });
+      }
 
       toast({
         title: "Task Added!",

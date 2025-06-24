@@ -145,6 +145,19 @@ export function AddWineForm() {
             updatedAt: serverTimestamp(),
         });
         
+        if (user.partnerUid) {
+            await addDoc(collection(db, "notifications"), {
+                recipientUid: user.partnerUid,
+                senderUid: user.uid,
+                senderName: user.name || user.email,
+                type: "wine",
+                message: `added a new wine: "${values.wineName}"`,
+                link: `/dashboard/wines/${wineRef.id}`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+            });
+        }
+        
         toast({
             title: "Wine Added!",
             description: `${values.wineName} has been added to your catalog.`,

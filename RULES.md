@@ -1,1 +1,0 @@
-This temporary file was used to help copy security rules and is no longer needed. You can safely delete it from your project.

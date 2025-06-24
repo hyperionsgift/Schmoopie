@@ -75,6 +75,19 @@ export default function MoviesPage() {
             createdAt: serverTimestamp(),
         });
         
+        if (user.partnerUid) {
+            await addDoc(collection(db, "notifications"), {
+                recipientUid: user.partnerUid,
+                senderUid: user.uid,
+                senderName: user.name || user.email,
+                type: "movie",
+                message: `added "${values.title}" to the watchlist`,
+                link: `/dashboard/movies`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+            });
+        }
+        
         toast({
             title: "Movie Added!",
             description: `"${values.title}" has been added to your watchlist.`,
@@ -139,3 +152,5 @@ export default function MoviesPage() {
         <MovieList movies={movies} />
       )}
     </main>
+  );
+}

@@ -170,6 +170,19 @@ export function AddFoodForm({ venueName, locationCity, locationState }: { venueN
             createdAt: serverTimestamp(),
         });
         
+        if (user.partnerUid) {
+            await addDoc(collection(db, "notifications"), {
+                recipientUid: user.partnerUid,
+                senderUid: user.uid,
+                senderName: user.name || user.email,
+                type: "food",
+                message: `added a new dish: "${values.dishName}" from ${values.venueName}`,
+                link: `/dashboard/restaurants/${encodeURIComponent(values.venueName)}/${encodeURIComponent(values.dishName)}`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+            });
+        }
+        
         toast({
           title: "Dish Logged!",
           description: `${values.dishName} has been added to your log.`,
