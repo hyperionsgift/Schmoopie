@@ -23,7 +23,7 @@ const dashboardItems = [
     description: 'Remember every cocktail and conversation.',
   },
   {
-    href: '/dashboard/restaurants',
+    href: '/dashboard/food',
     icon: Utensils,
     title: 'Restaurant Log',
     description: 'A diary of your culinary adventures together.',

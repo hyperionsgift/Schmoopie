@@ -11,7 +11,7 @@ export default function RestaurantsPage() {
         <h1 className="font-headline text-3xl font-bold">Restaurant Log</h1>
         <div className="ml-auto flex items-center gap-2">
           <Button asChild>
-            <Link href="/dashboard/restaurants/add">
+            <Link href="/dashboard/food/add">
               <PlusCircle className="h-4 w-4 mr-2" />
               Add Restaurant
             </Link>

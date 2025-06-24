@@ -161,7 +161,7 @@ export function AddRestaurantForm() {
             photoUrl = await getDownloadURL(fileRef);
         }
         
-        await addDoc(collection(db, "restaurants"), {
+        const docRef = await addDoc(collection(db, "restaurants"), {
             ...values,
             photoUrl,
             addedBy: user.name || user.email,
@@ -169,9 +169,22 @@ export function AddRestaurantForm() {
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
         });
+        
+        if (user.partnerUid) {
+            await addDoc(collection(db, "notifications"), {
+                recipientUid: user.partnerUid,
+                senderUid: user.uid,
+                senderName: user.name || user.email,
+                type: "restaurant",
+                message: `added a new restaurant: "${values.venueName}"`,
+                link: `/dashboard/food`,
+                isRead: false,
+                createdAt: serverTimestamp(),
+            });
+        }
 
         toast({ title: "Restaurant Added!", description: `${values.venueName} has been logged.` });
-        router.push("/dashboard/restaurants");
+        router.push("/dashboard/food");
 
     } catch (error) {
         logAndToastError(error, "onSubmit:addRestaurant", { title: "Error Adding Restaurant" });
@@ -290,7 +303,7 @@ export function AddRestaurantForm() {
           </CardContent>
         </Card>
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="outline" onClick={() => router.push('/dashboard/restaurants')}>Cancel</Button>
+          <Button type="button" variant="outline" onClick={() => router.push('/dashboard/food')}>Cancel</Button>
           <Button type="submit" disabled={isLoading || isLocationLoading || isAiLocationLoading}>
             {isLoading || isLocationLoading || isAiLocationLoading ? <Loader2 className="animate-spin" /> : "Save Restaurant"}
           </Button>

@@ -18,7 +18,7 @@ import { useUser } from "@/context/user-context";
 const navItems = [
   { href: "/dashboard/wines", icon: Wine, label: "Wines" },
   { href: "/dashboard/cocktails", icon: GlassWater, label: "Cocktails" },
-  { href: "/dashboard/restaurants", icon: Utensils, label: "Restaurants" },
+  { href: "/dashboard/food", icon: Utensils, label: "Restaurants" },
   { href: "/dashboard/movies", icon: Film, label: "Movies" },
   { href: "/dashboard/todos", icon: ListTodo, label: "To-Dos" },
 ];

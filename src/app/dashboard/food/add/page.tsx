@@ -9,7 +9,7 @@ export default function AddRestaurantPage() {
     <main className="flex-1 p-4 md:p-8">
       <div className="flex items-center gap-4 mb-8">
         <Button asChild variant="outline" size="icon" className="h-8 w-8">
-            <Link href="/dashboard/restaurants">
+            <Link href="/dashboard/food">
                 <ArrowLeft className="h-4 w-4" />
                 <span className="sr-only">Back</span>
             </Link>
