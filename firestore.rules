@@ -77,11 +77,26 @@ service cloud.firestore {
     }
 
     match /restaurants/{restaurantId} {
-      allow read: if canAccessSharedItem(resource.data);
-      allow write: if canAccessSharedItem(request.resource.data);
+      allow read: if isSignedIn() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && resource.data.coupleId != null && resource.data.coupleId == getUserData().coupleId) ||
+        (resource.data.userId == request.auth.uid)
+      );
+      allow write: if isSignedIn() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && request.resource.data.coupleId != null && request.resource.data.coupleId == getUserData().coupleId) ||
+        (request.resource.data.userId == request.auth.uid)
+      );
       
       match /dishes/{dishId} {
-        allow read, write: if canAccessSharedItem(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+        allow read, write: if isSignedIn() && (
+            (
+                exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId != null &&
+                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId == getUserData().coupleId
+            ) ||
+            (
+                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.userId == request.auth.uid
+            )
+        );
       }
     }
     
