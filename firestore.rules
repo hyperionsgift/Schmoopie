@@ -1,129 +1,92 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Helper Functions ---
-    function isSignedIn() {
+    // HELPER FUNCTIONS
+    function isAuthenticated() {
       return request.auth != null;
     }
-    
-    function isOwner(uid) {
-      return request.auth.uid == uid;
-    }
 
-    function getUserData() {
-      // This helper gets the current user's document data.
-      // IMPORTANT: It must only be called after an exists() check.
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
     }
     
-    function isAdmin() {
-      // The exists() check is crucial to prevent errors for new users.
-      return isSignedIn() 
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)) 
-        && getUserData().email == 'hyperions.gift@gmail.com';
+    function getUserData(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
     }
 
-    // Generic rule for shared items. Checks if the current user is the owner
-    // of the document, or if their partner is the owner.
-    function canAccessSharedItem(doc) {
-      // The exists() check is crucial.
-      return isSignedIn() 
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && (doc.userId == request.auth.uid || doc.userId == getUserData().partnerUid);
+    function isPairedWith(coupleId) {
+      let userCoupleId = getUserData(request.auth.uid).coupleId;
+      return isAuthenticated() && userCoupleId != null && userCoupleId == coupleId;
     }
     
-    // --- Collection Rules ---
+    // Check if the existing document is part of the user's couple
+    function resourceIsForCouple(doc) {
+      return doc.coupleId != null && isPairedWith(doc.coupleId);
+    }
+    
+    // Check if the document being written is for the user's couple
+    function requestDataIsForCouple(doc) {
+      return doc.coupleId != null && isPairedWith(doc.coupleId);
+    }
 
+
+    // COLLECTION RULES
     match /users/{userId} {
-      // User can read their own doc, or their partner's doc.
-      allow read: if isSignedIn() && (
-        isOwner(userId) || 
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().partnerUid == userId)
-      );
-      // User can create, update, or delete their own doc.
-      allow write: if isSignedIn() && isOwner(userId);
+      allow read: if isAuthenticated();
+      allow create: if isOwner(userId);
+      allow update, delete: if isOwner(userId);
     }
 
-    match /invitations/{invitationId} {
-      allow read: if isSignedIn() && (isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid));
-      allow create: if isSignedIn() && isOwner(request.resource.data.senderUid);
-      allow update: if isSignedIn() && isOwner(resource.data.recipientUid);
-      allow delete: if isSignedIn() && isOwner(resource.data.senderUid);
-    }
-    
-    match /wines/{wineId} {
-      allow read: if canAccessSharedItem(resource.data);
-      allow write: if canAccessSharedItem(request.resource.data);
-
-      match /experiences/{experienceId} {
-        // Users can read experiences if they can read the parent wine.
-        allow read: if canAccessSharedItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
-        // Users can only write their own experience doc (experienceId == uid).
-        allow write: if isSignedIn() && isOwner(experienceId);
-      }
-    }
-    
-    match /cocktails/{cocktailId} {
-      allow read: if canAccessSharedItem(resource.data);
-      allow write: if canAccessSharedItem(request.resource.data);
-
-      match /experiences/{experienceId} {
-        allow read: if canAccessSharedItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
-        allow write: if isSignedIn() && isOwner(experienceId);
-      }
-    }
-
-    match /restaurants/{restaurantId} {
-      allow read: if isSignedIn() && (
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && resource.data.coupleId != null && resource.data.coupleId == getUserData().coupleId) ||
-        (resource.data.userId == request.auth.uid)
-      );
-      allow write: if isSignedIn() && (
-        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && request.resource.data.coupleId != null && request.resource.data.coupleId == getUserData().coupleId) ||
-        (request.resource.data.userId == request.auth.uid)
-      );
-      
-      match /dishes/{dishId} {
-        allow read, write: if isSignedIn() && (
-            (
-                exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId != null &&
-                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId == getUserData().coupleId
-            ) ||
-            (
-                get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.userId == request.auth.uid
-            )
-        );
-      }
-    }
-    
-    match /movies/{movieId} {
-      allow read: if canAccessSharedItem(resource.data);
-      allow write: if canAccessSharedItem(request.resource.data);
-    }
-
-    match /todos/{todoId} {
-      allow read: if canAccessSharedItem(resource.data);
-      allow write: if canAccessSharedItem(request.resource.data);
+    match /invitations/{inviteId} {
+      allow read: if isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid);
+      allow create: if isOwner(request.resource.data.senderUid);
+      allow update: if isOwner(resource.data.recipientUid); // Accept/decline
+      allow delete: if isOwner(resource.data.senderUid); // Cancel
     }
 
     match /significant_dates/{dateId} {
-      // Must be part of the same couple to access dates.
-      allow read: if isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().coupleId == resource.data.coupleId;
-      allow write: if isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && getUserData().coupleId == request.resource.data.coupleId;
+      allow read, delete: if resourceIsForCouple(resource.data);
+      allow create: if requestDataIsForCouple(request.resource.data);
     }
-
-    match /notifications/{notificationId} {
-      allow read, update: if isSignedIn() && isOwner(resource.data.recipientUid);
-      allow create: if isSignedIn() && isOwner(request.resource.data.senderUid);
+    
+    match /notifications/{notifId} {
+      allow read, update: if isOwner(resource.data.recipientUid);
+      allow create: if isOwner(request.resource.data.senderUid);
     }
     
     match /error_logs/{logId} {
-      allow read, delete: if isAdmin();
-      allow create: if true;
+      // Only an admin can read/delete, but anyone can create.
+      allow read, delete: if isAuthenticated() && request.auth.token.email == "hyperions.gift@gmail.com";
+      allow create: if isAuthenticated();
+    }
+    
+    // Shared items that belong to a single user or a couple
+    match /{itemCollection}/{itemId} where itemCollection in ['wines', 'cocktails', 'movies', 'todos', 'restaurants'] {
+      // Allow if the user created it, or if it belongs to their couple.
+      allow read, delete: if isOwner(resource.data.userId) || resourceIsForCouple(resource.data);
+      allow create: if isOwner(request.resource.data.userId) || requestDataIsForCouple(request.resource.data);
+      allow update: if isOwner(resource.data.userId) || resourceIsForCouple(resource.data);
+
+      match /experiences/{expId} {
+        // Experiences are tied to the parent item's permissions
+        function parentItem() {
+          return get(/databases/$(database)/documents/$(itemCollection)/$(itemId)).data;
+        }
+        allow read: if isOwner(parentItem().userId) || resourceIsForCouple(parentItem());
+        // Only the user themselves can create/update their own experience
+        allow create, update: if isOwner(expId) && (isOwner(parentItem().userId) || resourceIsForCouple(parentItem()));
+      }
+      
+      // Dishes are a subcollection of restaurants
+      match /dishes/{dishId} where itemCollection == 'restaurants' {
+         function parentRestaurant() {
+          return get(/databases/$(database)/documents/restaurants/$(itemId)).data;
+        }
+        // Anyone in the couple can read/add/edit/delete dishes for a shared restaurant
+        allow read, create, update, delete: if isOwner(parentRestaurant().userId) || resourceIsForCouple(parentRestaurant());
+      }
     }
   }
 }
