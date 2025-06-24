@@ -1,31 +1,44 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-  
+
     // =================================
     // Helper Functions
     // =================================
+
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth.uid != null;
     }
 
     function isUser(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Can the user see this document? (Used for read, list, and some writes)
-    function canAccess(doc) {
-      return isSignedIn() && request.auth.uid in doc.data.visibleTo;
+    function isOwner(docData) {
+      return isUser(docData.userId);
     }
     
-    // Is the user the original creator of the document?
-    function isOwner(doc) {
-        return isSignedIn() && request.auth.uid == doc.data.userId;
+    function getUserData() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
-    
+
+    function canAccessShared(docData) {
+      // New data model: check if user's UID is in the 'visibleTo' array.
+      if ('visibleTo' in docData) {
+        return request.auth.uid in docData.visibleTo;
+      }
+      // Legacy data model: fallback to checking if the user is the direct owner.
+      return isOwner(docData);
+    }
+
+    function canCreateShared(docData) {
+        return isOwner(docData) && (request.auth.uid in docData.visibleTo);
+    }
+
     function isAdmin() {
-        return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
+      return isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
     }
 
     // =================================
@@ -42,71 +55,38 @@ service cloud.firestore {
       allow create: if isUser(request.resource.data.senderUid);
     }
 
-    // --- Wines ---
-    match /wines/{wineId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if isOwner(request.resource);
-      allow update: if isOwner(resource);
-      
-      match /experiences/{expId} {
-        allow read: if canAccess(get(/databases/$(database)/documents/wines/$(wineId)));
-        allow create, update: if isUser(expId);
-        allow delete: if false;
-      }
-    }
-    
-    // --- Cocktails ---
-    match /cocktails/{cocktailId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if isOwner(request.resource);
-      allow update: if isOwner(resource);
+    // --- Unified Rules for Shared Catalogs ---
+    match /{collection}/{docId} where collection in ['wines', 'cocktails', 'movies', 'todos', 'restaurants'] {
+        allow read, update, delete: if canAccessShared(resource.data);
+        allow create: if canCreateShared(request.resource.data);
 
-      match /experiences/{expId} {
-        allow read: if canAccess(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
-        allow create, update: if isUser(expId);
-        allow delete: if false;
-      }
-    }
-    
-    // --- Restaurants ---
-    match /restaurants/{restaurantId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if isOwner(request.resource);
-      allow update: if isOwner(resource);
+        // --- Sub-collection Rules for Experiences (Wines/Cocktails) ---
+        match /experiences/{expId} {
+            // Must have access to the parent document.
+            // User must be the owner of the experience sub-document (their UID is the doc ID).
+            allow read: if canAccessShared(get(/databases/$(database)/documents/$(collection)/$(docId)).data);
+            allow create, update: if isUser(expId) && canAccessShared(get(/databases/$(database)/documents/$(collection)/$(docId)).data);
+            allow delete: if false;
+        }
 
-      match /dishes/{dishId} {
-        allow read, create, update, delete: if canAccess(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
-      }
-    }
-
-    // --- Movies ---
-    match /movies/{movieId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if isOwner(request.resource);
-      allow update: if isOwner(resource);
+        // --- Sub-collection Rules for Dishes (Restaurants) ---
+        match /dishes/{dishId} {
+            // Only applies to restaurants collection
+            allow read, create, update, delete: if collection == 'restaurants' && canAccessShared(get(/databases/$(database)/documents/restaurants/$(docId)).data);
+        }
     }
     
-    // --- Todos ---
-    match /todos/{todoId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if isOwner(request.resource);
-      allow update: if canAccess(resource); // Allow partner to mark as complete
-    }
-    
-    // --- Significant Dates ---
     match /significant_dates/{dateId} {
-      allow read, delete: if canAccess(resource);
-      allow create: if canAccess(request.resource);
-      allow update: if false;
+        allow read, delete: if resource.data.coupleId == getUserData().coupleId;
+        allow create: if request.resource.data.coupleId == getUserData().coupleId;
+        allow update: if false;
     }
     
-    // --- Notifications ---
     match /notifications/{notificationId} {
       allow read: if isUser(resource.data.recipientUid);
       allow create, update, delete: if false;
     }
     
-    // --- Error Logs ---
     match /error_logs/{logId} {
       allow read, write: if isAdmin();
     }
