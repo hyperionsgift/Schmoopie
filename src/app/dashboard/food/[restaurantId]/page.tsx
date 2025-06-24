@@ -11,6 +11,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useUser } from '@/context/user-context';
 import { db, storage } from '@/lib/firebase';
 import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch, serverTimestamp, setDoc, updateDoc, addDoc } from 'firebase/firestore';
+import { deleteObject, ref as storageRef } from 'firebase/storage';
 import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -36,6 +37,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Slider } from '@/components/ui/slider';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { EditDishForm } from '@/components/restaurant/edit-dish-form';
 
 
 interface RestaurantDoc {
@@ -62,6 +64,7 @@ interface Dish {
     id: string;
     name: string;
     description?: string;
+    photoUrl?: string;
     createdAt: Timestamp;
     reviews?: {
         [key: string]: {
@@ -90,6 +93,7 @@ export default function RestaurantDetailPage() {
     const [suggestions, setSuggestions] = useState<{name: string, description?: string}[]>([]);
     const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
     const [reviewingDish, setReviewingDish] = useState<Dish | null>(null);
+    const [editingDish, setEditingDish] = useState<Dish | null>(null);
     const [isReviewingRestaurant, setIsReviewingRestaurant] = useState(false);
 
     const reviewForm = useForm<z.infer<typeof DishReviewSchema>>({
@@ -266,9 +270,21 @@ export default function RestaurantDetailPage() {
     };
 
 
-    const handleDeleteDish = async (dishId: string) => {
+    const handleDeleteDish = async (dish: Dish) => {
         if (!restaurant) return;
-        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', dishId);
+
+        if (dish.photoUrl) {
+            const photoRef = storageRef(storage, dish.photoUrl);
+            try {
+                await deleteObject(photoRef);
+            } catch (error: any) {
+                if (error.code !== 'storage/object-not-found') {
+                    console.warn("Could not delete dish photo:", error);
+                }
+            }
+        }
+
+        const dishRef = doc(db, 'restaurants', restaurant.id, 'dishes', dish.id);
         try {
             await deleteDoc(dishRef);
             toast({ title: 'Dish Deleted' });
@@ -364,28 +380,42 @@ export default function RestaurantDetailPage() {
                             {dishes.length > 0 ? (
                                 dishes.map(dish => (
                                     <div key={dish.id} className="group relative flex flex-col gap-4 p-4 border rounded-lg bg-muted/25">
-                                        <div className="flex-1 flex justify-between items-start">
-                                            <div>
+                                        <div className="flex-1 flex justify-between items-start gap-4">
+                                            <div className="relative h-16 w-16 flex-shrink-0">
+                                                <Image
+                                                    src={dish.photoUrl || "https://placehold.co/100x100.png"}
+                                                    alt={`Photo of ${dish.name}`}
+                                                    fill
+                                                    className="rounded-md object-cover"
+                                                    data-ai-hint="food dish"
+                                                />
+                                            </div>
+                                            <div className="flex-1">
                                                 <p className="font-semibold">{dish.name}</p>
                                                 {dish.description && <p className="text-sm text-muted-foreground mt-1 whitespace-pre-wrap">{dish.description}</p>}
                                             </div>
-                                             <AlertDialog>
-                                                <AlertDialogTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
-                                                        <Trash2 className="h-4 w-4" />
-                                                    </Button>
-                                                </AlertDialogTrigger>
-                                                <AlertDialogContent>
-                                                    <AlertDialogHeader>
-                                                        <AlertDialogTitle>Delete "{dish.name}"?</AlertDialogTitle>
-                                                        <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
-                                                    </AlertDialogHeader>
-                                                    <AlertDialogFooter>
-                                                        <AlertDialogCancel>Cancel</AlertDialogCancel>
-                                                        <AlertDialogAction onClick={() => handleDeleteDish(dish.id)}>Delete</AlertDialogAction>
-                                                    </AlertDialogFooter>
-                                                </AlertDialogContent>
-                                            </AlertDialog>
+                                            <div className="flex items-center">
+                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-primary opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => setEditingDish(dish)}>
+                                                    <Edit className="h-4 w-4" />
+                                                </Button>
+                                                <AlertDialog>
+                                                    <AlertDialogTrigger asChild>
+                                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity">
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    </AlertDialogTrigger>
+                                                    <AlertDialogContent>
+                                                        <AlertDialogHeader>
+                                                            <AlertDialogTitle>Delete "{dish.name}"?</AlertDialogTitle>
+                                                            <AlertDialogDescription>This action cannot be undone.</AlertDialogDescription>
+                                                        </AlertDialogHeader>
+                                                        <AlertDialogFooter>
+                                                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                                                            <AlertDialogAction onClick={() => handleDeleteDish(dish)}>Delete</AlertDialogAction>
+                                                        </AlertDialogFooter>
+                                                    </AlertDialogContent>
+                                                </AlertDialog>
+                                            </div>
                                         </div>
                                         
                                         <div className="space-y-3 w-full">
@@ -551,6 +581,22 @@ export default function RestaurantDetailPage() {
                             </DialogFooter>
                         </form>
                     </Form>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={!!editingDish} onOpenChange={(open) => !open && setEditingDish(null)}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Edit Dish</DialogTitle>
+                        <DialogDescription>Update the details for this dish.</DialogDescription>
+                    </DialogHeader>
+                    {editingDish && (
+                        <EditDishForm 
+                            dish={editingDish}
+                            restaurantId={restaurantId}
+                            onFinished={() => setEditingDish(null)}
+                        />
+                    )}
                 </DialogContent>
             </Dialog>
         </main>
