@@ -4,148 +4,139 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // =============================================
     // Helper Functions
-    // =============================================
-    function isAuth() {
-      return request.auth != null;
+    function isOwner(userId) {
+      return request.auth.uid == userId;
     }
 
-    function isUser(userId) {
-      return isAuth() && request.auth.uid == userId;
-    }
-    
-    function userDoc(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
-    }
-    
-    function isCoupleMember(docCoupleId) {
-      let userCoupleId = userDoc(request.auth.uid).coupleId;
-      return isAuth() && userCoupleId != null && userCoupleId == docCoupleId;
+    function isSharedWithPartner(visibleToList) {
+      return request.auth.uid in visibleToList;
     }
 
-    // =============================================
-    // Users
-    // =============================================
+    function getCoupleId() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+    }
+
+    function isOwnerOrPartner(coupleId) {
+      return coupleId != null && getCoupleId() == coupleId;
+    }
+
+    function isOwnerOrPartnerForSubcollection(parentPath) {
+      let parentData = get(parentPath).data;
+      return request.auth.uid == parentData.userId || isSharedWithPartner(parentData.visibleTo);
+    }
+    
+    // USERS
+    // Profile information for each user.
+    // - Users can read any other user's basic profile (for pairing).
+    // - Users can only create their own profile.
+    // - Users can only update their own profile, or their pairing status.
     match /users/{userId} {
-      // Any authenticated user can read basic profile data.
-      allow read: if isAuth();
       
-      // A user can only create their own document.
-      allow create: if isUser(userId);
+      function isOwnProfileUpdate() {
+        // Can only change name or profile picture url
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'profilePictureUrl']);
+      }
       
-      // A user can update their own document.
-      // Or, an update is allowed for the specific cases of pairing and unpairing.
-      allow update: if isUser(userId)
-                    || (
-                      // Case: Pairing. The current user (request.auth.uid) is accepting an invite from `userId`.
-                      // The current user updates `userId`'s doc.
-                      // This is allowed if `userId` is not yet paired, and their partnerUid is being set to the current user.
-                      resource.data.partnerUid == null &&
-                      request.resource.data.partnerUid == request.auth.uid &&
-                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid'])
-                    )
-                    || (
-                      // Case: Unpairing. The current user (request.auth.uid) is unpairing from their partner (`userId`).
-                      // The current user updates their (ex)-partner's doc.
-                      // This is allowed if `userId`'s partner was the current user.
-                      resource.data.partnerUid == request.auth.uid &&
-                      request.resource.data.partnerUid == null &&
-                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coupleId', 'partnerUid'])
-                    );
-      
-      // A user can delete their own document.
-      allow delete: if isUser(userId);
-    }
+      function isPairingUpdate() {
+          // Can only change coupleId or partnerUid
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId']);
+      }
 
-    // =============================================
-    // Invitations
-    // =============================================
+      allow read: if request.auth != null;
+      allow create: if isOwner(userId);
+      allow update: if
+          // Allow updating your own profile info (name, photo).
+          (request.auth.uid == userId && isOwnProfileUpdate()) ||
+          // Allow updating your own pairing status (accepting invite, or unpairing).
+          (request.auth.uid == userId && isPairingUpdate()) ||
+          // Allow your partner to update your pairing status (accepting invite, or unpairing).
+          (isPairingUpdate() && (request.auth.uid == resource.data.partnerUid || request.auth.uid == request.resource.data.partnerUid));
+    }
+    
+    // INVITATIONS
+    // Partner invitations.
+    // - Users can read invites they sent or received.
+    // - Users can only create invites where they are the sender.
+    // - Recipient can update status to accepted/declined, or claim an invite.
+    // - Sender can delete (cancel) an invite.
     match /invitations/{invitationId} {
-      // A user can create an invitation if they are the sender.
-      allow create: if isUser(request.resource.data.senderUid);
-      
-      // A user can read an invitation if they sent it OR if it was sent to them (by email).
-      // This rule structure supports the separate client-side queries for sent and received invites.
-      allow read: if isUser(resource.data.senderUid)
-                  || (isAuth() && request.auth.token.email == resource.data.recipientEmail);
-                  
-      // A user can update an invitation (e.g. to accept/decline or add their UID) if they are the recipient.
-      allow update: if isAuth() && request.auth.token.email == resource.data.recipientEmail;
-      
-      // A user can delete (cancel) an invitation if they sent it.
-      allow delete: if isUser(resource.data.senderUid);
+      allow read: if isOwner(resource.data.senderUid) || isOwner(resource.data.recipientUid);
+      allow create: if isOwner(request.resource.data.senderUid);
+      allow update: if 
+          // Allow recipient to claim a pending invite by adding their UID.
+          (request.resource.data.recipientUid == request.auth.uid && resource.data.recipientUid == null && request.resource.data.status == 'pending' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recipientUid'])) ||
+          // Allow the now-claimed recipient to accept or decline the invitation.
+          (isOwner(resource.data.recipientUid) && (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined'));
+      allow delete: if isOwner(resource.data.senderUid);
     }
 
-    // =============================================
-    // Notifications
-    // =============================================
-    match /notifications/{notificationId} {
-      allow create: if isUser(request.resource.data.senderUid);
-      allow read, update: if isUser(resource.data.recipientUid);
-      allow delete: if false;
-    }
-    
-    // =============================================
-    // Shared Data Collections
-    // =============================================
-    function isVisible(doc) {
-      return isAuth() && request.auth.uid in doc.visibleTo;
-    }
-
+    // WINES
+    // The main wine documents.
     match /wines/{wineId} {
-      allow read, update: if isVisible(resource.data);
-      allow create: if isUser(request.resource.data.userId);
-      allow delete: if isCoupleMember(resource.data.coupleId);
-    }
-    
-    match /wines/{wineId}/experiences/{experienceId} {
-      allow read, write: if isUser(experienceId);
-    }
-    
-    match /cocktails/{cocktailId} {
-      allow read, update: if isVisible(resource.data);
-      allow create: if isUser(request.resource.data.userId);
-      allow delete: if isCoupleMember(resource.data.coupleId);
-    }
-    
-    match /cocktails/{cocktailId}/experiences/{experienceId} {
-      allow read, write: if isUser(experienceId);
-    }
-    
-    match /restaurants/{restaurantId} {
-      allow read, update: if isVisible(resource.data);
-      allow create: if isUser(request.resource.data.userId);
-      allow delete: if isCoupleMember(resource.data.coupleId);
+      allow read, write: if isOwner(resource.data.userId) || isSharedWithPartner(resource.data.visibleTo);
+
+      // Experiences subcollection for each wine
+      match /experiences/{experienceId} {
+        allow read, write: if isOwnerOrPartnerForSubcollection(/databases/$(database)/documents/wines/$(wineId));
+      }
     }
 
-    match /restaurants/{restaurantId}/dishes/{dishId} {
-      // Dishes can be managed by anyone in the couple. We check the coupleId of the parent restaurant.
-      allow read, create, update, delete: if isCoupleMember(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId);
+    // COCKTAILS
+    // The main cocktail documents.
+    match /cocktails/{cocktailId} {
+        allow read, write: if isOwner(resource.data.userId) || isSharedWithPartner(resource.data.visibleTo);
+
+      // Experiences subcollection for each cocktail
+      match /experiences/{experienceId} {
+          allow read, write: if isOwnerOrPartnerForSubcollection(/databases/$(database)/documents/cocktails/$(cocktailId));
+      }
     }
     
+    // RESTAURANTS
+    // The main restaurant documents.
+    match /restaurants/{restaurantId} {
+      allow read, write: if isOwner(resource.data.userId) || isSharedWithPartner(resource.data.visibleTo);
+      
+      // Dishes subcollection for each restaurant
+      match /dishes/{dishId} {
+        allow read, write: if isOwnerOrPartnerForSubcollection(/databases/$(database)/documents/restaurants/$(restaurantId));
+      }
+    }
+
+    // MOVIES
+    // The shared movie watchlist.
     match /movies/{movieId} {
-      allow read, create, delete: if isVisible(resource.data);
+      allow read, write: if isSharedWithPartner(resource.data.visibleTo);
+      allow delete: if isOwner(resource.data.userId) || isSharedWithPartner(resource.data.visibleTo);
     }
-    
+
+    // TODOS
+    // The shared to-do list.
     match /todos/{todoId} {
-      allow read, create, update, delete: if isVisible(resource.data);
+      allow read, write: if isSharedWithPartner(resource.data.visibleTo);
+      allow delete: if isOwner(resource.data.userId) || isSharedWithPartner(resource.data.visibleTo);
     }
     
+    // SIGNIFICANT DATES
+    // Shared special dates.
     match /significant_dates/{dateId} {
-      allow read, create, delete: if isCoupleMember(resource.data.coupleId);
+        allow read, write: if isOwnerOrPartner(resource.data.coupleId);
+        allow delete: if isOwnerOrPartner(resource.data.coupleId);
     }
     
-    // =============================================
-    // Admin / System
-    // =============================================
+    // NOTIFICATIONS
+    // Notifications for users.
+    match /notifications/{notificationId} {
+      allow read, update: if isOwner(resource.data.recipientUid);
+      allow create: if isOwner(request.resource.data.senderUid);
+    }
+    
+    // ERROR LOGS
+    // A write-only collection for logging application errors.
     match /error_logs/{logId} {
-      allow create: if isAuth();
-      allow read, write: if isAuth() && request.auth.token.email == "hyperions.gift@gmail.com";
-    }
-    
-    match /couples/{coupleId} {
-      allow read, write: if false; // Not directly accessed by client
+      allow read, delete: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == 'hyperions.gift@gmail.com';
+      allow create: if true; // Anyone can write an error
     }
   }
 }
