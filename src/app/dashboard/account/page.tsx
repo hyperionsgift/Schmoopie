@@ -154,9 +154,10 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (user?.email && !user.partnerUid) {
+        const userEmail = user.email.toLowerCase();
         const invitesQuery = query(
             collection(db, 'invitations'),
-            where('participants', 'array-contains', user.email),
+            where('participants', 'array-contains', userEmail),
             where('status', '==', 'pending')
         );
 
@@ -164,7 +165,7 @@ export default function AccountPage() {
             const allInvites = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invitation));
             
             const sent = allInvites.find(inv => inv.senderUid === user.uid) || null;
-            const received = allInvites.find(inv => inv.recipientEmail === user.email) || null;
+            const received = allInvites.find(inv => inv.recipientEmail === userEmail) || null;
 
             setSentInvitation(sent);
 
@@ -225,7 +226,11 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
       return;
     }
-    if (values.email === user.email) {
+    
+    const senderEmail = user.email.toLowerCase();
+    const recipientEmail = values.email.toLowerCase();
+
+    if (recipientEmail === senderEmail) {
       toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
       return;
     }
@@ -235,11 +240,11 @@ export default function AccountPage() {
       await addDoc(collection(db, 'invitations'), {
         senderUid: user.uid,
         senderName: user.name,
-        recipientEmail: values.email,
+        recipientEmail: recipientEmail,
         recipientUid: null, 
         status: 'pending',
         createdAt: serverTimestamp(),
-        participants: [user.email, values.email],
+        participants: [senderEmail, recipientEmail],
       });
       
       toast({
