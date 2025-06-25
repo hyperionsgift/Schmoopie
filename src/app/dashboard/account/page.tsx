@@ -346,9 +346,8 @@ export default function AccountPage() {
     }
 
     setIsAccepting(true);
+    const partnerUid = receivedInvitation.senderUid;
     try {
-        const partnerUid = receivedInvitation.senderUid;
-        
         const partnerDocRef = doc(db, 'users', partnerUid);
         const partnerDocSnap = await getDoc(partnerDocRef);
 
@@ -385,8 +384,28 @@ export default function AccountPage() {
         });
         
         await batch.commit();
+        
+        // Verification step to prevent inconsistent states
+        const [currentUserSnap, partnerSnap] = await Promise.all([
+          getDoc(currentUserRef),
+          getDoc(senderRef)
+        ]);
 
-        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
+        const currentUserData = currentUserSnap.data();
+        const partnerData = partnerSnap.data();
+
+        if (currentUserData?.partnerUid !== partnerUid || partnerData?.partnerUid !== user.uid) {
+           logAndToastError(
+                new Error('Inconsistent pairing state detected after commit.'),
+                'handleAcceptInvitation:verify',
+                {
+                    title: 'Pairing Incomplete',
+                    description: 'A problem occurred while finalizing your connection. Please try unpairing and re-inviting your partner.'
+                }
+            );
+        } else {
+          toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
+        }
     } catch (error) {
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
