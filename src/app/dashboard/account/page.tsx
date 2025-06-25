@@ -179,7 +179,7 @@ export default function AccountPage() {
     if (user?.email && !user.partnerUid) {
       const receivedInvitesQuery = query(
         collection(db, 'invitations'),
-        where('recipientEmail', '==', user.email.toLowerCase()),
+        where('recipientEmail', '==', user.email),
         where('status', '==', 'pending'),
         limit(1)
       );
@@ -248,7 +248,7 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
       return;
     }
-    if (values.email.toLowerCase() === user.email.toLowerCase()) {
+    if (values.email === user.email) {
       toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
       return;
     }
@@ -258,7 +258,7 @@ export default function AccountPage() {
       await addDoc(collection(db, 'invitations'), {
         senderUid: user.uid,
         senderName: user.name,
-        recipientEmail: values.email.toLowerCase(),
+        recipientEmail: values.email,
         recipientUid: null, 
         status: 'pending',
         createdAt: serverTimestamp(),
