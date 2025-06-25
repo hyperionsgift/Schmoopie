@@ -372,6 +372,18 @@ export default function AccountPage() {
         const invitationRef = doc(db, "invitations", receivedInvitation.id);
         batch.update(invitationRef, { status: "accepted" });
         
+        const notificationRef = doc(collection(db, 'notifications'));
+        batch.set(notificationRef, {
+            recipientUid: partnerUid,
+            senderUid: user.uid,
+            senderName: user.name || user.email,
+            type: "partner",
+            message: `accepted your Schmoopie invitation! You are now paired.`,
+            link: '/dashboard/account',
+            isRead: false,
+            createdAt: serverTimestamp(),
+        });
+        
         await batch.commit();
 
         toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });

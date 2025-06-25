@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { collection, query, where, onSnapshot, writeBatch, doc, type Timestamp } from 'firebase/firestore';
-import { Bell, Wine, GlassWater, Utensils, Film, ListTodo } from 'lucide-react';
+import { Bell, Wine, GlassWater, Utensils, Film, ListTodo, Heart } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
 import { formatDistanceToNow } from 'date-fns';
@@ -17,7 +17,7 @@ import { ScrollArea } from '../ui/scroll-area';
 interface Notification {
     id: string;
     senderName: string;
-    type: 'wine' | 'cocktail' | 'movie' | 'todo' | 'restaurant';
+    type: 'wine' | 'cocktail' | 'movie' | 'todo' | 'restaurant' | 'partner';
     message: string;
     link: string;
     isRead: boolean;
@@ -30,6 +30,7 @@ const typeIcons = {
     restaurant: Utensils,
     movie: Film,
     todo: ListTodo,
+    partner: Heart,
 };
 
 export function NotificationBell() {
