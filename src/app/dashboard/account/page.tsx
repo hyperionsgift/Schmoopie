@@ -74,6 +74,7 @@ type Invitation = {
   recipientEmail: string;
   recipientUid: string | null;
   status: 'pending' | 'accepted' | 'declined';
+  participants: string[];
 };
 
 type SignificantDate = {
@@ -152,63 +153,39 @@ export default function AccountPage() {
   }, [user?.partnerUid, logAndToastError]);
 
   useEffect(() => {
-    if (user && !user.partnerUid) {
-      const sentInvitesQuery = query(
-        collection(db, 'invitations'),
-        where('senderUid', '==', user.uid),
-        where('status', '==', 'pending'),
-        limit(1)
-      );
-      const unsubscribe = onSnapshot(sentInvitesQuery, (snapshot) => {
-        if (!snapshot.empty) {
-          setSentInvitation({ id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation);
-        } else {
-          setSentInvitation(null);
-        }
-      }, (error) => {
-        console.error("Error fetching sent invitations:", error);
-        logAndToastError(error, "fetchSentInvitations", { title: "Error fetching sent invitations", description: `Details: ${error.message}` });
-      });
-      return () => unsubscribe();
-    } else {
-       setSentInvitation(null);
-    }
-  }, [user, logAndToastError]);
-
-  useEffect(() => {
     if (user?.email && !user.partnerUid) {
-      const receivedInvitesQuery = query(
-        collection(db, 'invitations'),
-        where('recipientEmail', '==', user.email),
-        where('status', '==', 'pending'),
-        limit(1)
-      );
+        const invitesQuery = query(
+            collection(db, 'invitations'),
+            where('participants', 'array-contains', user.email),
+            where('status', '==', 'pending')
+        );
 
-      const unsubscribe = onSnapshot(receivedInvitesQuery, async (snapshot) => {
-        if (!snapshot.empty) {
-          const invDoc = snapshot.docs[0];
-          const data = { id: invDoc.id, ...invDoc.data() } as Invitation;
+        const unsubscribe = onSnapshot(invitesQuery, (snapshot) => {
+            const allInvites = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invitation));
+            
+            const sent = allInvites.find(inv => inv.senderUid === user.uid) || null;
+            const received = allInvites.find(inv => inv.recipientEmail === user.email) || null;
 
-          if (user.uid && !data.recipientUid) {
-            try {
-              await updateDoc(doc(db, 'invitations', invDoc.id), { recipientUid: user.uid });
-              data.recipientUid = user.uid; 
-            } catch (updateError) {
-              logAndToastError(updateError, 'claimInvitation', { title: 'Error Claiming Invitation' });
+            setSentInvitation(sent);
+
+            if (received && user.uid && !received.recipientUid) {
+                // Claim the invitation by setting our UID on it if it's not already set
+                updateDoc(doc(db, 'invitations', received.id), { recipientUid: user.uid })
+                    .catch(err => {
+                        logAndToastError(err, 'claimInvitation', { title: 'Error Claiming Invitation' });
+                    });
             }
-          }
-          
-          setReceivedInvitation(data);
-        } else {
-          setReceivedInvitation(null);
-        }
-      }, (error) => {
-        console.error("Error fetching received invitations:", error);
-        logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations" });
-      });
-      return () => unsubscribe();
+            setReceivedInvitation(received);
+
+        }, (error) => {
+            console.error("Error fetching invitations:", error);
+            logAndToastError(error, "fetchInvitations", { title: "Error fetching invitations", description: error.message });
+        });
+
+        return () => unsubscribe();
     } else {
-      setReceivedInvitation(null);
+        setSentInvitation(null);
+        setReceivedInvitation(null);
     }
   }, [user, logAndToastError]);
 
@@ -262,6 +239,7 @@ export default function AccountPage() {
         recipientUid: null, 
         status: 'pending',
         createdAt: serverTimestamp(),
+        participants: [user.email, values.email],
       });
       
       toast({
