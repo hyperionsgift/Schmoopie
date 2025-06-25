@@ -507,11 +507,6 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'Authentication Error' });
       return;
     }
-    
-    const confirmed = window.confirm("Are you absolutely sure? This action cannot be undone. This will permanently delete your account and all associated data.");
-    if (!confirmed) {
-        return;
-    }
 
     setIsDeletingAccount(true);
 
@@ -788,19 +783,39 @@ export default function AccountPage() {
             </form>
           </Form>
           <CardFooter className="border-t pt-6 flex justify-between items-center">
-             <Button
-                variant="ghost" 
-                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                onClick={handleDeleteAccount}
-                disabled={isDeletingAccount}
-            >
-                {isDeletingAccount ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : (
-                    <Trash2 className="mr-2 h-4 w-4" />
-                )}
-                Delete Account
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Delete Account
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    This action cannot be undone. This will permanently delete
+                    your account and all associated data.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    onClick={handleDeleteAccount}
+                    disabled={isDeletingAccount}
+                  >
+                    {isDeletingAccount ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      "Yes, Delete Account"
+                    )}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             <Button variant="destructive" onClick={handleLogout}>
               <LogOut className="w-4 h-4 mr-2" />
               Log Out
