@@ -43,7 +43,6 @@ import {
   serverTimestamp,
   writeBatch,
   onSnapshot,
-  limit,
   deleteDoc,
   type Timestamp,
   getDoc,
@@ -71,10 +70,10 @@ type Invitation = {
   id: string;
   senderUid: string;
   senderName: string;
-  recipientEmail: string;
+  recipientEmail: string; // Stored as lowercase
   recipientUid: string | null;
   status: 'pending' | 'accepted' | 'declined';
-  participants: string[];
+  participants: string[]; // Stored as lowercase
 };
 
 type SignificantDate = {
@@ -179,7 +178,6 @@ export default function AccountPage() {
             setReceivedInvitation(received);
 
         }, (error) => {
-            console.error("Error fetching invitations:", error);
             logAndToastError(error, "fetchInvitations", { title: "Error fetching invitations", description: error.message });
         });
 
@@ -368,27 +366,8 @@ export default function AccountPage() {
         
         await batch.commit();
         
-        // Verification step to prevent inconsistent states
-        const [currentUserSnap, partnerSnap] = await Promise.all([
-          getDoc(currentUserRef),
-          getDoc(senderRef)
-        ]);
+        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
 
-        const currentUserData = currentUserSnap.data();
-        const partnerData = partnerSnap.data();
-
-        if (currentUserData?.partnerUid !== partnerUid || partnerData?.partnerUid !== user.uid) {
-           logAndToastError(
-                new Error('Inconsistent pairing state detected after commit.'),
-                'handleAcceptInvitation:verify',
-                {
-                    title: 'Pairing Incomplete',
-                    description: 'A problem occurred while finalizing your connection. Please try unpairing and re-inviting your partner.'
-                }
-            );
-        } else {
-          toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
-        }
     } catch (error) {
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
@@ -424,8 +403,8 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.uid) {
-        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not logged in." });
+    if (!user || !user.uid || !user.partnerUid) {
+        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not currently paired with anyone." });
         return;
     }
     
@@ -435,10 +414,8 @@ export default function AccountPage() {
         const currentUserRef = doc(db, "users", user.uid);
         batch.update(currentUserRef, { coupleId: null, partnerUid: null });
 
-        if (user.partnerUid) {
-            const partnerRef = doc(db, "users", user.partnerUid);
-            batch.update(partnerRef, { coupleId: null, partnerUid: null });
-        }
+        const partnerRef = doc(db, "users", user.partnerUid);
+        batch.update(partnerRef, { coupleId: null, partnerUid: null });
         
         await batch.commit();
         
@@ -494,11 +471,13 @@ export default function AccountPage() {
     setIsDeletingAccount(true);
 
     try {
+      // First, unpair the partner if one exists.
       if (user.partnerUid) {
         try {
           const partnerDocRef = doc(db, 'users', user.partnerUid);
           await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
         } catch (partnerError) {
+          // Log that the partner unpair failed, but proceed with deletion.
           logAndToastError(partnerError, 'handleDeleteAccount:unpairPartner', {
             title: 'Partner Unpair Failed',
             description: 'Could not update partner during deletion. The account deletion will proceed.',
@@ -506,9 +485,11 @@ export default function AccountPage() {
         }
       }
 
+      // Delete the user's document from Firestore.
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       await deleteDoc(userDocRef);
       
+      // Finally, delete the user from Firebase Authentication.
       await deleteUser(firebaseUser);
 
       toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -686,7 +667,7 @@ export default function AccountPage() {
                         <AlertDialogHeader>
                         <AlertDialogTitle>Are you sure?</AlertDialogTitle>
                         <AlertDialogDescription>
-                            This will unlink your account from your partner's. Your partner may need to refresh or log out and back in to see the change. This action cannot be undone.
+                            This will unlink your account from your partner's. This action cannot be undone, but you can always re-invite them.
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
@@ -771,6 +752,7 @@ export default function AccountPage() {
                 <Button
                   variant="ghost"
                   className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                  disabled={isDeletingAccount}
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
                   Delete Account
@@ -781,7 +763,7 @@ export default function AccountPage() {
                   <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                   <AlertDialogDescription>
                     This action cannot be undone. This will permanently delete
-                    your account and all associated data.
+                    your account and all associated data. Your partner will be automatically unpaired.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -789,6 +771,7 @@ export default function AccountPage() {
                   <AlertDialogAction
                     onClick={handleDeleteAccount}
                     disabled={isDeletingAccount}
+                    className="bg-destructive hover:bg-destructive/90"
                   >
                     {isDeletingAccount ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
