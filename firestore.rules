@@ -3,127 +3,124 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper Functions
-    function isUserAuthenticated() {
-      return request.auth != null;
-    }
 
-    function isOwnData(userId) {
+    // HELPER FUNCTIONS
+    function isOwner(userId) {
       return request.auth.uid == userId;
     }
-
-    function isUpdatingOwnProfile() {
-      let allowedKeys = ['name', 'profilePictureUrl'];
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowedKeys);
+    
+    function isCoupleMemberByDoc(docData) {
+      if (request.auth == null) {
+        return false;
+      }
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return userData.coupleId != null && userData.coupleId == docData.coupleId;
     }
     
-    function isPartner(userId) {
-      let requestingUserDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-      return requestingUserDoc.data.partnerUid == userId;
-    }
-    
-    function canAccessCoupleData(coupleId) {
-      if (coupleId == null) { return false; }
-      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid));
-      return userDoc.data.coupleId == coupleId;
+    function userIsUnpaired() {
+      if (request.auth == null) {
+        return false;
+      }
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return userData.partnerUid == null;
     }
 
-    // Collections
+    // USER MANAGEMENT
     match /users/{userId} {
-      allow create: if isOwnData(userId);
-      allow get: if isUserAuthenticated();
-      allow delete: if isOwnData(userId);
+      allow read: if request.auth != null;
+      allow create: if isOwner(userId);
       
-      allow update: if isUserAuthenticated() && (
-        // Case 1: User is updating their own profile (name, picture)
-        (isOwnData(userId) && isUpdatingOwnProfile()) ||
-        
-        // Case 2: A user is unpairing from their partner
-        (isOwnData(userId) && 
-         request.resource.data.partnerUid == null &&
-         request.resource.data.coupleId == null &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId'])
-        ) ||
-        
-        // Case 3: A partner is being unpaired by the other partner
-        (isPartner(userId) && 
-         request.resource.data.partnerUid == null &&
-         request.resource.data.coupleId == null &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId'])
-        ) ||
-
-        // Case 4: A user is accepting an invite and setting their own partner info
-        (isOwnData(userId) &&
-         resource.data.partnerUid == null &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId'])
-        ) ||
-
-        // Case 5: The new partner's doc is being updated as part of the same pairing transaction
-        (isPartner(userId) &&
-         resource.data.partnerUid == null &&
-         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['partnerUid', 'coupleId'])
+      allow update: if request.auth != null && (
+        // A) The user is updating their own document.
+        isOwner(userId) ||
+        // B) The user's current partner is unpairing them.
+        (resource.data.partnerUid == request.auth.uid && request.resource.data.partnerUid == null) ||
+        // C) A new user is pairing with them, and both are currently unpaired.
+        (
+          resource.data.partnerUid == null &&
+          request.resource.data.partnerUid == request.auth.uid &&
+          userIsUnpaired()
         )
       );
     }
 
     // INVITATIONS
-    match /invitations/{inviteId} {
-      allow read: if isUserAuthenticated() && request.auth.token.email in resource.data.participants;
-      allow create: if isUserAuthenticated() && request.auth.uid == request.resource.data.senderUid;
-      allow delete: if isUserAuthenticated() && request.auth.uid == resource.data.senderUid;
+    match /invitations/{invitationId} {
+      allow read: if request.auth.token.email in resource.data.participants;
+      allow delete: if request.auth.uid == resource.data.senderUid;
+      allow create: if isOwner(request.resource.data.senderUid);
+
+      function canClaim() {
+        return request.auth.token.email == resource.data.recipientEmail &&
+               request.resource.data.recipientUid == request.auth.uid &&
+               resource.data.recipientUid == null &&
+               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recipientUid']);
+      }
       
-      allow update: if isUserAuthenticated() && resource.data.status == 'pending' && (
-        // Scenario 1: Claiming an invitation by adding recipientUid
-        (
-          resource.data.recipientEmail == request.auth.token.email &&
-          resource.data.recipientUid == null &&
-          request.resource.data.recipientUid == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['recipientUid'])
-        ) 
-        ||
-        // Scenario 2: Accepting or Declining an invitation after it has been claimed
-        (
-          resource.data.recipientUid == request.auth.uid &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
-          (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined')
-        )
-      );
-    }
-    
-    // SIGNIFICANT DATES
-    match /significant_dates/{dateId} {
-      allow read, delete: if isUserAuthenticated() && canAccessCoupleData(resource.data.coupleId);
-      allow create: if isUserAuthenticated() && canAccessCoupleData(request.resource.data.coupleId);
+      function canAcceptOrDecline() {
+        return request.auth.uid == resource.data.recipientUid &&
+               resource.data.status == 'pending' &&
+               request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      }
+
+      allow update: if request.auth != null && (canClaim() || canAcceptOrDecline());
     }
 
-    // SHARED DATA (wines, cocktails, etc.)
-    match /{list}/{itemId}
-    where list in ['wines', 'cocktails', 'restaurants', 'movies', 'todos'] {
-        allow read, update, delete: if isUserAuthenticated() && request.auth.uid in resource.data.visibleTo;
-        allow create: if isUserAuthenticated() && request.auth.uid in request.resource.data.visibleTo;
+    // SHARED ITEMS
+    match /wines/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
+    }
+    match /cocktails/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
+    }
+    match /restaurants/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
+    }
+    match /movies/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
+    }
+    match /todos/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
+    }
+    match /significant_dates/{docId} {
+        allow read, delete: if isCoupleMemberByDoc(resource.data);
+        allow create: if isOwner(request.resource.data.userId);
+        allow update: if isCoupleMemberByDoc(resource.data);
     }
     
     // SUB-COLLECTIONS
-    match /{list}/{itemId}/experiences/{expId}
-    where list in ['wines', 'cocktails'] {
-        allow read, create, update, delete: if isUserAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/$(list)/$(itemId)).data.visibleTo;
-    }
-
     match /restaurants/{restaurantId}/dishes/{dishId} {
-        allow read, create, update, delete: if isUserAuthenticated() && request.auth.uid in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
+      allow read, create, update, delete: if isCoupleMemberByDoc(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
     }
     
-    // NOTIFICATIONS & LOGS
-    match /notifications/{notificationId} {
-      allow create: if isUserAuthenticated();
-      allow read, update: if isUserAuthenticated() && request.auth.uid == resource.data.recipientUid;
-      allow delete: if false;
+    match /wines/{itemId}/experiences/{experienceId} {
+      allow read: if isCoupleMemberByDoc(get(/databases/$(database)/documents/wines/$(itemId)).data);
+      allow create, update: if isOwner(experienceId);
+    }
+    match /cocktails/{itemId}/experiences/{experienceId} {
+      allow read: if isCoupleMemberByDoc(get(/databases/$(database)/documents/cocktails/$(itemId)).data);
+      allow create, update: if isOwner(experienceId);
     }
 
+    // NOTIFICATIONS & LOGS
+    match /notifications/{notificationId} {
+      allow read, update, delete: if isOwner(resource.data.recipientUid);
+      allow create: if isOwner(request.resource.data.senderUid);
+    }
+    
     match /error_logs/{logId} {
-      allow create: if true;
-      allow read, list, delete: if isUserAuthenticated() && request.auth.token.email == 'hyperions.gift@gmail.com';
+      allow create: if true; // Open write for client-side error logging
+      allow read, delete: if request.auth != null && request.auth.token.email == 'hyperions.gift@gmail.com';
     }
   }
 }
