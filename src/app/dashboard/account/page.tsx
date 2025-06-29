@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, Calendar as CalendarIcon, AlertCircle } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -60,10 +60,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
 import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 
 type Invitation = {
@@ -122,7 +119,7 @@ export default function AccountPage() {
     resolver: zodResolver(SignificantDateSchema),
     defaultValues: {
       title: "",
-      date: undefined,
+      date: "",
     },
   });
 
@@ -438,7 +435,7 @@ export default function AccountPage() {
     try {
         await addDoc(collection(db, "significant_dates"), {
             title: values.title,
-            date: values.date,
+            date: new Date(values.date),
             coupleId: user.coupleId,
             createdAt: serverTimestamp(),
         });
@@ -877,42 +874,11 @@ export default function AccountPage() {
                                         control={dateForm.control}
                                         name="date"
                                         render={({ field }) => (
-                                            <FormItem className="flex flex-col">
+                                            <FormItem>
                                                 <FormLabel>Date</FormLabel>
-                                                <Popover modal={false}>
-                                                    <PopoverTrigger asChild>
-                                                        <FormControl>
-                                                            <Button
-                                                                variant={"outline"}
-                                                                className={cn(
-                                                                    "w-full pl-3 text-left font-normal",
-                                                                    !field.value && "text-muted-foreground"
-                                                                )}
-                                                            >
-                                                                {field.value ? (
-                                                                    format(field.value, "PPP")
-                                                                ) : (
-                                                                    <span>Pick a date</span>
-                                                                )}
-                                                                <CalendarIcon className="ml-auto h-4 w-4 opacity-50" />
-                                                            </Button>
-                                                        </FormControl>
-                                                    </PopoverTrigger>
-                                                    <PopoverContent className="w-auto p-0 z-[51]" align="start">
-                                                        <Calendar
-                                                            mode="single"
-                                                            captionLayout="dropdown-buttons"
-                                                            fromYear={1950}
-                                                            toYear={new Date().getFullYear()}
-                                                            selected={field.value}
-                                                            onSelect={field.onChange}
-                                                            disabled={(date) =>
-                                                                date > new Date() || date < new Date("1900-01-01")
-                                                            }
-                                                            initialFocus
-                                                        />
-                                                    </PopoverContent>
-                                                </Popover>
+                                                <FormControl>
+                                                    <Input placeholder="e.g., MM/DD/YYYY" {...field} />
+                                                </FormControl>
                                                 <FormMessage />
                                             </FormItem>
                                         )}

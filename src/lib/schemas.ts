@@ -22,8 +22,8 @@ export const ProfileSchema = z.object({
 
 export const SignificantDateSchema = z.object({
   title: z.string().min(2, { message: "Title must be at least 2 characters." }),
-  date: z.date({
-    required_error: "A date is required.",
+  date: z.string().min(1, "Date is required.").refine((val) => !isNaN(Date.parse(val)), {
+    message: "Invalid date format. Please use a format like MM/DD/YYYY.",
   }),
 });
 
