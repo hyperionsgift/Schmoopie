@@ -879,7 +879,7 @@ export default function AccountPage() {
                                         render={({ field }) => (
                                             <FormItem className="flex flex-col">
                                                 <FormLabel>Date</FormLabel>
-                                                <Popover>
+                                                <Popover modal={false}>
                                                     <PopoverTrigger asChild>
                                                         <FormControl>
                                                             <Button
@@ -898,7 +898,7 @@ export default function AccountPage() {
                                                             </Button>
                                                         </FormControl>
                                                     </PopoverTrigger>
-                                                    <PopoverContent className="w-auto p-0 z-[9999]" align="start">
+                                                    <PopoverContent className="w-auto p-0 z-[51]" align="start">
                                                         <Calendar
                                                             mode="single"
                                                             captionLayout="dropdown-buttons"
