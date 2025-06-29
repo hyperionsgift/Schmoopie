@@ -62,6 +62,9 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { format } from 'date-fns';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+
 
 type Invitation = {
   id: string;
@@ -876,9 +879,37 @@ export default function AccountPage() {
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormLabel>Date</FormLabel>
-                                                <FormControl>
-                                                    <Input placeholder="e.g., MM/DD/YYYY" {...field} />
-                                                </FormControl>
+                                                <Popover>
+                                                    <div className="relative flex items-center">
+                                                        <FormControl>
+                                                            <Input
+                                                                placeholder="MM/DD/YYYY"
+                                                                className="rounded-r-none"
+                                                                {...field}
+                                                                value={field.value || ''} 
+                                                            />
+                                                        </FormControl>
+                                                        <PopoverTrigger asChild>
+                                                            <Button
+                                                                type="button"
+                                                                variant={"outline"}
+                                                                className="h-10 rounded-l-none border-l-0"
+                                                            >
+                                                                <CalendarDays className="h-4 w-4" />
+                                                            </Button>
+                                                        </PopoverTrigger>
+                                                    </div>
+                                                    <PopoverContent className="w-auto p-0">
+                                                        <Calendar
+                                                            mode="single"
+                                                            selected={field.value && !isNaN(Date.parse(field.value)) ? new Date(field.value) : undefined}
+                                                            onSelect={(date) =>
+                                                                field.onChange(date ? format(date, "MM/dd/yyyy") : "")
+                                                            }
+                                                            initialFocus
+                                                        />
+                                                    </PopoverContent>
+                                                </Popover>
                                                 <FormMessage />
                                             </FormItem>
                                         )}
