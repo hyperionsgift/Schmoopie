@@ -49,7 +49,7 @@ export function EditMovieForm({ movie, onFinished }: EditMovieFormProps) {
 
     try {
       await updateDoc(movieRef, {
-        title: values.task,
+        title: values.title,
       });
       toast({ title: 'Movie updated!' });
       onFinished();

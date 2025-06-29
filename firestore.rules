@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -63,11 +62,26 @@ service cloud.firestore {
     }
 
     //---------------------------------------------------------
-    // SHARED COLLECTIONS HELPERS
+    // HELPER FUNCTIONS FOR DATA ACCESS
     //---------------------------------------------------------
+    
+    // Checks if the requesting user is part of a couple. Their local user.coupleId must match the resource's coupleId
+    function isMemberOfCouple(coupleId) {
+        let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+        return userCoupleId != null && userCoupleId == coupleId;
+    }
+    
+    // Checks if a resource can be accessed by the requesting user, handling both paired and single user cases.
+    function canAccessSharedItem(resourceData) {
+        return (resourceData.coupleId != null && isMemberOfCouple(resourceData.coupleId)) ||
+               (resourceData.coupleId == null && request.auth.uid == resourceData.userId);
+    }
+    
+    // Checks if user's UID is in a resource's `visibleTo` array. Used for movies/todos.
     function isVisibleToUser(visibleToArray) {
         return request.auth.uid in visibleToArray;
     }
+
 
     //---------------------------------------------------------
     // SHARED COLLECTIONS
@@ -75,34 +89,34 @@ service cloud.firestore {
 
     // WINES
     match /wines/{wineId} {
-        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
-        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && canAccessSharedItem(resource.data);
+        allow create: if isSignedIn() && canAccessSharedItem(request.resource.data);
     }
     match /wines/{wineId}/experiences/{experienceId} {
-        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo);
+        allow read, write: if isSignedIn() && canAccessSharedItem(get(/databases/$(database)/documents/wines/$(wineId)).data);
     }
 
     // COCKTAILS
     match /cocktails/{cocktailId} {
-        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
-        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && canAccessSharedItem(resource.data);
+        allow create: if isSignedIn() && canAccessSharedItem(request.resource.data);
     }
     match /cocktails/{cocktailId}/experiences/{experienceId} {
-        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo);
+        allow read, write: if isSignedIn() && canAccessSharedItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
     }
 
     // RESTAURANTS
     match /restaurants/{restaurantId} {
-        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
-        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && canAccessSharedItem(resource.data);
+        allow create: if isSignedIn() && canAccessSharedItem(request.resource.data);
     }
     match /restaurants/{restaurantId}/dishes/{dishId} {
-        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo);
+        allow read, write: if isSignedIn() && canAccessSharedItem(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
     }
 
     // MOVIES
     match /movies/{movieId} {
-        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow read, delete, update: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
         allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
     }
 
@@ -114,8 +128,8 @@ service cloud.firestore {
 
     // SIGNIFICANT DATES
     match /significant_dates/{dateId} {
-        allow read, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
-        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, delete: if isSignedIn() && isMemberOfCouple(resource.data.coupleId);
+        allow create: if isSignedIn() && isMemberOfCouple(request.resource.data.coupleId);
     }
 
     //---------------------------------------------------------
