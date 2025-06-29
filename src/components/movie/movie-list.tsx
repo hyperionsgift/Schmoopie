@@ -2,7 +2,7 @@
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Film, User, Calendar, Trash2 } from "lucide-react";
+import { Film, User, Calendar, Trash2, Pencil } from "lucide-react";
 import type { Timestamp } from 'firebase/firestore';
 import { Button } from "@/components/ui/button";
 import {
@@ -30,9 +30,10 @@ export interface Movie {
 interface MovieListProps {
   movies: Movie[];
   onDelete: (id: string) => void;
+  onEdit: (movie: Movie) => void;
 }
 
-export function MovieList({ movies, onDelete }: MovieListProps) {
+export function MovieList({ movies, onDelete, onEdit }: MovieListProps) {
   if (movies.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20 text-center">
@@ -68,6 +69,10 @@ export function MovieList({ movies, onDelete }: MovieListProps) {
                 </div>
               </div>
               <div className="flex items-center ml-auto opacity-0 group-hover:opacity-100 transition-opacity">
+                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onEdit(movie)}>
+                  <Pencil className="h-4 w-4" />
+                  <span className="sr-only">Edit movie</span>
+                </Button>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive">

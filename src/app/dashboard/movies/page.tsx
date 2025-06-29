@@ -18,10 +18,14 @@ import { MovieSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { EditMovieForm } from '@/components/movie/edit-movie-form';
+
 
 export default function MoviesPage() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
   const { toast } = useToast();
   const { user, isLoading: isUserLoading } = useUser();
   const logAndToastError = useErrorLogger();
@@ -157,8 +161,24 @@ export default function MoviesPage() {
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>
       ) : (
-        <MovieList movies={movies} onDelete={handleDeleteMovie} />
+        <MovieList movies={movies} onDelete={handleDeleteMovie} onEdit={setEditingMovie} />
       )}
+      <Dialog open={!!editingMovie} onOpenChange={(isOpen) => !isOpen && setEditingMovie(null)}>
+          <DialogContent>
+              <DialogHeader>
+                  <DialogTitle>Edit Movie</DialogTitle>
+                  <DialogDescription>
+                      Update the movie title below.
+                  </DialogDescription>
+              </DialogHeader>
+              {editingMovie && (
+                  <EditMovieForm 
+                      movie={editingMovie}
+                      onFinished={() => setEditingMovie(null)}
+                  />
+              )}
+          </DialogContent>
+      </Dialog>
     </main>
   );
 }
