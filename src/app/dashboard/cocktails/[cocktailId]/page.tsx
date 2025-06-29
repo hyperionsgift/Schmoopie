@@ -44,6 +44,7 @@ interface CocktailDoc {
     addedBy: string;
     userId: string;
     coupleId: string | null;
+    visibleTo: string[];
 }
 
 interface CocktailExperience {
@@ -202,7 +203,7 @@ export default function CocktailDetailPage() {
         )
     }
     
-    const canDelete = user && cocktail && ((cocktail.coupleId && cocktail.coupleId === user.coupleId) || cocktail.userId === user.uid);
+    const canDelete = user && cocktail && cocktail.visibleTo?.includes(user.uid);
 
     return (
         <main className="flex-1 p-4 md:p-8">

@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, deleteDoc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -100,6 +100,16 @@ export default function MoviesPage() {
     }
   }
 
+  const handleDeleteMovie = async (id: string) => {
+    const movieRef = doc(db, 'movies', id);
+    try {
+      await deleteDoc(movieRef);
+      toast({ title: 'Movie removed from watchlist' });
+    } catch (error) {
+      logAndToastError(error, "handleDeleteMovie", { title: 'Failed to delete movie' });
+    }
+  };
+
   return (
     <main className="flex-1 p-4 md:p-8 space-y-8">
       <div className="flex items-center">
@@ -147,7 +157,7 @@ export default function MoviesPage() {
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>
       ) : (
-        <MovieList movies={movies} />
+        <MovieList movies={movies} onDelete={handleDeleteMovie} />
       )}
     </main>
   );

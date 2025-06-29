@@ -2,22 +2,37 @@
 'use client';
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Film, User, Calendar } from "lucide-react";
+import { Film, User, Calendar, Trash2 } from "lucide-react";
 import type { Timestamp } from 'firebase/firestore';
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+
 
 export interface Movie {
   id: string;
   title: string;
   addedBy: string;
+  userId: string;
   createdAt: Timestamp;
   visibleTo: string[];
 }
 
 interface MovieListProps {
   movies: Movie[];
+  onDelete: (id: string) => void;
 }
 
-export function MovieList({ movies }: MovieListProps) {
+export function MovieList({ movies, onDelete }: MovieListProps) {
   if (movies.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-20 text-center">
@@ -37,8 +52,8 @@ export function MovieList({ movies }: MovieListProps) {
       <CardContent>
         <div className="space-y-4">
           {movies.map((movie) => (
-            <div key={movie.id} className="flex items-start gap-4 p-4 border rounded-lg">
-              <Film className="w-6 h-6 text-primary mt-1" />
+            <div key={movie.id} className="group flex items-center gap-4 p-4 border rounded-lg">
+              <Film className="w-6 h-6 text-primary mt-1 flex-shrink-0" />
               <div className="flex-1">
                 <p className="font-semibold text-lg">{movie.title}</p>
                 <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 mt-1">
@@ -51,6 +66,30 @@ export function MovieList({ movies }: MovieListProps) {
                         <span>{movie.createdAt ? movie.createdAt.toDate().toLocaleDateString() : '...'}</span>
                     </div>
                 </div>
+              </div>
+              <div className="flex items-center ml-auto opacity-0 group-hover:opacity-100 transition-opacity">
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive/70 hover:text-destructive">
+                      <Trash2 className="h-4 w-4" />
+                      <span className="sr-only">Delete movie</span>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Delete this movie?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will permanently remove "{movie.title}" from your watchlist.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => onDelete(movie.id)}>
+                        Delete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
               </div>
             </div>
           ))}

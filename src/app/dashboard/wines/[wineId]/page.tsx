@@ -44,6 +44,7 @@ interface WineDoc {
     addedBy: string;
     userId: string;
     coupleId: string | null;
+    visibleTo: string[];
 }
 
 interface WineExperience {
@@ -211,7 +212,7 @@ export default function WineDetailPage() {
         )
     }
     
-    const canDelete = user && wine && ((wine.coupleId && wine.coupleId === user.coupleId) || wine.userId === user.uid);
+    const canDelete = user && wine && wine.visibleTo?.includes(user.uid);
 
     return (
         <main className="flex-1 p-4 md:p-8">

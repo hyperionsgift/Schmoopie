@@ -51,6 +51,7 @@ interface RestaurantDoc {
     addedBy: string;
     userId: string;
     coupleId: string | null;
+    visibleTo: string[];
     reviews?: {
         [key: string]: {
             userName: string;
@@ -303,7 +304,7 @@ export default function RestaurantDetailPage() {
         return <main className="flex-1 p-8 flex items-center justify-center"><p>Redirecting to your restaurant log...</p></main>;
     }
     
-    const canManage = user && restaurant && ((restaurant.coupleId && restaurant.coupleId === user.coupleId) || restaurant.userId === user.uid);
+    const canManage = user && restaurant && restaurant.visibleTo?.includes(user.uid);
     const currentUserRestaurantReview = restaurant.reviews?.[user?.uid ?? ''];
 
     return (

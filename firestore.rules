@@ -3,127 +3,106 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-  
-    // Helper function to check if a user is authenticated
-    function isAuthenticated() {
+    
+    function isSignedIn() {
       return request.auth != null;
     }
-    
-    // Helper function to check if the requester is the owner of the document
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
 
-    // Rules for the 'users' collection
+    //---------------------------------------------------------
+    // USERS
+    //---------------------------------------------------------
     match /users/{userId} {
-      allow read: if isAuthenticated();
-      allow create: if isOwner(userId);
-      allow delete: if isOwner(userId);
-      
-      // Allow updates under three specific conditions:
-      // 1. You are updating your own document (e.g., changing your name).
-      // 2. You are being unpaired by your partner (your partner is setting your partner/couple ID to null).
-      // 3. A new user is pairing with you (they are setting their UID as your partner).
-      allow update: if isAuthenticated() && (
-        isOwner(userId) ||
-        (request.auth.uid == resource.data.partnerUid && request.resource.data.partnerUid == null) ||
-        (request.auth.uid == request.resource.data.partnerUid && resource.data.partnerUid == null)
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && (
+        (request.auth.uid == userId) || 
+        (resource.data.partnerUid == null && request.resource.data.partnerUid == request.auth.uid) ||
+        (resource.data.partnerUid == request.auth.uid && request.resource.data.partnerUid == null)
       );
+      allow delete: if isSignedIn() && request.auth.uid == userId;
     }
-    
-    // Rules for the 'invitations' collection
+
+    //---------------------------------------------------------
+    // INVITATIONS
+    //---------------------------------------------------------
     match /invitations/{invitationId} {
-      // Allow read if your email is in the participants list (sender or receiver)
-      allow read: if isAuthenticated() && request.auth.token.email in resource.data.participants;
-      // Allow create if you are the sender
-      allow create: if isAuthenticated() && request.auth.uid == request.resource.data.senderUid;
-      // Allow update if you are the intended recipient (for claiming, accepting, or declining)
-      allow update: if isAuthenticated() && request.auth.token.email == resource.data.recipientEmail;
-      // Allow delete only if you are the sender and the invite is still pending
-      allow delete: if isAuthenticated() && request.auth.uid == resource.data.senderUid && resource.data.status == 'pending';
+      allow read: if isSignedIn() && request.auth.token.email in resource.data.participants;
+      allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderUid;
+      allow update: if isSignedIn() && (
+        (request.auth.token.email == resource.data.recipientEmail && resource.data.recipientUid == null && request.resource.data.recipientUid == request.auth.uid) ||
+        (request.auth.uid == resource.data.recipientUid && request.resource.data.status != resource.data.status && (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined'))
+      );
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.senderUid && resource.data.status == 'pending';
     }
 
-    // Helper function to check if a user can access a list shared via 'visibleTo' array
-    function canAccessSharedList(list) {
-      return request.auth.uid in list;
+    //---------------------------------------------------------
+    // SHARED COLLECTIONS HELPERS
+    //---------------------------------------------------------
+
+    function isVisibleToUser(visibleToArray) {
+        return request.auth.uid in visibleToArray;
     }
 
-    // Rules for 'movies' collection
-    match /movies/{movieId} {
-      allow read, list: if canAccessSharedList(resource.data.visibleTo);
-      allow create: if canAccessSharedList(request.resource.data.visibleTo);
-      allow update, delete: if canAccessSharedList(resource.data.visibleTo);
-    }
+    //---------------------------------------------------------
+    // SHARED COLLECTIONS
+    //---------------------------------------------------------
 
-    // Rules for 'todos' collection
-    match /todos/{todoId} {
-      allow read, list: if canAccessSharedList(resource.data.visibleTo);
-      allow create: if canAccessSharedList(request.resource.data.visibleTo);
-      allow update, delete: if canAccessSharedList(resource.data.visibleTo);
-    }
-
-    // Helper function to get the requester's coupleId
-    function userCoupleId() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-    }
-    
-    // Helper function to check if a user belongs to the couple that owns an item
-    function canAccessCoupleItem(itemCoupleId) {
-      return isAuthenticated() && userCoupleId() != null && userCoupleId() == itemCoupleId;
-    }
-
-    // Rules for 'wines' collection
+    // WINES
     match /wines/{wineId} {
-      allow read, list: if canAccessCoupleItem(resource.data.coupleId);
-      allow create: if canAccessCoupleItem(request.resource.data.coupleId);
-      allow update, delete: if canAccessCoupleItem(resource.data.coupleId);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo) && request.resource.data.userId == request.auth.uid;
     }
-
-    // Rules for 'cocktails' collection
-    match /cocktails/{cocktailId} {
-      allow read, list: if canAccessCoupleItem(resource.data.coupleId);
-      allow create: if canAccessCoupleItem(request.resource.data.coupleId);
-      allow update, delete: if canAccessCoupleItem(resource.data.coupleId);
-    }
-    
-    // Rules for 'restaurants' collection
-    match /restaurants/{restaurantId} {
-      allow read, list: if canAccessCoupleItem(resource.data.coupleId);
-      allow create: if canAccessCoupleItem(request.resource.data.coupleId);
-      allow update, delete: if canAccessCoupleItem(resource.data.coupleId);
-    }
-
-    // Rules for 'significant_dates' collection
-    match /significant_dates/{dateId} {
-      allow read, list: if canAccessCoupleItem(resource.data.coupleId);
-      allow create: if canAccessCoupleItem(request.resource.data.coupleId);
-      allow update, delete: if canAccessCoupleItem(resource.data.coupleId);
-    }
-
-    // Rules for sub-collections
     match /wines/{wineId}/experiences/{experienceId} {
-      allow read, write: if canAccessCoupleItem(get(/databases/$(database)/documents/wines/$(wineId)).data.coupleId);
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo);
     }
 
+    // COCKTAILS
+    match /cocktails/{cocktailId} {
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo) && request.resource.data.userId == request.auth.uid;
+    }
     match /cocktails/{cocktailId}/experiences/{experienceId} {
-      allow read, write: if canAccessCoupleItem(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.coupleId);
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo);
+    }
+
+    // RESTAURANTS
+    match /restaurants/{restaurantId} {
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo) && request.resource.data.userId == request.auth.uid;
+    }
+    match /restaurants/{restaurantId}/dishes/{dishId} {
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo);
+    }
+
+    // MOVIES
+    match /movies/{movieId} {
+        allow read, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo) && request.resource.data.userId == request.auth.uid;
+    }
+
+    // TODOS
+    match /todos/{todoId} {
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo) && request.resource.data.userId == request.auth.uid;
+    }
+
+    // SIGNIFICANT DATES
+    match /significant_dates/{dateId} {
+        allow read, delete: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == resource.data.coupleId;
+        allow create: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == request.resource.data.coupleId && request.resource.data.coupleId != null;
+    }
+
+    //---------------------------------------------------------
+    // NOTIFICATIONS & LOGS
+    //---------------------------------------------------------
+    match /notifications/{notificationId} {
+      allow read, update, delete: if isSignedIn() && request.auth.uid == resource.data.recipientUid;
+      allow create: if isSignedIn();
     }
     
-    match /restaurants/{restaurantId}/dishes/{dishId} {
-      allow read, write: if canAccessCoupleItem(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.coupleId);
-    }
-
-    // Rules for 'notifications' collection
-    match /notifications/{notificationId} {
-      allow read, update: if isAuthenticated() && request.auth.uid == resource.data.recipientUid;
-      allow create: if isAuthenticated();
-      allow delete: if false;
-    }
-
-    // Rules for 'error_logs' collection
     match /error_logs/{logId} {
-      allow create: if true;
-      allow read, update, delete: if false;
+        allow read, delete: if isSignedIn() && request.auth.token.email == "hyperions.gift@gmail.com";
+        allow create: if isSignedIn();
     }
   }
 }
