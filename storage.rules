@@ -1,55 +1,49 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
     
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return request.auth.uid == userId;
-    }
-
-    // Helper to check if a user is part of a restaurant's 'visibleTo' list
-    function isMemberOfRestaurant(restaurantId) {
-      let restaurantDoc = get(/databases/$(database)/documents/restaurants/$(restaurantId)).data;
-      return request.auth.uid in restaurantDoc.visibleTo;
-    }
-
-    // Public assets like login page hero
+    // PUBLIC ASSETS
+    // Allow anyone to read public app assets (e.g. login page hero image)
     match /assets/{allPaths=**} {
-        allow read: if true;
+      allow read;
     }
 
-    // Profile pictures can only be written by the owner
+    // PROFILE PICTURES
+    // Allow users to read/write their own profile picture
     match /profile-pictures/{userId}/{allPaths=**} {
-      allow write: if isOwner(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Top-level item photos are owned by the user who created them
+    // General function to check visibility using hasAny for robustness
+    function isVisibleToUser(restaurantId) {
+      let visibleToArray = get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
+      // hasAny() checks if the list on the left contains any of the values from the list on the right.
+      return visibleToArray != null && visibleToArray.hasAny([request.auth.uid]);
+    }
+    
+    // WINES
     match /wines/{userId}/{allPaths=**} {
-        allow write: if isOwner(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
-
+    
+    // COCKTAILS
     match /cocktails/{userId}/{allPaths=**} {
-        allow write: if isOwner(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
     
+    // RESTAURANTS
     match /restaurants/{userId}/{allPaths=**} {
-        allow write: if isOwner(userId);
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Dish photos can be written by anyone in the restaurant's 'visibleTo' list.
-    // The recursive wildcard {allPaths=**} covers both adding new dish photos
-    // and editing existing ones.
+    // DISHES
     match /dishes/{restaurantId}/{allPaths=**} {
-      allow write: if isSignedIn() && isMemberOfRestaurant(restaurantId);
-    }
-    
-    // General read access rule for uploaded content
-    match /{category}/{path=**} {
-      allow read: if true;
+       // Allow write if the user is in the restaurant's visibleTo list.
+       // This depends on the Firestore read rule for restaurants.
+       allow write: if request.auth != null && isVisibleToUser(restaurantId);
+       
+       // Allow read for anyone who can view the restaurant.
+       allow read: if request.auth != null && isVisibleToUser(restaurantId);
     }
   }
 }

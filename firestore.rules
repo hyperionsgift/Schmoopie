@@ -1,5 +1,4 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
     
@@ -7,27 +6,22 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isVisibleToUser(visibleToArray) {
+      // hasAny() checks if the list on the left contains any of the values from the list on the right.
+      return visibleToArray != null && visibleToArray.hasAny([request.auth.uid]);
+    }
+
     //---------------------------------------------------------
     // USERS
     //---------------------------------------------------------
     match /users/{userId} {
-      // Allow any signed-in user to read basic profile info (needed for pairing checks).
       allow read: if isSignedIn();
-
-      // Allow a user to create their own document on signup.
       allow create: if isSignedIn() && request.auth.uid == userId;
-
-      // Allow a user to update their own document, or be updated by a partner action.
       allow update: if isSignedIn() && (
-        // 1. You are updating your own document (e.g., name, photo, or unpairing).
         (request.auth.uid == userId) || 
-        // 2. You are BECOMING someone's partner (and they don't have one yet).
         (resource.data.partnerUid == null && request.resource.data.partnerUid == request.auth.uid) ||
-        // 3. You are UNPAIRING from your current partner (by nullifying their partnerUid).
         (resource.data.partnerUid == request.auth.uid && request.resource.data.partnerUid == null)
       );
-      
-      // Allow a user to delete their own account.
       allow delete: if isSignedIn() && request.auth.uid == userId;
     }
 
@@ -35,29 +29,12 @@ service cloud.firestore {
     // INVITATIONS
     //---------------------------------------------------------
     match /invitations/{invitationId} {
-      // Allow read if your email is in the participants list.
       allow read: if isSignedIn() && request.auth.token.email in resource.data.participants;
-      
-      // Allow create if you are the sender.
       allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderUid;
-      
-      // Allow update for claiming, accepting, or declining.
       allow update: if isSignedIn() && (
-        // Case 1: Claiming the invitation by setting your UID.
-        (
-            request.auth.token.email == resource.data.recipientEmail && 
-            resource.data.recipientUid == null &&
-            request.resource.data.recipientUid == request.auth.uid
-        ) ||
-        // Case 2: Accepting or Declining the invitation after it's claimed.
-        (
-            request.auth.uid == resource.data.recipientUid && 
-            request.resource.data.status != resource.data.status &&
-            (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined')
-        )
+        (request.auth.token.email == resource.data.recipientEmail && resource.data.recipientUid == null && request.resource.data.recipientUid == request.auth.uid) ||
+        (request.auth.uid == resource.data.recipientUid && request.resource.data.status != resource.data.status && (request.resource.data.status == 'accepted' || request.resource.data.status == 'declined'))
       );
-        
-      // Allow delete if you are the sender and it's still pending.
       allow delete: if isSignedIn() && request.auth.uid == resource.data.senderUid && resource.data.status == 'pending';
     }
 
@@ -65,53 +42,43 @@ service cloud.firestore {
     // SHARED COLLECTIONS
     //---------------------------------------------------------
 
-    // WINES
     match /wines/{wineId} {
-        allow read, update, delete: if isSignedIn() && 'visibleTo' in resource.data && request.auth.uid in resource.data.visibleTo;
-        allow create: if isSignedIn() && 'visibleTo' in request.resource.data && request.auth.uid in request.resource.data.visibleTo;
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
     }
     match /wines/{wineId}/experiences/{experienceId} {
-        allow read, write: if isSignedIn() && 'visibleTo' in get(/databases/$(database)/documents/wines/$(wineId)).data && request.auth.uid in get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo;
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/wines/$(wineId)).data.visibleTo);
     }
 
-    // COCKTAILS
     match /cocktails/{cocktailId} {
-        allow read, update, delete: if isSignedIn() && 'visibleTo' in resource.data && request.auth.uid in resource.data.visibleTo;
-        allow create: if isSignedIn() && 'visibleTo' in request.resource.data && request.auth.uid in request.resource.data.visibleTo;
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
     }
     match /cocktails/{cocktailId}/experiences/{experienceId} {
-        allow read, write: if isSignedIn() && 'visibleTo' in get(/databases/$(database)/documents/cocktails/$(cocktailId)).data && request.auth.uid in get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo;
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data.visibleTo);
     }
 
-    // RESTAURANTS
     match /restaurants/{restaurantId} {
-        allow read, update, delete: if isSignedIn() && 'visibleTo' in resource.data && request.auth.uid in resource.data.visibleTo;
-        allow create: if isSignedIn() && 'visibleTo' in request.resource.data && request.auth.uid in request.resource.data.visibleTo;
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
     }
     match /restaurants/{restaurantId}/dishes/{dishId} {
-        allow read, write: if isSignedIn() && 'visibleTo' in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data && request.auth.uid in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
+        // Anyone in the restaurant's visibleTo list can read/write dishes.
+        allow read, write: if isSignedIn() && isVisibleToUser(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo);
     }
 
-    // MOVIES
     match /movies/{movieId} {
-        allow read, update, delete: if isSignedIn() && 'visibleTo' in resource.data && request.auth.uid in resource.data.visibleTo;
-        allow create: if isSignedIn() && 'visibleTo' in request.resource.data && request.auth.uid in request.resource.data.visibleTo;
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
     }
 
-    // TODOS
     match /todos/{todoId} {
-        allow read, update, delete: if isSignedIn() && 'visibleTo' in resource.data && request.auth.uid in resource.data.visibleTo;
-        allow create: if isSignedIn() && 'visibleTo' in request.resource.data && request.auth.uid in request.resource.data.visibleTo;
+        allow create: if isSignedIn() && isVisibleToUser(request.resource.data.visibleTo);
+        allow read, update, delete: if isSignedIn() && isVisibleToUser(resource.data.visibleTo);
     }
 
-    // SIGNIFICANT DATES
-    function isMemberOfCouple(coupleId) {
-        let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-        return userCoupleId != null && userCoupleId == coupleId;
-    }
     match /significant_dates/{dateId} {
-        allow read, delete: if isSignedIn() && isMemberOfCouple(resource.data.coupleId);
-        allow create: if isSignedIn() && isMemberOfCouple(request.resource.data.coupleId);
+        allow read, create, delete: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == (request.resource.data.coupleId ?? resource.data.coupleId);
     }
 
     //---------------------------------------------------------
