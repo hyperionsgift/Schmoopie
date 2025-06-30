@@ -1,42 +1,47 @@
-
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    
-    // Allow public read access to app assets
-    match /assets/{allPaths=**} {
-        allow read: if true;
+
+    function isRestaurantMember(restaurantId) {
+      // Safely check if the user is a member of the restaurant.
+      // The .get('visibleTo', []) method prevents errors if the `visibleTo` field does not exist on the document.
+      let restaurant = firestore.get(/databases/(default)/documents/restaurants/$(restaurantId));
+      return restaurant.data.get('visibleTo', []).hasAny([request.auth.uid]);
     }
 
-    // Allow users to read/write their own profile pictures
+    // Allow public read for assets like login images
+    match /assets/{allPaths=**} {
+      allow read: if true;
+    }
+
+    // Profile pictures are public readable, but only writable by the user
     match /profile-pictures/{userId}/{allPaths=**} {
+        allow read: if true;
+        allow write: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // For wines, cocktails, and restaurants, the photo is uploaded by a specific user
+    // and the path includes their UID. We can secure it directly.
+    match /wines/{userId}/{allPaths=**} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Allow users to upload their own wine photos
-    match /wines/{userId}/{allPaths=**} {
-      allow read: if request.auth != null; // In a shared context, partner may need to read
-      allow write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // Allow users to upload their own cocktail photos
     match /cocktails/{userId}/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
-
-    // Allow users to upload their own restaurant photos
+    
     match /restaurants/{userId}/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null && request.auth.uid == userId;
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // Allow users to upload dish photos only if they are a member of the restaurant
+    // For dishes, the photo path is tied to the restaurantId, not the userId.
+    // We must look up the restaurant document in Firestore to verify permission.
     match /dishes/{restaurantId}/{allPaths=**} {
-      allow read: if request.auth != null;
-      allow write: if request.auth != null &&
-                     get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo.hasAny([request.auth.uid]);
+      // A user can write a dish photo if they are authenticated AND they are a member of the restaurant.
+      allow write: if request.auth != null && isRestaurantMember(restaurantId);
+      // Anyone who is a member of the restaurant can read the photos.
+      allow read: if request.auth != null && isRestaurantMember(restaurantId);
     }
   }
 }
