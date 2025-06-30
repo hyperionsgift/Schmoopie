@@ -3,32 +3,51 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // By default, no one can read or write.
-    // We will grant access on a per-path basis below.
-
-    // Allow anyone to read the public login image.
-    // Disallow writing to prevent it from being changed.
-    match /assets/login-hero.png {
-      allow read: if true;
-      allow write: if false;
+    
+    // Helper function to check if the user is signed in.
+    function isSignedIn() {
+      return request.auth != null;
     }
-
-    // Allow authenticated users to read and write their own files
-    // in their own designated folders.
-    match /wines/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    
+    // Helper function to check if a user can write to a restaurant's dish photos.
+    // It verifies that the user's UID is in the `visibleTo` array of the restaurant document in Firestore.
+    function isRestaurantMember(restaurantId) {
+      return request.auth.uid in get(/databases/(default)/documents/restaurants/$(restaurantId)).data.visibleTo;
     }
-
-    match /cocktails/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    match /foods/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
+    
+    // Profile Pictures: Allow users to upload/update their own profile picture.
     match /profile-pictures/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read; // Allow anyone to read profile pictures.
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+    
+    // Wines: Allow a user to upload a photo if their UID matches the path.
+    match /wines/{userId}/{allPaths=**} {
+      allow read;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Cocktails: Allow a user to upload a photo if their UID matches the path.
+    match /cocktails/{userId}/{allPaths=**} {
+      allow read;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+    
+    // Restaurants: Allow a user to upload a photo if their UID matches the path.
+    match /restaurants/{userId}/{allPaths=**} {
+      allow read;
+      allow write: if isSignedIn() && request.auth.uid == userId;
+    }
+    
+    // Dishes: Allow a user to upload a photo if they have access to the parent restaurant.
+    match /dishes/{restaurantId}/{allPaths=**} {
+      allow read;
+      allow write: if isSignedIn() && isRestaurantMember(restaurantId);
+    }
+
+    // Assets: Allow public read access to general application assets.
+    match /assets/{allPaths=**} {
+      allow read;
     }
   }
 }
