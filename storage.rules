@@ -1,46 +1,55 @@
-
 rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
     
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
-    }
-    
-    function isMemberOfRestaurant(restaurantId) {
-        let restaurant = get(/databases/$(database)/documents/restaurants/$(restaurantId));
-        let visibleToArray = restaurant.data.visibleTo;
-        // Check for membership in an array of up to 2 UIDs.
-        return request.auth != null && visibleToArray is list && (
-            (visibleToArray.size() > 0 && request.auth.uid == visibleToArray[0]) ||
-            (visibleToArray.size() == 2 && request.auth.uid == visibleToArray[1])
-        );
-    }
-    
-    match /assets/{allPaths=**} {
-      allow read;
+    function isSignedIn() {
+      return request.auth != null;
     }
 
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // Helper to check if a user is part of a restaurant's 'visibleTo' list
+    function isMemberOfRestaurant(restaurantId) {
+      let restaurantDoc = get(/databases/$(database)/documents/restaurants/$(restaurantId)).data;
+      return request.auth.uid in restaurantDoc.visibleTo;
+    }
+
+    // Public assets like login page hero
+    match /assets/{allPaths=**} {
+        allow read: if true;
+    }
+
+    // Profile pictures can only be written by the owner
     match /profile-pictures/{userId}/{allPaths=**} {
-      allow read;
       allow write: if isOwner(userId);
     }
-    
+
+    // Top-level item photos are owned by the user who created them
     match /wines/{userId}/{allPaths=**} {
-      allow read, write: if isOwner(userId);
+        allow write: if isOwner(userId);
     }
 
     match /cocktails/{userId}/{allPaths=**} {
-        allow read, write: if isOwner(userId);
-    }
-
-    match /restaurants/{userId}/{allPaths=**} {
-        allow read, write: if isOwner(userId);
+        allow write: if isOwner(userId);
     }
     
+    match /restaurants/{userId}/{allPaths=**} {
+        allow write: if isOwner(userId);
+    }
+
+    // Dish photos can be written by anyone in the restaurant's 'visibleTo' list.
+    // The recursive wildcard {allPaths=**} covers both adding new dish photos
+    // and editing existing ones.
     match /dishes/{restaurantId}/{allPaths=**} {
-        allow read, write: if isMemberOfRestaurant(restaurantId);
+      allow write: if isSignedIn() && isMemberOfRestaurant(restaurantId);
+    }
+    
+    // General read access rule for uploaded content
+    match /{category}/{path=**} {
+      allow read: if true;
     }
   }
 }
