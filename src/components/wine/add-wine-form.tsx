@@ -122,11 +122,10 @@ export function AddWineForm() {
             wineName: values.wineName,
             winery: values.winery,
             vintage: values.vintage,
-            price: values.price,
+            ...(values.price !== undefined && !isNaN(values.price) && { price: values.price }),
             photoUrl,
             addedBy: user.name || user.email,
             userId: user.uid,
-            coupleId: user.coupleId,
             visibleTo,
             createdAt: serverTimestamp(),
             ratingsSummary: {
