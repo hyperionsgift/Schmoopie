@@ -3,45 +3,40 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
-  
-    function isAuthenticated() {
-      return request.auth != null;
-    }
     
-    function isVisible(documentPath) {
-      let docData = get(/databases/$(database)/documents/$(documentPath)).data;
-      return isAuthenticated() && 
-             'visibleTo' in docData && 
-             docData.visibleTo.hasAny([request.auth.uid]);
-    }
-    
+    // Allow public read access to app assets
     match /assets/{allPaths=**} {
-      allow read: if true;
-    }
-  
-    match /profile-pictures/{userId}/{allPaths=**} {
-      allow read: if true;
-      allow write: if isAuthenticated() && request.auth.uid == userId;
-    }
-    
-    match /wines/{userId}/{allPaths=**} {
-       allow read: if true;
-       allow write: if isAuthenticated() && request.auth.uid == userId;
-    }
-
-    match /cocktails/{userId}/{allPaths=**} {
-       allow read: if true;
-       allow write: if isAuthenticated() && request.auth.uid == userId;
-    }
-    
-    match /restaurants/{userId}/{allPaths=**} {
-       allow read: if true;
-       allow write: if isAuthenticated() && request.auth.uid == userId;
-    }
-
-    match /dishes/{restaurantId}/{allPaths=**} {
         allow read: if true;
-        allow write: if isVisible("restaurants/" + restaurantId);
+    }
+
+    // Allow users to read/write their own profile pictures
+    match /profile-pictures/{userId}/{allPaths=**} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Allow users to upload their own wine photos
+    match /wines/{userId}/{allPaths=**} {
+      allow read: if request.auth != null; // In a shared context, partner may need to read
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Allow users to upload their own cocktail photos
+    match /cocktails/{userId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Allow users to upload their own restaurant photos
+    match /restaurants/{userId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Allow users to upload dish photos only if they are a member of the restaurant
+    match /dishes/{restaurantId}/{allPaths=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null &&
+                     get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo.hasAny([request.auth.uid]);
     }
   }
 }
