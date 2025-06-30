@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -65,13 +66,17 @@ service cloud.firestore {
     // SHARED COLLECTIONS HELPERS
     //---------------------------------------------------------
 
-    function isVisibleToUser(visibleToArray) {
-        return request.auth.uid in visibleToArray;
-    }
-    
     function isMemberOfCouple(coupleId) {
         let userCoupleId = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
         return userCoupleId != null && userCoupleId == coupleId;
+    }
+
+    function isVisibleToUser(visibleToArray) {
+        // Check for membership in an array of up to 2 UIDs.
+        return visibleToArray is list && (
+            (visibleToArray.size() > 0 && request.auth.uid == visibleToArray[0]) ||
+            (visibleToArray.size() == 2 && request.auth.uid == visibleToArray[1])
+        );
     }
 
     //---------------------------------------------------------
