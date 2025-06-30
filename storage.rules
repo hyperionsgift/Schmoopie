@@ -1,49 +1,47 @@
+
 rules_version = '2';
+
 service firebase.storage {
   match /b/{bucket}/o {
+  
+    function isAuthenticated() {
+      return request.auth != null;
+    }
     
-    // PUBLIC ASSETS
-    // Allow anyone to read public app assets (e.g. login page hero image)
+    function isVisible(documentPath) {
+      let docData = get(/databases/$(database)/documents/$(documentPath)).data;
+      return isAuthenticated() && 
+             'visibleTo' in docData && 
+             docData.visibleTo.hasAny([request.auth.uid]);
+    }
+    
     match /assets/{allPaths=**} {
-      allow read;
+      allow read: if true;
     }
-
-    // PROFILE PICTURES
-    // Allow users to read/write their own profile picture
+  
     match /profile-pictures/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    // General function to check visibility using hasAny for robustness
-    function isVisibleToUser(restaurantId) {
-      let visibleToArray = get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
-      // hasAny() checks if the list on the left contains any of the values from the list on the right.
-      return visibleToArray != null && visibleToArray.hasAny([request.auth.uid]);
+      allow read: if true;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
     }
     
-    // WINES
     match /wines/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    // COCKTAILS
-    match /cocktails/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    // RESTAURANTS
-    match /restaurants/{userId}/{allPaths=**} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+       allow read: if true;
+       allow write: if isAuthenticated() && request.auth.uid == userId;
     }
 
-    // DISHES
+    match /cocktails/{userId}/{allPaths=**} {
+       allow read: if true;
+       allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    match /restaurants/{userId}/{allPaths=**} {
+       allow read: if true;
+       allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
     match /dishes/{restaurantId}/{allPaths=**} {
-       // Allow write if the user is in the restaurant's visibleTo list.
-       // This depends on the Firestore read rule for restaurants.
-       allow write: if request.auth != null && isVisibleToUser(restaurantId);
-       
-       // Allow read for anyone who can view the restaurant.
-       allow read: if request.auth != null && isVisibleToUser(restaurantId);
+        allow read: if true;
+        allow write: if isVisible("restaurants/" + restaurantId);
     }
   }
 }
