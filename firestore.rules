@@ -2,78 +2,97 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper function to check if a user can access a shared document
-    function canAccessShared(resource) {
-      // Use .get() to safely access the 'visibleTo' field, providing an empty list as a default.
-      // This prevents errors if the field is missing on a document.
-      let visible = resource.data.get('visibleTo', []);
-      return request.auth.uid != null && request.auth.uid in visible;
+  
+    // =============================================
+    // Helper Functions
+    // =============================================
+    function isOwner(uid) {
+      return request.auth.uid == uid;
     }
     
-    // Helper function to ensure core fields are not changed on update
-    function coreFieldsUnchanged(request, resource) {
-        return request.resource.data.userId == resource.data.userId &&
-               request.resource.data.coupleId == resource.data.coupleId &&
-               request.resource.data.createdAt == resource.data.createdAt &&
-               request.resource.data.visibleTo == resource.data.visibleTo;
+    function canAccessShared(resourceId, collectionName) {
+      // Use .get() to safely access properties that might not exist, providing a default value.
+      let docData = get(/databases/$(database)/documents/$(collectionName)/$(resourceId)).data;
+      let visibleToList = docData.get('visibleTo', []);
+      return request.auth.uid in visibleToList;
     }
 
+    // =============================================
+    // User Profiles & Invitations
+    // =============================================
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
-    }
-
-    match /invitations/{inviteId} {
-        allow read: if request.auth != null && request.auth.token.email in resource.data.participants;
-        allow create: if request.auth != null;
-        allow update, delete: if request.auth != null && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
+      allow read, update: if isOwner(userId);
+      allow create: if request.auth.uid != null;
     }
     
-    match /significant_dates/{dateId} {
-        allow read, create, delete: if request.auth != null && request.resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-    }
-
-    match /wines/{wineId} {
-        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
-        match /experiences/{experienceId} {
-            // Users can read experiences if they can access the parent wine document.
-            allow read: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)));
-            // A user can only write to their own experience document (doc ID is their UID).
-            allow write: if request.auth != null && request.auth.uid == experienceId;
-        }
-    }
-
-    match /cocktails/{cocktailId} {
-        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
-        match /experiences/{experienceId} {
-            allow read: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
-            allow write: if request.auth != null && request.auth.uid == experienceId;
-        }
+    match /invitations/{invitationId} {
+      allow read, create, update, delete: if request.auth.uid in resource.data.participants;
     }
     
-    match /restaurants/{restaurantId} {
-        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
-         match /dishes/{dishId} {
-            allow read, create, update, delete: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
-        }
-    }
-    
-    match /movies/{movieId} {
-        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
-    }
-    
-    match /todos/{todoId} {
-        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
-    }
-
-    match /error_logs/{logId} {
-      allow create: if true; // Allow anyone to log errors
-      allow read, write, delete: if request.auth != null && request.auth.token.email == "hyperions.gift@gmail.com";
-    }
-
     match /notifications/{notificationId} {
-        allow read, update: if request.auth != null && request.auth.uid == resource.data.recipientUid;
-        allow create: if request.auth != null;
+        allow read, update: if isOwner(resource.data.recipientUid);
+        allow create: if request.auth.uid != null;
+    }
+    
+    // =============================================
+    // Error Logs (Admin only)
+    // =============================================
+    match /error_logs/{logId} {
+        allow read, write, delete: if request.auth.email == "hyperions.gift@gmail.com";
+    }
+
+    // =============================================
+    // Shared Data Collections
+    // =============================================
+    
+    // Wines & Experiences
+    match /wines/{wineId} {
+      allow read, create, update, delete: if canAccessShared(wineId, 'wines');
+
+      match /experiences/{experienceId} {
+        allow read: if canAccessShared(wineId, 'wines');
+        allow write: if isOwner(request.resource.data.userId);
+      }
+    }
+    
+    // Cocktails & Experiences
+    match /cocktails/{cocktailId} {
+      allow read, create, update, delete: if canAccessShared(cocktailId, 'cocktails');
+
+      match /experiences/{experienceId} {
+        allow read: if canAccessShared(cocktailId, 'cocktails');
+        allow write: if isOwner(request.resource.data.userId);
+      }
+    }
+
+    // Restaurants & Dishes
+    match /restaurants/{restaurantId} {
+      allow read, create, update, delete: if canAccessShared(restaurantId, 'restaurants');
+
+      match /dishes/{dishId} {
+        allow read: if canAccessShared(restaurantId, 'restaurants');
+        allow write, delete: if canAccessShared(restaurantId, 'restaurants');
+      }
+    }
+
+    // Movies
+    match /movies/{movieId} {
+      allow read, create, update, delete: if canAccessShared(movieId, 'movies');
+    }
+    
+    // To-Dos
+    match /todos/{todoId} {
+      allow read, create, update, delete: if canAccessShared(todoId, 'todos');
+    }
+    
+    // Significant Dates
+    match /significant_dates/{dateId} {
+        function canAccessDate() {
+            let coupleId = resource.data.coupleId;
+            let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+            return userDoc.coupleId == coupleId;
+        }
+        allow read, write, delete: if canAccessDate();
     }
   }
 }
