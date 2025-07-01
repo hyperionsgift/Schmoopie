@@ -3,84 +3,96 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    
+    // =================================
+    // Helper Functions
+    // =================================
 
-    // Helper function to safely check if a user is in the visibleTo array.
-    // This is the single source of truth for shared resource permissions.
+    // Checks if the requesting user's UID is in the document's 'visibleTo' array.
+    // Safely handles cases where 'visibleTo' might not exist.
     function canAccessShared(docData) {
-      // .get(field, default_value) is a safe way to access a field that might not exist.
-      let visibleToList = docData.get('visibleTo', []);
-      // .hasAny() is the correct operator for checking for a value in a list.
-      return visibleToList.hasAny([request.auth.uid]);
+      return request.auth.uid in docData.get('visibleTo', []);
     }
 
-    // Users can read/update their own user document, and any authenticated user can create one.
+    // Checks if the user creating a resource is the owner.
+    function isOwner() {
+      return request.auth.uid == request.resource.data.userId;
+    }
+    
+    // =================================
+    // User & Account Management Rules
+    // =================================
+
     match /users/{userId} {
       allow read, update: if request.auth.uid == userId;
-      allow create: if request.auth.uid != null;
+      allow create: if request.auth.uid == userId;
     }
 
-    // Wines, Cocktails, Restaurants, Movies, Todos - These are top-level collections shared between partners.
-    match /{collectionName}/{itemId}
-    where collectionName in ['wines', 'cocktails', 'restaurants', 'movies', 'todos'] {
-      // Users can read, update, or delete an item if their UID is in the `visibleTo` list.
-      allow read, update, delete: if canAccessShared(resource.data);
-      // A user can only create an item for themselves.
-      allow create: if request.auth.uid == request.resource.data.userId;
-    }
-
-    // Experiences (subcollection of wines/cocktails)
-    match /{parentCollection}/{parentId}/experiences/{expId}
-    where parentCollection in ['wines', 'cocktails'] {
-        // Permissions for experiences are derived from the parent wine/cocktail.
-        // A `get()` is required to fetch the parent document's data.
-        allow read, create, update, delete: if canAccessShared(get(/databases/$(database)/documents/$(parentCollection)/$(parentId)).data);
-    }
-    
-    // Dishes (subcollection of restaurants)
-    match /restaurants/{restaurantId}/dishes/{dishId} {
-        // Permissions for dishes are derived from the parent restaurant.
-        allow read, create, update, delete: if canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
-    }
-
-    // Significant Dates are shared based on a common coupleId.
-    match /significant_dates/{dateId} {
-        // Helper to get the logged-in user's coupleId.
-        function userCoupleId() {
-            return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
-        }
-        // Allow read/delete if the date's coupleId matches the user's coupleId.
-        allow read, delete: if resource.data.coupleId == userCoupleId() && resource.data.coupleId != null;
-        // Allow create if the new date's coupleId matches the user's coupleId.
-        allow create: if request.resource.data.coupleId == userCoupleId() && request.resource.data.coupleId != null;
-    }
-
-    // Invitations can be managed by participants.
-    match /invitations/{inviteId} {
-      // Only participants (by email) can read or update an invitation.
-      allow read, update: if request.auth.token.email in resource.data.participants;
-      // Only the sender can create an invitation.
+    match /invitations/{invitationId} {
       allow create: if request.auth.uid == request.resource.data.senderUid;
-      // Only the sender can delete (cancel) a pending invitation.
-      allow delete: if request.auth.uid == resource.data.senderUid;
+      allow read, update, delete: if request.auth.uid in resource.data.participants;
     }
-    
-    // Notifications are private to the recipient.
+
     match /notifications/{notificationId} {
-      // Only the recipient can read or update (mark as read) a notification.
       allow read, update: if request.auth.uid == resource.data.recipientUid;
-      // Any authenticated user can create a notification (the logic is handled in the app).
-      allow create: if request.auth.uid != null;
     }
     
-    // Error Logs are admin-only.
-    match /error_logs/{logId} {
-      function isAdmin() {
-          return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == 'hyperions.gift@gmail.com';
+    // =================================
+    // Shared Data Rules
+    // =================================
+
+    match /significant_dates/{dateId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+    }
+    
+    match /movies/{movieId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+    }
+    
+    match /todos/{todoId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+    }
+    
+    match /wines/{wineId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+      
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)).data);
       }
-      // Admin can read and write (delete) logs.
+    }
+    
+    match /cocktails/{cocktailId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+      
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+      }
+    }
+
+    match /restaurants/{restaurantId} {
+      allow create: if isOwner();
+      allow read, update, delete: if canAccessShared(resource.data);
+
+      match /dishes/{dishId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+      }
+    }
+    
+    // =================================
+    // Admin & System Rules
+    // =================================
+    
+    function isAdmin() {
+      return request.auth.token.email == "hyperions.gift@gmail.com";
+    }
+
+    match /error_logs/{logId} {
       allow read, write: if isAdmin();
-      // Any authenticated user can create an error log.
-      allow create: if request.auth.uid != null;
     }
   }
 }
