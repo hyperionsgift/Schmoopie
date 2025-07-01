@@ -161,17 +161,21 @@ export default function AccountPage() {
   useEffect(() => {
     if (user?.email && !user.partnerUid) {
         const userEmail = user.email.toLowerCase();
+        // The query is simplified to avoid needing a composite index in Firestore.
+        // Status is now filtered on the client side.
         const invitesQuery = query(
             collection(db, 'invitations'),
-            where('participants', 'array-contains', userEmail),
-            where('status', '==', 'pending')
+            where('participants', 'array-contains', userEmail)
         );
 
         const unsubscribe = onSnapshot(invitesQuery, (snapshot) => {
             const allInvites = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invitation));
             
-            const sent = allInvites.find(inv => inv.senderUid === user.uid) || null;
-            const received = allInvites.find(inv => inv.recipientEmail === userEmail) || null;
+            // Filter for pending invites on the client
+            const pendingInvites = allInvites.filter(inv => inv.status === 'pending');
+
+            const sent = pendingInvites.find(inv => inv.senderUid === user.uid) || null;
+            const received = pendingInvites.find(inv => inv.recipientEmail === userEmail) || null;
 
             setSentInvitation(sent);
 
