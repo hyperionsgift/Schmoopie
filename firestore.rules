@@ -1,121 +1,79 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // Helper function to check if a user can access a shared document
+    function canAccessShared(resource) {
+      // Use .get() to safely access the 'visibleTo' field, providing an empty list as a default.
+      // This prevents errors if the field is missing on a document.
+      let visible = resource.data.get('visibleTo', []);
+      return request.auth.uid != null && request.auth.uid in visible;
+    }
     
-    // --- Default deny all for security ---
-    match /{document=**} {
-      allow read, write: if false;
+    // Helper function to ensure core fields are not changed on update
+    function coreFieldsUnchanged(request, resource) {
+        return request.resource.data.userId == resource.data.userId &&
+               request.resource.data.coupleId == resource.data.coupleId &&
+               request.resource.data.createdAt == resource.data.createdAt &&
+               request.resource.data.visibleTo == resource.data.visibleTo;
     }
 
-    // --- User profile rule ---
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
-    // --- Reusable functions for shared content ---
-    function isVisibleToUser() {
-      // Check if the requesting user's UID is in the document's 'visibleTo' array.
-      // Safely access visibleTo, defaulting to an empty list if it's not present.
-      return request.auth.uid in resource.data.get('visibleTo', []);
-    }
-
-    function isOwnerOfNewDoc() {
-      // For create operations, check if the user is the owner of the document they are trying to create.
-      return request.resource.data.userId == request.auth.uid;
-    }
-    
-    function isOriginalOwnerOfExistingDoc() {
-        // For delete operations, check if the user is the one who created the document.
-        return resource.data.userId == request.auth.uid;
-    }
-
-    // --- Unified Rules for Wines, Cocktails, Restaurants ---
-    match /wines/{wineId} {
-      allow read: if request.auth != null && isVisibleToUser();
-      allow create: if request.auth != null && isOwnerOfNewDoc();
-      allow update: if request.auth != null && isVisibleToUser(); // A partner can update (e.g., add their rating)
-      allow delete: if request.auth != null && isOriginalOwnerOfExistingDoc();
-      
-      match /experiences/{experienceId} {
-        allow read: if request.auth != null && isVisibleToUser();
-        // A user can only write to their own experience document.
-        allow write: if request.auth != null && request.auth.uid == experienceId;
-      }
-    }
-
-    match /cocktails/{cocktailId} {
-      allow read: if request.auth != null && isVisibleToUser();
-      allow create: if request.auth != null && isOwnerOfNewDoc();
-      allow update: if request.auth != null && isVisibleToUser();
-      allow delete: if request.auth != null && isOriginalOwnerOfExistingDoc();
-      
-      match /experiences/{experienceId} {
-        allow read: if request.auth != null && isVisibleToUser();
-        allow write: if request.auth != null && request.auth.uid == experienceId;
-      }
-    }
-    
-    match /restaurants/{restaurantId} {
-      allow read: if request.auth != null && isVisibleToUser();
-      allow create: if request.auth != null && isOwnerOfNewDoc();
-      allow update: if request.auth != null && isVisibleToUser();
-      allow delete: if request.auth != null && isOriginalOwnerOfExistingDoc();
-      
-      match /dishes/{dishId} {
-        function canAccessParentRestaurant() {
-          let parentRestaurant = get(/databases/$(database)/documents/restaurants/$(restaurantId));
-          return request.auth.uid in parentRestaurant.data.get('visibleTo', []);
-        }
-        allow read, write: if request.auth != null && canAccessParentRestaurant();
-      }
-    }
-
-    // --- Rules for Movies & To-dos (slightly more permissive update/delete) ---
-    match /movies/{movieId} {
-      allow read: if request.auth != null && isVisibleToUser();
-      allow create: if request.auth != null && isOwnerOfNewDoc();
-      // Any user who can see the item can update or delete it.
-      allow update, delete: if request.auth != null && isVisibleToUser();
-    }
-    
-    match /todos/{todoId} {
-      allow read: if request.auth != null && isVisibleToUser();
-      allow create: if request.auth != null && isOwnerOfNewDoc();
-      allow update, delete: if request.auth != null && isVisibleToUser();
-    }
-
-    // --- Rules for Other Collections ---
-    match /invitations/{invitationId} {
-        function isParticipant() {
-            let userEmail = request.auth.token.email;
-            return userEmail in resource.data.get('participants', []);
-        }
-        allow read, update, delete: if request.auth != null && isParticipant();
+    match /invitations/{inviteId} {
+        allow read: if request.auth != null && request.auth.token.email in resource.data.participants;
         allow create: if request.auth != null;
+        allow update, delete: if request.auth != null && (request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid);
     }
     
     match /significant_dates/{dateId} {
-        function userCoupleId() {
-          return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('coupleId', null);
+        allow read, create, delete: if request.auth != null && request.resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+    }
+
+    match /wines/{wineId} {
+        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
+        match /experiences/{experienceId} {
+            // Users can read experiences if they can access the parent wine document.
+            allow read: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)));
+            // A user can only write to their own experience document (doc ID is their UID).
+            allow write: if request.auth != null && request.auth.uid == experienceId;
         }
-        // A user can read/write a date if they have a coupleId and it matches the date's coupleId.
-        // This covers create, read, update, and delete scenarios.
-        allow read, write: if request.auth != null 
-                            && userCoupleId() != null
-                            && (resource == null || resource.data.coupleId == userCoupleId())
-                            && (request.resource == null || request.resource.data.coupleId == userCoupleId());
+    }
+
+    match /cocktails/{cocktailId} {
+        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
+        match /experiences/{experienceId} {
+            allow read: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
+            allow write: if request.auth != null && request.auth.uid == experienceId;
+        }
+    }
+    
+    match /restaurants/{restaurantId} {
+        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
+         match /dishes/{dishId} {
+            allow read, create, update, delete: if request.auth != null && canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
+        }
+    }
+    
+    match /movies/{movieId} {
+        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
+    }
+    
+    match /todos/{todoId} {
+        allow read, create, update, delete: if request.auth != null && canAccessShared(resource);
+    }
+
+    match /error_logs/{logId} {
+      allow create: if true; // Allow anyone to log errors
+      allow read, write, delete: if request.auth != null && request.auth.token.email == "hyperions.gift@gmail.com";
     }
 
     match /notifications/{notificationId} {
-        allow read, update, delete: if request.auth != null && resource.data.recipientUid == request.auth.uid;
+        allow read, update: if request.auth != null && request.auth.uid == resource.data.recipientUid;
         allow create: if request.auth != null;
-    }
-    
-    match /error_logs/{logId} {
-        allow create: if true;
-        allow read, write, delete: if request.auth != null && request.auth.token.email == "hyperions.gift@gmail.com";
     }
   }
 }
