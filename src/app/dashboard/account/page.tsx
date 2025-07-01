@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -64,6 +64,8 @@ import { format } from 'date-fns';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
+import { exportData } from '@/ai/flows/export-data';
+import { importData } from '@/ai/flows/import-data';
 
 
 type Invitation = {
@@ -97,10 +99,15 @@ export default function AccountPage() {
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [backupFile, setBackupFile] = useState<File | null>(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   
   const { user, setUser } = useUser();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const importFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const logAndToastError = useErrorLogger();
 
@@ -518,6 +525,79 @@ export default function AccountPage() {
     }
   };
 
+  const handleExport = async () => {
+    if (!user?.coupleId) {
+        toast({ variant: 'destructive', title: 'Could not determine your couple ID.'});
+        return;
+    }
+    setIsExporting(true);
+    try {
+        const backupJson = await exportData({ coupleId: user.coupleId });
+        const blob = new Blob([backupJson], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const timestamp = new Date().toISOString().replace(/:/g, '-').slice(0, 19);
+        a.download = `schmoopie-backup-${timestamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        toast({ title: 'Export Successful', description: 'Your data backup is downloading.' });
+    } catch (error) {
+        logAndToastError(error, 'handleExport', { title: 'Export Failed' });
+    } finally {
+        setIsExporting(false);
+    }
+  };
+  
+  const handleImportTrigger = () => {
+      importFileRef.current?.click();
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (file) {
+          if (file.type !== 'application/json') {
+              toast({ variant: 'destructive', title: 'Invalid File Type', description: 'Please select a valid JSON backup file.'});
+              return;
+          }
+          setBackupFile(file);
+          setIsConfirmOpen(true);
+      }
+  };
+
+  const handleImport = async () => {
+    if (!backupFile || !user?.coupleId || !user.uid) {
+        toast({ variant: 'destructive', title: 'Could not start import process.'});
+        return;
+    }
+    setIsImporting(true);
+    setIsConfirmOpen(false);
+
+    try {
+        const backupJson = await backupFile.text();
+        const result = await importData({
+            coupleId: user.coupleId,
+            userId: user.uid,
+            backupJson
+        });
+        if (result.success) {
+            toast({ title: 'Import Successful', description: result.message });
+        } else {
+            throw new Error(result.message);
+        }
+    } catch (error) {
+        logAndToastError(error, 'handleImport', { title: 'Import Failed' });
+    } finally {
+        setIsImporting(false);
+        setBackupFile(null);
+        if(importFileRef.current) {
+            importFileRef.current.value = '';
+        }
+    }
+  };
+
   const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
 
   return (
@@ -791,7 +871,7 @@ export default function AccountPage() {
       </div>
 
       {user?.coupleId && (
-        <div className="max-w-4xl">
+        <div className="max-w-4xl space-y-8">
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -926,8 +1006,52 @@ export default function AccountPage() {
                     </Dialog>
                 </CardFooter>
             </Card>
+            <Card>
+                <CardHeader>
+                    <CardTitle>Data Management</CardTitle>
+                    <CardDescription>
+                        Export your memories for safekeeping or import them into a new build.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                     <Alert variant="destructive">
+                        <AlertTriangle className="h-4 w-4" />
+                        <AlertTitle>Warning</AlertTitle>
+                        <AlertDescription>
+                           Importing data is a destructive action. It will first <span className="font-bold">delete all existing data</span> for you and your partner before restoring from the backup file. Use with caution.
+                        </AlertDescription>
+                    </Alert>
+                    <input type="file" ref={importFileRef} className="hidden" accept="application/json" onChange={handleFileSelect} />
+                     <div className="flex flex-wrap gap-4">
+                        <Button onClick={handleExport} disabled={isExporting || isImporting}>
+                            {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
+                            Export All Data
+                        </Button>
+                        <Button onClick={handleImportTrigger} variant="outline" disabled={isExporting || isImporting}>
+                             {isImporting ? <Loader2 className="animate-spin" /> : <Upload />}
+                            Import from Backup
+                        </Button>
+                     </div>
+                </CardContent>
+            </Card>
         </div>
       )}
+      <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    This action cannot be undone. This will permanently <span className="font-bold text-destructive">delete all of your current data</span> and replace it with the data from the backup file: <span className="font-mono">{backupFile?.name}</span>.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => setBackupFile(null)}>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleImport} disabled={isImporting} className="bg-destructive hover:bg-destructive/90">
+                     {isImporting ? <Loader2 className="animate-spin" /> : 'Yes, Delete and Import'}
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+    </AlertDialog>
     </main>
   );
 }
