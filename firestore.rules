@@ -1,90 +1,84 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // Helper function to check if the requesting user is in a document's `visibleTo` array.
-    function isVisible(doc) {
-      // Use .get() to safely access the field, providing an empty list as a default
-      // to prevent errors on documents that might not have this field.
-      return request.auth.uid in doc.data.get('visibleTo', []);
-    }
-    
-    // --- User Profiles ---
+
+    // USER PROFILES
+    // A user can read their own profile, or their partner's profile.
+    // A user can only create their own profile.
+    // A user can update their own profile, or their partner can update theirs (e.g. for unpairing).
+    // A user can only delete their own profile.
     match /users/{userId} {
-      // A user can read their own profile, and their partner can read it too.
-      allow read: if request.auth.uid == userId || request.auth.uid == resource.data.partnerUid;
-      
-      // A user can create their own profile document.
+      allow get: if request.auth.uid == userId 
+                  || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId;
+      allow list: if false; // No one should list all users.
       allow create: if request.auth.uid == userId;
-      
-      // A user can update their own profile, or their partner can update it (for unpairing).
-      allow update: if request.auth.uid == userId || request.auth.uid == resource.data.partnerUid;
-      
-      // A user can delete their own profile document.
+      allow update: if request.auth.uid == userId 
+                    || request.auth.uid == resource.data.partnerUid;
       allow delete: if request.auth.uid == userId;
     }
-    
-    // --- Invitations ---
-    match /invitations/{invitationId} {
-      // Users can read invitations they are a part of.
-      allow read: if request.auth.token.email in resource.data.participants;
-      
-      // Any authenticated user can create an invitation.
-      allow create: if request.auth.uid != null;
 
-      // The sender or recipient can update (accept/decline) or delete (cancel) an invitation.
-      allow update, delete: if request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid;
+    // INVITATIONS
+    // A user can read, update or delete an invitation if their email is in the participants list.
+    // A user can only create an invitation if they are the sender.
+    match /invitations/{invitationId} {
+      allow read, update, delete: if request.auth.token.email in resource.data.participants;
+      allow create: if request.auth.uid == request.resource.data.senderUid;
+      // List queries are handled by the read rule and a 'participants' array-contains query in the app
+      allow list: if request.auth.uid != null;
     }
     
-    // --- Shared Collections (Wines, Cocktails, etc.) ---
-    match /wines/{wineId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
-    }
-    match /cocktails/{cocktailId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
-    }
-    match /restaurants/{restaurantId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
-    }
-    match /movies/{movieId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
-    }
-    match /todos/{todoId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
-    }
+    // SIGNIFICANT DATES
+    // Access is granted if the user's coupleId matches the date's coupleId.
+    // The list query is secured by a 'coupleId' == filter in the app.
     match /significant_dates/{dateId} {
-      allow read, update, delete: if isVisible(resource);
-      allow create: if isVisible(request.resource);
+      function userCoupleId() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+      }
+      allow get, update, delete: if userCoupleId() != null && userCoupleId() == resource.data.coupleId;
+      allow create: if userCoupleId() != null && userCoupleId() == request.resource.data.coupleId;
+      allow list: if userCoupleId() != null && userCoupleId() == request.query.where.coupleId;
+    }
+
+    // SHARED COLLECTIONS (Wines, Cocktails, Movies, Todos)
+    // List queries are secured by a 'visibleTo' array-contains filter in the app.
+    // Get/Write access is granted if the user's UID is in the document's 'visibleTo' array.
+    match /{collection}/{itemId} where collection in ['wines', 'cocktails', 'movies', 'todos'] {
+      allow list: if request.auth.uid != null;
+      allow get, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo;
+      
+      // Sub-collections (experiences)
+      match /experiences/{experienceId} {
+        allow read, write: if request.auth.uid in get(/databases/$(database)/documents/$(collection)/$(itemId)).data.visibleTo;
+      }
+    }
+
+    // RESTAURANTS (Same as above, but with dishes subcollection)
+    match /restaurants/{restaurantId} {
+      allow list: if request.auth.uid != null;
+      allow get, update, delete: if request.auth.uid in resource.data.visibleTo;
+      allow create: if request.auth.uid in request.resource.data.visibleTo;
+      
+      // Sub-collections (dishes)
+      match /dishes/{dishId} {
+        allow read, write: if request.auth.uid in get(/databases/$(database)/documents/restaurants/$(restaurantId)).data.visibleTo;
+      }
     }
     
-    // --- Sub-collections ---
-    match /wines/{wineId}/experiences/{experienceId} {
-      allow read, write: if isVisible(get(/databases/$(database)/documents/wines/$(wineId)));
-    }
-    
-    match /cocktails/{cocktailId}/experiences/{experienceId} {
-      allow read, write: if isVisible(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
-    }
-    
-    match /restaurants/{restaurantId}/dishes/{dishId} {
-      allow read, write: if isVisible(get(/databases/$(database)/documents/restaurants/$(restaurantId)));
-    }
-    
-    // --- Admin & System Collections ---
-    match /error_logs/{logId} {
-      allow create: if true;
-      allow read, write: if request.auth.token.email == 'hyperions.gift@gmail.com';
-    }
-    
+    // NOTIFICATIONS
+    // A user can only access notifications where they are the recipient.
+    // The list query is secured by a 'recipientUid' == filter in the app.
     match /notifications/{notificationId} {
-      allow read, update: if request.auth.uid == resource.data.recipientUid;
-      allow create: if request.auth.uid != null;
+        allow get, update, delete: if request.auth.uid == resource.data.recipientUid;
+        allow create: if request.auth.uid == request.resource.data.senderUid;
+        allow list: if request.auth.uid != null && request.auth.uid == request.query.where.recipientUid;
+    }
+    
+    // ERROR LOGS (Admin only)
+    match /error_logs/{logId} {
+      allow read, write: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.email == "hyperions.gift@gmail.com";
     }
   }
 }
