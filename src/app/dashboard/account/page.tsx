@@ -159,26 +159,31 @@ export default function AccountPage() {
   }, [user?.partnerUid, logAndToastError]);
 
   useEffect(() => {
-    if (user?.email && !user.partnerUid) {
+    if (user?.uid && user.email && !user.partnerUid) {
         const userEmail = user.email.toLowerCase();
-        // The query is simplified to avoid needing a composite index in Firestore.
-        // Status is now filtered on the client side.
-        const invitesQuery = query(
+
+        // Listener for invitations SENT BY the current user
+        const sentQuery = query(
             collection(db, 'invitations'),
-            where('participants', 'array-contains', userEmail)
+            where('senderUid', '==', user.uid),
+            where('status', '==', 'pending')
         );
-
-        const unsubscribe = onSnapshot(invitesQuery, (snapshot) => {
-            const allInvites = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Invitation));
-            
-            // Filter for pending invites on the client
-            const pendingInvites = allInvites.filter(inv => inv.status === 'pending');
-
-            const sent = pendingInvites.find(inv => inv.senderUid === user.uid) || null;
-            const received = pendingInvites.find(inv => inv.recipientEmail === userEmail) || null;
-
+        const unsubSent = onSnapshot(sentQuery, (snapshot) => {
+            const sent = snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
             setSentInvitation(sent);
+        }, (error) => {
+            logAndToastError(error, "fetchSentInvitations", { title: "Error fetching sent invitations" });
+        });
 
+        // Listener for invitations RECEIVED BY the current user
+        const receivedQuery = query(
+            collection(db, 'invitations'),
+            where('recipientEmail', '==', userEmail),
+            where('status', '==', 'pending')
+        );
+        const unsubReceived = onSnapshot(receivedQuery, (snapshot) => {
+            const received = snapshot.empty ? null : { id: snapshot.docs[0].id, ...snapshot.docs[0].data() } as Invitation;
+            
             if (received && user.uid && !received.recipientUid) {
                 // Claim the invitation by setting our UID on it if it's not already set
                 updateDoc(doc(db, 'invitations', received.id), { recipientUid: user.uid })
@@ -189,10 +194,13 @@ export default function AccountPage() {
             setReceivedInvitation(received);
 
         }, (error) => {
-            logAndToastError(error, "fetchInvitations", { title: "Error fetching invitations", description: error.message });
+            logAndToastError(error, "fetchReceivedInvitations", { title: "Error fetching received invitations" });
         });
 
-        return () => unsubscribe();
+        return () => {
+            unsubSent();
+            unsubReceived();
+        };
     } else {
         setSentInvitation(null);
         setReceivedInvitation(null);
