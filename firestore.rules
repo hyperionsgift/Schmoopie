@@ -4,90 +4,95 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // HELPER FUNCTIONS
-    function isSignedIn() {
-      return request.auth != null;
-    }
-
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    // A user can access a shared document if their UID is in the `visibleTo` array.
+    // Helper function to check if the requesting user is in a document's 'visibleTo' list.
+    // This is the primary way we check for access to shared data.
     function canAccessShared(docData) {
-      return isSignedIn() && request.auth.uid in docData.visibleTo;
+      // Use .get() for safe access to a potentially missing 'visibleTo' field.
+      // This makes the rule robust for older data that might not have this field.
+      let visibleToList = docData.get('visibleTo', []);
+      return request.auth.uid in visibleToList;
     }
-
-    // USER PROFILES
+    
+    // User Profiles
     match /users/{userId} {
-      // Users can read their own doc or their partner's.
-      allow read: if isOwner(userId) || (isSignedIn() && request.auth.uid == resource.data.partnerUid);
-      // Users can only create their own doc.
-      allow create: if isOwner(userId);
-      // Users can only update their own doc.
-      allow update: if isOwner(userId);
-      // Users can only delete their own doc.
-      allow delete: if isOwner(userId);
+      // Allow a user to read their own profile, or their partner's profile.
+      allow read: if request.auth.uid == userId || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.partnerUid == userId;
+      // Allow a user to create their own profile document.
+      allow create: if request.auth.uid == userId;
+      // Allow a user to update their own profile, or for their partner to update it (specifically for unpairing).
+      allow update: if request.auth.uid == userId || get(/databases/$(database)/documents/users/$(userId)).data.partnerUid == request.auth.uid;
+      // Allow a user to delete their own profile.
+      allow delete: if request.auth.uid == userId;
     }
-
-    // INVITATIONS
+    
+    // Invitations
     match /invitations/{invitationId} {
-      // Users can read an invitation if they are a participant.
-      allow read: if isSignedIn() && request.auth.token.email in resource.data.participants;
-      // The sender must be the authenticated user.
-      allow create: if isOwner(request.resource.data.senderUid);
-      // Only the recipient can update (accept/decline).
-      allow update: if isSignedIn() && request.auth.uid == resource.data.recipientUid;
-      // Only sender can delete (cancel).
-      allow delete: if isOwner(resource.data.senderUid);
+      // Allow read, update, or delete if the user's email is in the 'participants' list.
+      allow read, update, delete: if request.auth.token.email in resource.data.participants;
+      // Allow creation if the sender's UID matches the logged-in user.
+      allow create: if request.resource.data.senderUid == request.auth.uid;
     }
     
-    // SIGNIFICANT DATES
-    match /significant_dates/{dateId} {
-      // Users can access dates belonging to their couple.
-      // This requires the client to be logged in and part of a couple.
-      allow read, write: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == resource.data.coupleId;
-    }
-
-    // Generic rule for core shared collections that use the `visibleTo` pattern.
-    match /{collection}/{docId}
-      where collection in ['wines', 'cocktails', 'restaurants', 'movies', 'todos'] {
-        // Users can read if their UID is in the 'visibleTo' array.
-        // This rule is evaluated for every document returned by a list query.
-        // The client *must* query with `where('visibleTo', 'array-contains', user.uid)` or the query will fail.
-        allow read: if canAccessShared(resource.data);
-        
-        // Users can create a document if they include themselves in the `visibleTo` array.
-        allow create: if canAccessShared(request.resource.data);
-
-        // Users can update or delete a document they have access to.
-        allow update, delete: if canAccessShared(resource.data);
-    }
-    
-    // Sub-collection for experiences (wines, cocktails)
-    match /{beverageType}/{beverageId}/experiences/{userId}
-      where beverageType in ['wines', 'cocktails'] {
-        // Anyone who can read the parent beverage can read all experiences.
-        allow read: if canAccessShared(get(/databases/$(database)/documents/$(beverageType)/$(beverageId)).data);
-        // A user can only write to their own experience document.
-        allow write: if isOwner(userId);
-    }
-
-    // Sub-collection for dishes (restaurants)
-    match /restaurants/{restaurantId}/dishes/{dishId} {
-        // Anyone who can access the parent restaurant can read/write dishes.
-        allow read, write: if canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
-    }
-    
-    // NOTIFICATIONS
+    // Notifications
     match /notifications/{notificationId} {
-      allow create: if isSignedIn();
-      allow read, update, delete: if isOwner(resource.data.recipientUid);
+      // A user can read, update, or delete notifications sent to them.
+      allow read, update, delete: if resource.data.recipientUid == request.auth.uid;
+      // A user can create notifications where they are the sender.
+      allow create: if request.resource.data.senderUid == request.auth.uid;
     }
     
-    // ERROR LOGS (Admin Only)
+    // Wines and subcollection
+    match /wines/{wineId} {
+      allow read, update, delete: if canAccessShared(resource.data);
+      allow create: if canAccessShared(request.resource.data);
+
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)).data);
+      }
+    }
+
+    // Cocktails and subcollection
+    match /cocktails/{cocktailId} {
+      allow read, update, delete: if canAccessShared(resource.data);
+      allow create: if canAccessShared(request.resource.data);
+
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+      }
+    }
+    
+    // Restaurants and subcollection
+    match /restaurants/{restaurantId} {
+      allow read, update, delete: if canAccessShared(resource.data);
+      allow create: if canAccessShared(request.resource.data);
+
+      match /dishes/{dishId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+      }
+    }
+
+    // Movies
+    match /movies/{movieId} {
+      allow read, update, delete: if canAccessShared(resource.data);
+      allow create: if canAccessShared(request.resource.data);
+    }
+
+    // To-Dos
+    match /todos/{todoId} {
+      allow read, update, delete: if canAccessShared(resource.data);
+      allow create: if canAccessShared(request.resource.data);
+    }
+    
+    // Significant Dates
+    match /significant_dates/{dateId} {
+      // Access is granted if the date's coupleId matches the user's coupleId.
+      allow read, update, delete: if request.auth.uid != null && resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+      allow create: if request.auth.uid != null && request.resource.data.coupleId == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
+    }
+    
+    // Error logs - admin only
     match /error_logs/{logId} {
-      allow read, write: if request.auth.token.email == "hyperions.gift@gmail.com";
+      allow read, write: if request.auth.token.email == 'hyperions.gift@gmail.com';
     }
   }
 }
