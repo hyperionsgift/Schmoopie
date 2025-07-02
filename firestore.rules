@@ -1,72 +1,112 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper function to get the current user's document data
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+
+    // Helper Functions
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isSender() {
+      return request.auth.uid == request.resource.data.senderUid;
     }
     
-    // Helper function to check if the user has access to a shared resource
-    function canAccessShared(resource) {
-      return request.auth.uid in resource.data.get('visibleTo', []);
+    function canAccessShared(docData) {
+      return request.auth.uid in docData.get('visibleTo', []);
+    }
+    
+    function canListShared() {
+      // Validates that the client query includes `where('visibleTo', 'array-contains', uid)`
+      return request.query.where.visibleTo[2] == request.auth.uid;
+    }
+    
+    function userCoupleId() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId;
     }
 
     // User Profiles
     match /users/{userId} {
-      // Users can read their own profile or their partner's profile.
-      allow read: if request.auth.uid == userId 
-                   || getUserData().partnerUid == userId;
-      // Users can only write to their own profile.
-      allow write: if request.auth.uid == userId;
+      allow read, update, delete: if isOwner(userId);
+      allow create: if request.auth != null;
     }
-    
-    // Shared Data Collections
-    match /{collection}/{itemId} 
-    where collection in ['wines', 'cocktails', 'restaurants', 'movies', 'todos'] {
-      allow read, write: if canAccessShared(resource);
 
-      match /{subcollection}/{subitemId} 
-      where subcollection in ['experiences', 'dishes'] {
-         allow read, write: if canAccessShared(get(/databases/$(database)/documents/$(collection)/$(itemId)));
-      }
+    // Partner Invitations
+    match /invitations/{invitationId} {
+      allow get: if request.auth.uid == resource.data.senderUid || request.auth.token.email == resource.data.recipientEmail;
+      allow list: if (request.query.where.senderUid != null && request.query.where.senderUid == request.auth.uid) || 
+                   (request.query.where.recipientEmail != null && request.query.where.recipientEmail == request.auth.token.email);
+      allow create: if isSender();
+      allow update, delete: if request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid;
     }
 
     // Significant Dates
     match /significant_dates/{dateId} {
-        // Allow read/write if the document's coupleId matches the user's coupleId.
-        allow read, write: if resource.data.coupleId == getUserData().coupleId && getUserData().coupleId != null;
-    }
-
-    // Invitations
-    match /invitations/{invitationId} {
-        // Allow user to get an invitation if they are the sender or recipient
-        allow get: if request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid;
-
-        // Allow user to query for invitations they sent
-        allow list: if request.query.filters.senderUid == request.auth.uid;
-        // Allow user to query for invitations they received (by email)
-        allow list: if request.query.filters.recipientEmail == request.auth.token.email;
-
-        // Allow user to create an invitation if they are the sender
-        allow create: if request.resource.data.senderUid == request.auth.uid;
-        
-        // Allow sender or recipient to update/delete
-        allow update, delete: if request.auth.uid == resource.data.senderUid || request.auth.uid == resource.data.recipientUid;
+      allow get, update, delete: if userCoupleId() != null && userCoupleId() == resource.data.coupleId;
+      allow create: if userCoupleId() != null && userCoupleId() == request.resource.data.coupleId;
+      allow list: if userCoupleId() != null && userCoupleId() == request.query.where.coupleId;
     }
     
+    // Shared Data Collections
+    match /wines/{wineId} {
+      allow get: if canAccessShared(resource.data);
+      allow list: if canListShared();
+      allow create: if canAccessShared(request.resource.data);
+      allow update, delete: if canAccessShared(resource.data);
+      
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)).data);
+      }
+    }
+    
+    match /cocktails/{cocktailId} {
+      allow get: if canAccessShared(resource.data);
+      allow list: if canListShared();
+      allow create: if canAccessShared(request.resource.data);
+      allow update, delete: if canAccessShared(resource.data);
+      
+      match /experiences/{experienceId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)).data);
+      }
+    }
+    
+    match /restaurants/{restaurantId} {
+      allow get: if canAccessShared(resource.data);
+      allow list: if canListShared();
+      allow create: if canAccessShared(request.resource.data);
+      allow update, delete: if canAccessShared(resource.data);
+      
+      match /dishes/{dishId} {
+        allow read, write: if canAccessShared(get(/databases/$(database)/documents/restaurants/$(restaurantId)).data);
+      }
+    }
+    
+    match /movies/{movieId} {
+      allow get: if canAccessShared(resource.data);
+      allow list: if canListShared();
+      allow create: if canAccessShared(request.resource.data);
+      allow update, delete: if canAccessShared(resource.data);
+    }
+    
+    match /todos/{todoId} {
+      allow get: if canAccessShared(resource.data);
+      allow list: if canListShared();
+      allow create: if canAccessShared(request.resource.data);
+      allow update, delete: if canAccessShared(resource.data);
+    }
+
     // Notifications
     match /notifications/{notificationId} {
-      // A user can read notifications intended for them.
-      allow read: if request.auth.uid == resource.data.recipientUid;
-      // Any authenticated user can create a notification for their partner
-      allow create: if request.resource.data.senderUid == request.auth.uid;
+        allow get, delete: if isOwner(resource.data.recipientUid);
+        allow list: if request.auth.uid == request.query.where.recipientUid;
+        allow create: if isOwner(request.resource.data.senderUid);
     }
 
     // Error Logs
     match /error_logs/{logId} {
-      allow read, write, delete: if getUserData().email == 'hyperions.gift@gmail.com';
-      allow create;
+      allow read, list, delete: if request.auth.token.email == "hyperions.gift@gmail.com";
+      allow create: if true;
     }
   }
 }
