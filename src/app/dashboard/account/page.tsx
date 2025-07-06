@@ -47,7 +47,6 @@ import {
   type Timestamp,
   getDoc,
 } from 'firebase/firestore';
-import { useRouter } from 'next/navigation';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -105,7 +104,6 @@ export default function AccountPage() {
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   
   const { user, setUser, logout } = useUser();
-  const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -510,8 +508,7 @@ export default function AccountPage() {
       await deleteUser(firebaseUser);
 
       toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
-      router.push('/login');
-
+      
     } catch (error: any) {
       let description = 'An error occurred while deleting your account.';
       if (error.code === 'auth/requires-recent-login') {
@@ -526,10 +523,9 @@ export default function AccountPage() {
     fileInputRef.current?.click();
   };
 
-  const handleLogout = async () => {
-    await logout();
+  const handleLogout = () => {
+    logout();
     toast({ title: "Logged Out", description: "You have been successfully logged out." });
-    router.push('/login');
   };
 
   const handleExport = async () => {

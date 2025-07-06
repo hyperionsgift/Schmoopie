@@ -9,14 +9,18 @@ import { UserProvider, useUser } from "@/context/user-context";
 import { Loader2 } from "lucide-react";
 
 function DashboardLayoutContent({ children }: { children: ReactNode }) {
-  const { user, isLoading } = useUser();
+  const { user, isLoading, isLoggingOut } = useUser();
   const router = useRouter();
 
   useEffect(() => {
-    if (!isLoading && !user) {
-      router.push('/login');
+    if (isLoading) return; // Don't redirect until we know the user's state.
+
+    if (isLoggingOut) {
+        router.push('/');
+    } else if (!user) {
+        router.push('/login');
     }
-  }, [user, isLoading, router]);
+  }, [user, isLoading, isLoggingOut, router]);
 
   if (isLoading) {
     return (
@@ -37,8 +41,14 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
       </div>
     );
   }
-
-  return null;
+  
+  // This state is hit when `!isLoading` and `!user`. A redirect is in progress.
+  // Showing a loader here is better than `null`.
+  return (
+    <div className="flex min-h-screen w-full items-center justify-center bg-background">
+        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+    </div>
+  );
 }
 
 

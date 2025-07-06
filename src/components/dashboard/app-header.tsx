@@ -21,7 +21,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useState, useEffect } from 'react';
 import {
@@ -50,7 +50,6 @@ const navItems = [
 
 export function AppHeader() {
     const pathname = usePathname();
-    const router = useRouter();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
     const { user, logout } = useUser();
     const { toast } = useToast();
@@ -75,10 +74,9 @@ export function AppHeader() {
         return () => unsubscribe();
     }, [user]);
 
-    const handleLogout = async () => {
-      await logout();
+    const handleLogout = () => {
+      logout();
       toast({ title: "Logged Out", description: "You have been successfully logged out." });
-      router.push('/login');
     };
 
     const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
