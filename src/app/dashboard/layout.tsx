@@ -1,3 +1,4 @@
+
 'use client';
 
 import type { ReactNode } from "react";
@@ -13,16 +14,19 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
+    if (isLoggingOut) {
+      router.push('/');
+      return;
+    }
+
     if (isLoading) return; // Don't redirect until we know the user's state.
 
-    if (isLoggingOut) {
-        router.push('/');
-    } else if (!user) {
+    if (!user) {
         router.push('/login');
     }
   }, [user, isLoading, isLoggingOut, router]);
 
-  if (isLoading) {
+  if (isLoading || isLoggingOut) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-background">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -42,7 +46,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
     );
   }
   
-  // This state is hit when `!isLoading` and `!user`. A redirect is in progress.
+  // This state is hit when `!isLoading`, `!isLoggingOut`, and `!user`. A redirect to /login is in progress.
   // Showing a loader here is better than `null`.
   return (
     <div className="flex min-h-screen w-full items-center justify-center bg-background">
