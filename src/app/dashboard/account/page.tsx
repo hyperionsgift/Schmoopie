@@ -104,7 +104,7 @@ export default function AccountPage() {
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   
-  const { user, setUser } = useUser();
+  const { user, setUser, logout } = useUser();
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
@@ -526,8 +526,10 @@ export default function AccountPage() {
     fileInputRef.current?.click();
   };
 
-  const handleLogout = () => {
-    router.push('/login?logout=true');
+  const handleLogout = async () => {
+    await logout();
+    toast({ title: "Logged Out", description: "You have been successfully logged out." });
+    router.push('/login');
   };
 
   const handleExport = async () => {

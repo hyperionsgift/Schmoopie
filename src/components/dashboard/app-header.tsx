@@ -37,6 +37,7 @@ import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { NotificationBell } from './notification-bell';
 import { collection, query, limit, onSnapshot } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
 
 const navItems = [
@@ -51,7 +52,8 @@ export function AppHeader() {
     const pathname = usePathname();
     const router = useRouter();
     const [isSheetOpen, setIsSheetOpen] = useState(false);
-    const { user } = useUser();
+    const { user, logout } = useUser();
+    const { toast } = useToast();
     const [hasNewErrors, setHasNewErrors] = useState(false);
 
     const ADMIN_EMAIL = "hyperions.gift@gmail.com";
@@ -73,8 +75,10 @@ export function AppHeader() {
         return () => unsubscribe();
     }, [user]);
 
-    const handleLogout = () => {
-      router.push('/login?logout=true');
+    const handleLogout = async () => {
+      await logout();
+      toast({ title: "Logged Out", description: "You have been successfully logged out." });
+      router.push('/login');
     };
 
     const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
