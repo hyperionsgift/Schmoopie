@@ -76,8 +76,8 @@ export function AppHeader() {
 
     const handleLogout = async () => {
       try {
-        await signOut(auth);
         router.push('/login');
+        await signOut(auth);
       } catch (error) {
         console.error("Error signing out: ", error);
       }

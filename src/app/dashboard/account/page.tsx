@@ -528,8 +528,8 @@ export default function AccountPage() {
 
   const handleLogout = async () => {
     try {
-      await signOut(auth);
       router.push('/login');
+      await signOut(auth);
     } catch (error) {
       logAndToastError(error, 'handleLogout', { title: 'Logout Failed' });
     }
