@@ -30,7 +30,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser, type User } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
-import { updateProfile, signOut, deleteUser } from 'firebase/auth';
+import { updateProfile, deleteUser } from 'firebase/auth';
 import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import {
   doc,
@@ -526,13 +526,8 @@ export default function AccountPage() {
     fileInputRef.current?.click();
   };
 
-  const handleLogout = async () => {
-    try {
-      router.push('/login');
-      await signOut(auth);
-    } catch (error) {
-      logAndToastError(error, 'handleLogout', { title: 'Logout Failed' });
-    }
+  const handleLogout = () => {
+    router.push('/login?logout=true');
   };
 
   const handleExport = async () => {

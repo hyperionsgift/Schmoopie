@@ -1,3 +1,6 @@
+
+'use client';
+
 import AuthForm from "@/components/auth/auth-form";
 import { Wine } from "lucide-react";
 import Link from "next/link";
@@ -9,8 +12,31 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { useSearchParams, useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { signOut } from 'firebase/auth';
+import { auth } from '@/lib/firebase';
+import { useToast } from "@/hooks/use-toast";
 
 export default function LoginPage() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  useEffect(() => {
+    const logoutParam = searchParams.get('logout');
+    if (logoutParam === 'true') {
+      signOut(auth).then(() => {
+        toast({ title: "Logged Out", description: "You have been successfully logged out." });
+        // Clean the URL by removing the query parameter
+        router.replace('/login', { scroll: false });
+      }).catch((error) => {
+        console.error("Error signing out:", error);
+        toast({ variant: 'destructive', title: "Logout Failed", description: "An error occurred while logging out." });
+      });
+    }
+  }, [searchParams, router, toast]);
+
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-md shadow-xl overflow-hidden">

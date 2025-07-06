@@ -34,8 +34,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useUser } from '@/context/user-context';
-import { signOut } from 'firebase/auth';
-import { auth, db } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { NotificationBell } from './notification-bell';
 import { collection, query, limit, onSnapshot } from 'firebase/firestore';
 
@@ -74,13 +73,8 @@ export function AppHeader() {
         return () => unsubscribe();
     }, [user]);
 
-    const handleLogout = async () => {
-      try {
-        router.push('/login');
-        await signOut(auth);
-      } catch (error) {
-        console.error("Error signing out: ", error);
-      }
+    const handleLogout = () => {
+      router.push('/login?logout=true');
     };
 
     const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
