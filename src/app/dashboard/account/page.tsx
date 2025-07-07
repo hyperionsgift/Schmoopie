@@ -65,6 +65,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { exportData } from '@/ai/flows/export-data';
 import { importData } from '@/ai/flows/import-data';
+import { useRouter } from 'next/navigation';
 
 
 type Invitation = {
@@ -108,6 +109,7 @@ export default function AccountPage() {
   const importFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const logAndToastError = useErrorLogger();
+  const router = useRouter();
 
   const invitationForm = useForm<z.infer<typeof PartnerInvitationSchema>>({
     resolver: zodResolver(PartnerInvitationSchema),
@@ -524,8 +526,15 @@ export default function AccountPage() {
   };
 
   const handleLogout = () => {
-    logout();
-    toast({ title: "Logged Out", description: "You have been successfully logged out." });
+    // Navigate away first to unmount protected components.
+    router.push('/');
+    
+    // Sign out after a short delay to ensure navigation has started.
+    setTimeout(() => {
+      logout().then(() => {
+        toast({ title: "Logged Out", description: "You have been successfully logged out." });
+      });
+    }, 100);
   };
 
   const handleExport = async () => {

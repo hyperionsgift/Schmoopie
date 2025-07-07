@@ -20,7 +20,6 @@ interface UserContextType {
     user: User | null;
     setUser: (user: User | null) => void;
     isLoading: boolean;
-    isLoggingOut: boolean;
     logout: () => Promise<void>;
 }
 
@@ -29,10 +28,8 @@ const UserContext = createContext<UserContextType | undefined>(undefined);
 export function UserProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
-    const [isLoggingOut, setIsLoggingOut] = useState(false);
 
     const logout = async () => {
-        setIsLoggingOut(true);
         await signOut(auth);
     };
 
@@ -82,7 +79,6 @@ export function UserProvider({ children }: { children: ReactNode }) {
             } else {
                 setUser(null);
                 setIsLoading(false);
-                setIsLoggingOut(false); // Reset flag when logout is complete
             }
         });
 
@@ -90,7 +86,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }, []);
 
     return (
-        <UserContext.Provider value={{ user, setUser, isLoading, isLoggingOut, logout }}>
+        <UserContext.Provider value={{ user, setUser, isLoading, logout }}>
             {children}
         </UserContext.Provider>
     );
