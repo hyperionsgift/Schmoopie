@@ -66,6 +66,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { exportData } from '@/ai/flows/export-data';
 import { importData } from '@/ai/flows/import-data';
 import { useRouter } from 'next/navigation';
+import { acceptInvitation } from '@/ai/flows/accept-invitation';
 
 
 type Invitation = {
@@ -104,7 +105,7 @@ export default function AccountPage() {
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   
-  const { user, setUser, logout } = useUser();
+  const { user, setUser, isLoading, logout } = useUser();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -336,7 +337,7 @@ export default function AccountPage() {
   };
   
   const handleAcceptInvitation = async () => {
-    if (!user || !receivedInvitation || !receivedInvitation.recipientUid) return;
+    if (!user || !receivedInvitation) return;
 
     if (user.partnerUid) {
         toast({ variant: 'destructive', title: 'Already Paired', description: 'You are already paired with someone.' });
@@ -344,46 +345,15 @@ export default function AccountPage() {
     }
 
     setIsAccepting(true);
-    const partnerUid = receivedInvitation.senderUid;
     try {
-        const partnerDocRef = doc(db, 'users', partnerUid);
-        const partnerDocSnap = await getDoc(partnerDocRef);
-
-        if (!partnerDocSnap.exists() || partnerDocSnap.data().partnerUid) {
-            toast({ variant: 'destructive', title: 'Invitation No Longer Valid', description: 'The sender is already paired with someone else.' });
-            await deleteDoc(doc(db, 'invitations', receivedInvitation.id));
-            setIsAccepting(false);
-            return;
+        const result = await acceptInvitation({ invitationId: receivedInvitation.id });
+        
+        if (result.success) {
+            toast({ title: "You're paired up!", description: result.message });
+        } else {
+            // The flow handles specific error messages (e.g., sender already paired)
+            toast({ variant: 'destructive', title: 'Invitation No Longer Valid', description: result.message });
         }
-
-        const coupleId = doc(collection(db, "couples")).id;
-        
-        const batch = writeBatch(db);
-
-        const senderRef = doc(db, "users", partnerUid);
-        batch.update(senderRef, { coupleId, partnerUid: user.uid });
-
-        const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId, partnerUid: partnerUid });
-
-        const invitationRef = doc(db, "invitations", receivedInvitation.id);
-        batch.update(invitationRef, { status: "accepted" });
-        
-        const notificationRef = doc(collection(db, 'notifications'));
-        batch.set(notificationRef, {
-            recipientUid: partnerUid,
-            senderUid: user.uid,
-            senderName: user.name || user.email,
-            type: "partner",
-            message: `accepted your Schmoopie invitation! You are now paired.`,
-            link: '/dashboard/account',
-            isRead: false,
-            createdAt: serverTimestamp(),
-        });
-        
-        await batch.commit();
-        
-        toast({ title: "You're paired up!", description: `You are now connected with ${receivedInvitation.senderName}.` });
 
     } catch (error) {
         logAndToastError(error, 'handleAcceptInvitation', {
@@ -531,10 +501,8 @@ export default function AccountPage() {
     
     // Sign out after a short delay to ensure navigation has started.
     setTimeout(() => {
-      logout().then(() => {
-        toast({ title: "Logged Out", description: "You have been successfully logged out." });
-      });
-    }, 100);
+      logout();
+    }, 300);
   };
 
   const handleExport = async () => {
