@@ -37,9 +37,13 @@ const acceptInvitationFlow = ai.defineFlow(
       if (!auth) {
         throw new Error('Authorization required.');
       }
+      if (!auth.email) {
+          throw new Error('User email not available for authorization.');
+      }
       const invitationRef = doc(db, 'invitations', input.invitationId);
       const invitationSnap = await getDoc(invitationRef);
-      if (!invitationSnap.exists() || invitationSnap.data().recipientUid !== auth.uid) {
+      // Check if invitation exists, belongs to the authenticated user's email, and is pending.
+      if (!invitationSnap.exists() || invitationSnap.data().recipientEmail.toLowerCase() !== auth.email.toLowerCase()) {
           throw new Error('You are not authorized to accept this invitation.');
       }
       if (invitationSnap.data().status !== 'pending') {
@@ -82,8 +86,8 @@ const acceptInvitationFlow = ai.defineFlow(
         const currentUserRef = doc(db, "users", userUid);
         batch.update(currentUserRef, { coupleId, partnerUid: senderUid });
 
-        // Update invitation status
-        batch.update(invitationRef, { status: "accepted" });
+        // Update invitation status and claim it with the user's UID
+        batch.update(invitationRef, { status: "accepted", recipientUid: userUid });
         
         // Create notification for sender
         const notificationRef = doc(collection(db, 'notifications'));
@@ -103,7 +107,7 @@ const acceptInvitationFlow = ai.defineFlow(
         return { success: true, message: `You are now connected with ${invitation.senderName}.` };
     } catch (error: any) {
         console.error("Error in acceptInvitationFlow:", error);
-        // Re-throw or return a generic error message
+        // Return a more specific error message to help debug if needed
         return { success: false, message: `An unexpected server error occurred: ${error.message}` };
     }
   }

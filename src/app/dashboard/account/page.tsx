@@ -180,13 +180,6 @@ export default function AccountPage() {
               sent = invitation;
             } else if (invitation.recipientEmail === userEmail) {
               received = invitation;
-              // Claim the invitation if this user has received it but their UID isn't on it yet.
-              if (user.uid && !invitation.recipientUid) {
-                 updateDoc(doc(db, 'invitations', invitation.id), { recipientUid: user.uid })
-                    .catch(err => {
-                        logAndToastError(err, 'claimInvitation', { title: 'Error Claiming Invitation' });
-                    });
-              }
             }
           }
         });
