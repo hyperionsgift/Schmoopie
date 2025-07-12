@@ -341,12 +341,7 @@ export default function AccountPage() {
   };
   
   const handleAcceptInvitation = async () => {
-    if (!user || !receivedInvitation) return;
-
-    if (user.partnerUid) {
-        toast({ variant: 'destructive', title: 'Already Paired', description: 'You are already paired with someone.' });
-        return;
-    }
+    if (!receivedInvitation) return;
 
     setIsAccepting(true);
     try {
@@ -356,7 +351,7 @@ export default function AccountPage() {
             toast({ title: "You're paired up!", description: result.message });
         } else {
             // The flow handles specific error messages (e.g., sender already paired)
-            toast({ variant: 'destructive', title: 'Invitation No Longer Valid', description: result.message });
+            toast({ variant: 'destructive', title: 'Could Not Pair', description: result.message });
         }
 
     } catch (error) {
