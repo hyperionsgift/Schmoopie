@@ -162,37 +162,48 @@ export default function AccountPage() {
   useEffect(() => {
     if (user?.uid && user.email && !user.partnerUid) {
       const userEmail = user.email.toLowerCase();
-
-      // A single, unified query for all invitations the user is a part of.
+  
       const invitationsQuery = query(
         collection(db, 'invitations'),
-        where('participants', 'array-contains', userEmail)
+        where('participants', 'array-contains', userEmail),
+        where('status', '==', 'pending')
       );
-
-      const unsubscribe = onSnapshot(invitationsQuery, (snapshot) => {
-        let sent: Invitation | null = null;
-        let received: Invitation | null = null;
-
-        snapshot.forEach(docSnap => {
-          const invitation = { id: docSnap.id, ...docSnap.data() } as Invitation;
-          if (invitation.status === 'pending') {
+  
+      const unsubscribe = onSnapshot(
+        invitationsQuery,
+        (snapshot) => {
+          let sent: Invitation | null = null;
+          let received: Invitation | null = null;
+  
+          if (snapshot.empty) {
+            setSentInvitation(null);
+            setReceivedInvitation(null);
+            return;
+          }
+  
+          snapshot.forEach((docSnap) => {
+            const invitation = {
+              id: docSnap.id,
+              ...docSnap.data(),
+            } as Invitation;
             if (invitation.senderUid === user.uid) {
               sent = invitation;
             } else if (invitation.recipientEmail === userEmail) {
               received = invitation;
             }
-          }
-        });
-
-        setSentInvitation(sent);
-        setReceivedInvitation(received);
-
-      }, (error) => {
-        logAndToastError(error, "fetchInvitations", { title: "Error fetching invitations" });
-      });
-
+          });
+  
+          setSentInvitation(sent);
+          setReceivedInvitation(received);
+        },
+        (error) => {
+          logAndToastError(error, 'fetchInvitations', {
+            title: 'Error fetching invitations',
+          });
+        }
+      );
+  
       return () => unsubscribe();
-
     } else {
       setSentInvitation(null);
       setReceivedInvitation(null);
