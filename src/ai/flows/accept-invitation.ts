@@ -63,12 +63,16 @@ const acceptInvitationFlow = ai.defineFlow(
         
         const senderUid = invitation.senderUid;
         
+        // This is the correct check: Is the person ACCEPTING the invite already paired?
         const currentUserDocSnap = await getDoc(doc(db, 'users', userUid));
         if (currentUserDocSnap.data()?.partnerUid) {
             return { success: false, message: 'You are already paired with someone.' };
         }
+        
+        // This check is also correct: Is the SENDER still available?
         const senderDocSnap = await getDoc(doc(db, 'users', senderUid));
         if (!senderDocSnap.exists() || senderDocSnap.data()?.partnerUid) {
+            // The sender is no longer available, so the invitation is invalid.
             await deleteDoc(invitationRef);
             return { success: false, message: 'The sender is no longer available to be paired.' };
         }
