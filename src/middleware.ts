@@ -1,6 +1,6 @@
-import {genkitMiddleware} from '@genkit-ai/next';
+import createMiddleware from '@genkit-ai/next';
 
-export const middleware = genkitMiddleware();
+export const middleware = createMiddleware();
 
 export const config = {
   // It is recommended to run Genkit middleware on all API routes.
