@@ -31,7 +31,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser, type User } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile, deleteUser } from 'firebase/auth';
-import { ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import {
   doc,
   updateDoc,
@@ -159,14 +159,16 @@ export default function AccountPage() {
     }
   }, [user?.partnerUid, logAndToastError]);
 
+  // Comprehensive invitation listener
   useEffect(() => {
+    // Only run if we have a user who is not yet paired
     if (user?.uid && user.email && !user.partnerUid) {
       const userEmail = user.email.toLowerCase();
   
       const invitationsQuery = query(
         collection(db, 'invitations'),
         where('participants', 'array-contains', userEmail),
-        where('status', '==', 'pending')
+        where('status', '==', 'pending') // IMPORTANT: Only fetch pending invitations
       );
   
       const unsubscribe = onSnapshot(
@@ -175,23 +177,20 @@ export default function AccountPage() {
           let sent: Invitation | null = null;
           let received: Invitation | null = null;
   
-          if (snapshot.empty) {
-            setSentInvitation(null);
-            setReceivedInvitation(null);
-            return;
-          }
-  
-          snapshot.forEach((docSnap) => {
+          // The query should only return one pending invitation at most.
+          // If it's empty, we have no pending invitations.
+          if (!snapshot.empty) {
             const invitation = {
-              id: docSnap.id,
-              ...docSnap.data(),
+              id: snapshot.docs[0].id,
+              ...snapshot.docs[0].data(),
             } as Invitation;
+
             if (invitation.senderUid === user.uid) {
               sent = invitation;
             } else if (invitation.recipientEmail === userEmail) {
               received = invitation;
             }
-          });
+          }
   
           setSentInvitation(sent);
           setReceivedInvitation(received);
@@ -205,6 +204,7 @@ export default function AccountPage() {
   
       return () => unsubscribe();
     } else {
+      // Clear invitations if user is paired, logged out, or has no email
       setSentInvitation(null);
       setReceivedInvitation(null);
     }
@@ -452,28 +452,46 @@ export default function AccountPage() {
     }
   }
 
+  // REBUILT: Robust account deletion
   const handleDeleteAccount = async () => {
     const firebaseUser = auth.currentUser;
-    if (!firebaseUser || !user) {
+    if (!firebaseUser || !user || !user.email) {
       toast({ variant: 'destructive', title: 'Authentication Error' });
       return;
     }
-
+  
     setIsDeletingAccount(true);
-
+  
     try {
+      const batch = writeBatch(db);
+  
+      // 1. Unpair partner if exists
       if (user.partnerUid) {
         const partnerDocRef = doc(db, 'users', user.partnerUid);
-        await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
+        batch.update(partnerDocRef, { coupleId: null, partnerUid: null });
       }
-
+  
+      // 2. Find and delete all invitations involving the user
+      const userEmail = user.email.toLowerCase();
+      const invitationsQuery = query(collection(db, 'invitations'), where('participants', 'array-contains', userEmail));
+      const invitationsSnapshot = await getDocs(invitationsQuery);
+      invitationsSnapshot.forEach((invitationDoc) => {
+        batch.delete(invitationDoc.ref);
+      });
+  
+      // 3. Delete the user's document
       const userDocRef = doc(db, 'users', firebaseUser.uid);
-      await deleteDoc(userDocRef);
-      
+      batch.delete(userDocRef);
+  
+      // Commit all Firestore changes before deleting the auth user
+      await batch.commit();
+  
+      // 4. Finally, delete the user from Firebase Authentication
       await deleteUser(firebaseUser);
-
-      toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
-      
+  
+      toast({ title: "Account Deleted", description: "Your account and all data have been permanently removed." });
+      // The logout and redirect is handled by the auth state listener
+  
     } catch (error: any) {
       let description = 'An error occurred while deleting your account.';
       if (error.code === 'auth/requires-recent-login') {
@@ -481,10 +499,10 @@ export default function AccountPage() {
       }
       logAndToastError(error, 'handleDeleteAccount', { title: 'Failed to Delete Account', description });
     } finally {
-        setIsDeletingAccount(false);
+      setIsDeletingAccount(false);
     }
   };
-
+  
   const triggerFileInput = () => {
     fileInputRef.current?.click();
   };
@@ -814,7 +832,7 @@ export default function AccountPage() {
                   <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                   <AlertDialogDescription>
                     This action cannot be undone. This will permanently delete
-                    your account and all associated data. Your partner will be automatically unpaired.
+                    your account and all associated data, including sent invitations. Your partner (if any) will be automatically unpaired.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1026,3 +1044,5 @@ export default function AccountPage() {
     </main>
   );
 }
+
+    
