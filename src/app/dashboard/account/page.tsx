@@ -451,25 +451,14 @@ export default function AccountPage() {
     setIsDeletingAccount(true);
 
     try {
-      // First, unpair the partner if one exists.
       if (user.partnerUid) {
-        try {
-          const partnerDocRef = doc(db, 'users', user.partnerUid);
-          await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
-        } catch (partnerError) {
-          // Log that the partner unpair failed, but proceed with deletion.
-          logAndToastError(partnerError, 'handleDeleteAccount:unpairPartner', {
-            title: 'Partner Unpair Failed',
-            description: 'Could not update partner during deletion. The account deletion will proceed.',
-          });
-        }
+        const partnerDocRef = doc(db, 'users', user.partnerUid);
+        await updateDoc(partnerDocRef, { coupleId: null, partnerUid: null });
       }
 
-      // Delete the user's document from Firestore.
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       await deleteDoc(userDocRef);
       
-      // Finally, delete the user from Firebase Authentication.
       await deleteUser(firebaseUser);
 
       toast({ title: "Account Deleted", description: "Your account and all data have been removed." });
@@ -480,7 +469,8 @@ export default function AccountPage() {
         description = 'This is a sensitive operation. Please log out and log back in before trying again.';
       }
       logAndToastError(error, 'handleDeleteAccount', { title: 'Failed to Delete Account', description });
-      setIsDeletingAccount(false);
+    } finally {
+        setIsDeletingAccount(false);
     }
   };
 
@@ -489,10 +479,7 @@ export default function AccountPage() {
   };
 
   const handleLogout = () => {
-    // Navigate away first to unmount protected components.
     router.push('/');
-    
-    // Sign out after a short delay to ensure navigation has started.
     setTimeout(() => {
       logout();
     }, 300);
