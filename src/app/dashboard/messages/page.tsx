@@ -38,6 +38,7 @@ import {
   GlassWater,
   Heart,
   Loader2,
+  Lock,
   MessageCircleHeart,
   Send,
   Sparkles,
@@ -242,7 +243,14 @@ export default function MessagesPage() {
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.uid) return;
+    if (!user?.uid || !user.partnerUid) {
+      toast({
+        variant: 'destructive',
+        title: 'Partner required',
+        description: 'Pair with your Schmoopie in Account Settings to unlock Couple Chat.',
+      });
+      return;
+    }
     const trimmed = draft.trim();
     if (!trimmed && !photoFile && !selectedMoment) return;
 
@@ -299,6 +307,45 @@ export default function MessagesPage() {
   };
 
   const partnerInitial = (partner?.name || partner?.email || '?').charAt(0).toUpperCase();
+
+  if (!user?.partnerUid) {
+    return (
+      <main className="flex-1 flex items-center justify-center p-4 md:p-8 max-w-2xl w-full mx-auto">
+        <div className="schmoopie-glass relative overflow-hidden rounded-3xl p-8 md:p-10 text-center space-y-6 w-full">
+          <div
+            className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 h-44 w-72 rounded-full bg-primary/20 blur-3xl"
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex flex-col items-center space-y-4">
+            <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/15 text-primary ring-1 ring-primary/30">
+              <MessageCircleHeart className="h-8 w-8" />
+              <span className="absolute -bottom-1.5 -right-1.5 flex h-7 w-7 items-center justify-center rounded-full bg-card border border-border shadow">
+                <Lock className="h-3.5 w-3.5 text-primary" />
+              </span>
+            </div>
+
+            <div className="space-y-2 max-w-md">
+              <h1 className="font-headline text-2xl sm:text-3xl font-bold tracking-tight">
+                Pair Up to Unlock Couple Chat
+              </h1>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Couple Chat is a private 1-on-1 messenger exclusively for you and your Schmoopie. Invite your partner by email, phone number, or invite link to share photos, send wines &amp; restaurants, and plan date nights together.
+              </p>
+            </div>
+
+            <div className="pt-2">
+              <Button asChild size="lg" className="schmoopie-cta rounded-full px-7 font-semibold">
+                <Link href="/dashboard/account">
+                  <Heart className="h-4 w-4 mr-2 fill-current" />
+                  Invite Your Partner
+                </Link>
+              </Button>
+            </div>
+          </div>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="flex-1 flex flex-col max-w-4xl w-full mx-auto p-3 sm:p-6 h-[calc(100vh-4rem)] sm:h-[calc(100vh-4rem)]">
@@ -558,7 +605,7 @@ export default function MessagesPage() {
 
       {/* Share a Moment Modal */}
       <Dialog open={isMomentPickerOpen} onOpenChange={setIsMomentPickerOpen}>
-        <DialogContent className="sm:max-w-md schmoopie-glass">
+        <DialogContent className="sm:max-w-md bg-card border-primary/25 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="font-headline text-xl">Share a Moment</DialogTitle>
             <DialogDescription>

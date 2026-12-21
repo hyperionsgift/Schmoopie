@@ -13,6 +13,7 @@ import {
   MessageCircleHeart,
   Heart,
   Spade,
+  Lock,
 } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
@@ -38,6 +39,7 @@ export function AppSidebar() {
   const { user } = useUser();
   const [hasNewErrors, setHasNewErrors] = useState(false);
   const unreadMessages = useUnreadMessagesCount();
+  const isPaired = Boolean(user?.partnerUid);
 
   const ADMIN_EMAIL = 'hyperions.gift@gmail.com';
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
@@ -100,10 +102,13 @@ export function AppSidebar() {
               >
                 <item.icon className={cn('h-4 w-4', isActive && 'text-primary')} />
                 <span className="flex-1">{item.label}</span>
-                {item.showUnread && unreadMessages > 0 && (
+                {item.showUnread && isPaired && unreadMessages > 0 && (
                   <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[11px] font-bold text-primary-foreground tabular-nums">
                     {unreadMessages > 99 ? '99+' : unreadMessages}
                   </span>
+                )}
+                {item.showUnread && !isPaired && (
+                  <Lock className="h-3.5 w-3.5 text-muted-foreground/70" />
                 )}
               </Link>
             );

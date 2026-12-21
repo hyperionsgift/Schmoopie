@@ -2,9 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, MessageCircleHeart, Plus, Utensils, Wine } from 'lucide-react';
+import { Home, Lock, MessageCircleHeart, Plus, Utensils, Wine } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
+import { useScrollDirection } from '@/hooks/use-scroll-direction';
+import { useUser } from '@/context/user-context';
 
 interface MobileBottomNavProps {
   onQuickLog: () => void;
@@ -12,7 +14,10 @@ interface MobileBottomNavProps {
 
 export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
   const pathname = usePathname();
+  const { user } = useUser();
   const unreadCount = useUnreadMessagesCount();
+  const isNavVisible = useScrollDirection();
+  const isPaired = Boolean(user?.partnerUid);
 
   const isHome = pathname === '/dashboard';
   const isDrinks =
@@ -23,7 +28,12 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
   return (
     <nav
       aria-label="Mobile navigation"
-      className="fixed bottom-3 inset-x-3 z-30 sm:hidden"
+      className={cn(
+        'fixed bottom-3 inset-x-3 z-30 sm:hidden transition-all duration-300 ease-out will-change-transform',
+        isNavVisible
+          ? 'translate-y-0 opacity-100'
+          : 'translate-y-[140%] opacity-0 pointer-events-none'
+      )}
     >
       <div className="schmoopie-glass mx-auto flex max-w-md items-center justify-around rounded-2xl px-2 py-2">
         <Link
@@ -72,14 +82,26 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
           href="/dashboard/messages"
           className={cn(
             'relative flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition-colors',
-            isMessages ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+            isMessages
+              ? 'text-primary'
+              : isPaired
+                ? 'text-muted-foreground hover:text-foreground'
+                : 'text-muted-foreground/65 hover:text-foreground'
           )}
         >
           <div className="relative">
             <MessageCircleHeart className="h-5 w-5" />
-            {unreadCount > 0 && (
+            {isPaired && unreadCount > 0 && (
               <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">
                 {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+            {!isPaired && (
+              <span
+                className="absolute -top-1 -right-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-muted text-muted-foreground ring-1 ring-background"
+                title="Pair with your partner to unlock chat"
+              >
+                <Lock className="h-2 w-2" />
               </span>
             )}
           </div>

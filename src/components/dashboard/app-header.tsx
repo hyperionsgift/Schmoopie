@@ -17,6 +17,7 @@ import {
   Plus,
   Heart,
   Spade,
+  Lock,
 } from 'lucide-react';
 import {
   Sheet,
@@ -45,6 +46,7 @@ import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { collection, query, limit, onSnapshot } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
+import { useScrollDirection } from '@/hooks/use-scroll-direction';
 
 const navItems = [
   { href: '/dashboard', icon: Home, label: 'Home', exact: true },
@@ -69,6 +71,8 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
   const { toast } = useToast();
   const [hasNewErrors, setHasNewErrors] = useState(false);
   const unreadMessages = useUnreadMessagesCount();
+  const isNavVisible = useScrollDirection({ disabled: isSheetOpen });
+  const isPaired = Boolean(user?.partnerUid);
 
   const ADMIN_EMAIL = 'hyperions.gift@gmail.com';
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
@@ -106,7 +110,12 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
   const userInitial = (user?.name || user?.email || user?.phoneNumber || '?').charAt(0).toUpperCase();
 
   return (
-    <header className="sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/70 bg-background/70 backdrop-blur-xl px-4 sm:px-6">
+    <header
+      className={cn(
+        'sticky top-0 z-10 flex h-16 items-center justify-between border-b border-border/70 bg-background/80 backdrop-blur-xl px-4 sm:px-6 transition-transform duration-300 ease-out will-change-transform sm:translate-y-0',
+        isNavVisible ? 'translate-y-0' : '-translate-y-full'
+      )}
+    >
       <div className="flex items-center gap-3">
         <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
           <SheetTrigger asChild>
@@ -148,10 +157,13 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
                   >
                     <item.icon className="h-4 w-4" />
                     <span className="flex-1">{item.label}</span>
-                    {item.href === '/dashboard/messages' && unreadMessages > 0 && (
+                    {item.href === '/dashboard/messages' && isPaired && unreadMessages > 0 && (
                       <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-xs font-bold text-primary-foreground">
                         {unreadMessages}
                       </span>
+                    )}
+                    {item.href === '/dashboard/messages' && !isPaired && (
+                      <Lock className="h-3.5 w-3.5 text-muted-foreground/70" />
                     )}
                   </Link>
                 );
