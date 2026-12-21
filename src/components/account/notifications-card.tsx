@@ -7,7 +7,9 @@ import { useToast } from '@/hooks/use-toast';
 import {
   enableBrowserNotifications,
   getBrowserNotificationPermission,
+  sendTestSelfPushNotification,
   showBrowserNotification,
+  syncBrowserPushToken,
   type BrowserNotifPermission,
 } from '@/lib/notifications';
 import {
@@ -35,6 +37,7 @@ import {
   Cookie,
   ExternalLink,
   Loader2,
+  RefreshCw,
   Sparkles,
 } from 'lucide-react';
 
@@ -43,27 +46,45 @@ export function NotificationsSettingsCard() {
   const { toast } = useToast();
   const [permission, setPermission] = useState<BrowserNotifPermission>('default');
   const [isEnabling, setIsEnabling] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
+  const [pushReady, setPushReady] = useState<boolean | null>(null);
+  const [pushNote, setPushNote] = useState<string | null>(null);
   const [consent, setConsent] = useState<AnalyticsConsentStatus>('unset');
   const [isTourOpen, setIsTourOpen] = useState(false);
 
   useEffect(() => {
-    setPermission(getBrowserNotificationPermission());
+    const currentPerm = getBrowserNotificationPermission();
+    setPermission(currentPerm);
     setConsent(getStoredAnalyticsConsent());
+
+    if (currentPerm === 'granted' && user?.uid) {
+      syncBrowserPushToken(user.uid).then((res) => {
+        setPushReady(Boolean(res.fcmToken));
+        if (res.error) setPushNote(res.error);
+      });
+    }
+
     return subscribeAnalyticsConsent(setConsent);
-  }, []);
+  }, [user?.uid]);
 
   const handleEnable = async () => {
     if (!user?.uid) return;
     setIsEnabling(true);
+    setPushNote(null);
     try {
       const result = await enableBrowserNotifications(user.uid);
       setPermission(result.permission);
+      setPushReady(Boolean(result.fcmToken));
+      if (result.error) setPushNote(result.error);
+
       if (result.permission === 'granted') {
         toast({
           title: 'Notifications Enabled!',
-          description: 'You will get alerts for partner messages, calendar invites, and new moments.',
+          description: result.fcmToken
+            ? 'Background Web Push + live browser alerts are active on this device.'
+            : 'Live browser alerts are enabled on this device.',
         });
-        showBrowserNotification({
+        await showBrowserNotification({
           title: 'Schmoopie Notifications Active',
           body: 'You are all set to get instant alerts from your partner.',
           href: '/dashboard',
@@ -72,7 +93,7 @@ export function NotificationsSettingsCard() {
         toast({
           variant: 'destructive',
           title: 'Notifications Blocked',
-          description: 'Allow notifications for schmoopie.app in your browser or phone settings.',
+          description: 'Allow notifications for schmoopie.app in your browser or OS settings.',
         });
       }
     } finally {
@@ -80,13 +101,47 @@ export function NotificationsSettingsCard() {
     }
   };
 
-  const handleTest = () => {
-    showBrowserNotification({
-      title: 'Schmoopie Test Alert 💜',
-      body: 'Browser notifications are working cleanly!',
-      href: '/dashboard',
-    });
-    toast({ title: 'Test notification triggered' });
+  const handleTest = async () => {
+    if (!user?.uid) return;
+    setIsTesting(true);
+    setPushNote(null);
+    try {
+      // 1. Ensure FCM push token is synced on this browser
+      const synced = await syncBrowserPushToken(user.uid);
+      setPushReady(Boolean(synced.fcmToken));
+
+      // 2. Fire a real end-to-end server FCM push to this device
+      const pushRes = await sendTestSelfPushNotification();
+
+      // 3. Also trigger an immediate local Service Worker / OS notification if FCM didn't send
+      if (pushRes.sent === 0) {
+        await showBrowserNotification({
+          title: 'Schmoopie Test Alert 💜',
+          body: 'Local browser notifications are active! Check OS Focus / Do Not Disturb if no banner appeared.',
+          href: '/dashboard/account',
+        });
+      }
+
+      if (pushRes.sent > 0) {
+        toast({
+          title: `Web Push Delivered (${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'})`,
+          description:
+            'If you did not see a system banner, check macOS/Windows System Notifications for your browser or Focus / Do Not Disturb.',
+        });
+      } else {
+        const reasonText =
+          pushRes.error ||
+          synced.error ||
+          'Local alert sent. Background push requires a supported browser (Chrome, Edge, Firefox, or installed Safari PWA).';
+        setPushNote(reasonText);
+        toast({
+          title: 'Local Test Alert Sent',
+          description: reasonText,
+        });
+      }
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   return (
@@ -106,12 +161,19 @@ export function NotificationsSettingsCard() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
             <div className="space-y-1">
               <p className="text-sm font-semibold">Browser &amp; Push Notifications</p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {permission === 'granted' ? (
-                  <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 gap-1 text-xs">
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                    Enabled on This Device
-                  </Badge>
+                  <>
+                    <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 gap-1 text-xs">
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                      Enabled on This Device
+                    </Badge>
+                    {pushReady === true && (
+                      <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px] text-emerald-500 border-emerald-500/30">
+                        Background Push Synced
+                      </Badge>
+                    )}
+                  </>
                 ) : permission === 'denied' ? (
                   <Badge variant="destructive" className="rounded-full px-2.5 py-0.5 text-xs">
                     Blocked in Browser Settings
@@ -126,9 +188,12 @@ export function NotificationsSettingsCard() {
                   </Badge>
                 )}
               </div>
+              {pushNote && (
+                <p className="text-[11px] text-muted-foreground pt-0.5">{pushNote}</p>
+              )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {permission === 'granted' ? (
                 <Button
                   type="button"
@@ -136,9 +201,14 @@ export function NotificationsSettingsCard() {
                   size="sm"
                   className="rounded-full"
                   onClick={handleTest}
+                  disabled={isTesting}
                 >
-                  <BellRing className="h-4 w-4 mr-1.5 text-primary" />
-                  Test Alert
+                  {isTesting ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <BellRing className="h-4 w-4 mr-1.5 text-primary" />
+                  )}
+                  {isTesting ? 'Sending...' : 'Test Push Alert'}
                 </Button>
               ) : permission !== 'unsupported' ? (
                 <Button
@@ -156,6 +226,19 @@ export function NotificationsSettingsCard() {
                   Enable Notifications
                 </Button>
               ) : null}
+              {permission === 'granted' && pushReady === false && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="rounded-full text-xs"
+                  onClick={handleEnable}
+                  disabled={isEnabling}
+                >
+                  <RefreshCw className="h-3.5 w-3.5 mr-1" />
+                  Re-sync
+                </Button>
+              )}
             </div>
           </div>
 

@@ -33,6 +33,7 @@ import { preFillWineDetails } from "@/ai/flows/pre-fill-wine-details";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { RatingPicker } from "@/components/shared/rating-picker";
 import { useErrorLogger } from "@/hooks/use-error-logger";
+import { sendPartnerPushNotification } from "@/lib/notifications";
 
 export function AddWineForm() {
   const [isLoading, setIsLoading] = useState(false);
@@ -161,6 +162,11 @@ export function AddWineForm() {
                 link: `/dashboard/wines/${wineRef.id}`,
                 isRead: false,
                 createdAt: serverTimestamp(),
+            });
+            sendPartnerPushNotification({
+                title: `${user.name || 'Your Schmoopie'} logged a wine 🍷`,
+                body: `${values.wineName}${values.winery ? ` (${values.winery})` : ''}`,
+                href: `/dashboard/wines/${wineRef.id}`,
             });
         }
         

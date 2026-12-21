@@ -35,6 +35,7 @@ import { RatingPicker } from "@/components/shared/rating-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useErrorLogger } from "@/hooks/use-error-logger";
+import { sendPartnerPushNotification } from "@/lib/notifications";
 
 
 export function AddCocktailForm() {
@@ -203,6 +204,11 @@ export function AddCocktailForm() {
                 link: `/dashboard/cocktails/${cocktailRef.id}`,
                 isRead: false,
                 createdAt: serverTimestamp(),
+            });
+            sendPartnerPushNotification({
+                title: `${user.name || 'Your Schmoopie'} logged a cocktail 🍸`,
+                body: `${values.cocktailName}${values.venueName ? ` at ${values.venueName}` : ''}`,
+                href: `/dashboard/cocktails/${cocktailRef.id}`,
             });
         }
         

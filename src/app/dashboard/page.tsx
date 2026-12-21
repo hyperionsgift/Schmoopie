@@ -74,6 +74,7 @@ import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
 import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
+import { sendPartnerPushNotification } from '@/lib/notifications';
 import { cn } from '@/lib/utils';
 
 const POST_TAGS = [
@@ -1028,6 +1029,28 @@ export default function DashboardHomeFeedPage() {
           ...(!chosenAlbum.coverPhotoUrl ? { coverPhotoUrl: uploadedUrls[0] } : {}),
           updatedAt: serverTimestamp(),
         }).catch(() => {});
+      }
+
+      if (user.partnerUid) {
+        const senderLabel = user.name || 'Your Schmoopie';
+        const notifBody = trimmedCaption
+          ? `posted a moment: "${trimmedCaption.slice(0, 90)}"`
+          : `shared ${uploadedUrls.length} ${uploadedUrls.length === 1 ? 'photo' : 'photos'} on Moments Feed`;
+        await addDoc(collection(db, 'notifications'), {
+          recipientUid: user.partnerUid,
+          senderUid: user.uid,
+          senderName: senderLabel,
+          type: 'feed',
+          message: notifBody,
+          link: '/dashboard',
+          isRead: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+        sendPartnerPushNotification({
+          title: `${senderLabel} shared a moment`,
+          body: trimmedCaption ? trimmedCaption.slice(0, 120) : notifBody,
+          href: '/dashboard',
+        });
       }
 
       trackEvent('moment_posted', { photo_count: uploadedUrls.length });

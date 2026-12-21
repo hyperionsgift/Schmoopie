@@ -414,10 +414,10 @@ export function EventEditorDialog({
             recipientUid: user.partnerUid,
             senderUid: user.uid,
             senderName: myName,
-            type: 'calendar_proposal',
-            message: `${myName} proposed a new time/venue for "${trimmedTitle}"`,
-            href: '/dashboard/calendar',
-            read: false,
+            type: 'calendar_rsvp',
+            message: `proposed a new time/venue for "${trimmedTitle}"`,
+            link: '/dashboard/calendar',
+            isRead: false,
             createdAt: serverTimestamp(),
           }).catch(() => {});
           sendPartnerPushNotification({
@@ -462,9 +462,9 @@ export function EventEditorDialog({
             senderUid: user.uid,
             senderName: myName,
             type: 'calendar_invite',
-            message: `${myName} invited you to "${trimmedTitle}" — tap to accept or suggest a new time!`,
-            href: '/dashboard/calendar',
-            read: false,
+            message: `invited you to "${trimmedTitle}" — tap to accept or suggest a new time!`,
+            link: '/dashboard/calendar',
+            isRead: false,
             createdAt: serverTimestamp(),
           }).catch(() => {});
           sendPartnerPushNotification({

@@ -48,6 +48,7 @@ import {
 import { differenceInCalendarDays, format, isSameDay, startOfDay } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { trackEvent } from '@/lib/analytics';
+import { sendPartnerPushNotification } from '@/lib/notifications';
 
 interface SignificantDateItem {
   id: string;
@@ -217,16 +218,22 @@ export default function CoupleCalendarPage() {
         confirmedByUids: arrayUnion(user.uid),
       });
       if (user.partnerUid) {
+        const senderLabel = user.name || 'Schmoopie';
         await addDoc(collection(db, 'notifications'), {
           recipientUid: user.partnerUid,
           senderUid: user.uid,
-          senderName: user.name || 'Schmoopie',
-          type: 'calendar_confirmed',
-          message: `${user.name || 'Your partner'} confirmed "${ev.title}"!`,
-          href: '/dashboard/calendar',
-          read: false,
+          senderName: senderLabel,
+          type: 'calendar_rsvp',
+          message: `confirmed "${ev.title}"!`,
+          link: '/dashboard/calendar',
+          isRead: false,
           createdAt: serverTimestamp(),
         }).catch(() => {});
+        sendPartnerPushNotification({
+          title: `${senderLabel} confirmed your date 💜`,
+          body: `"${ev.title}" is officially on the calendar!`,
+          href: '/dashboard/calendar',
+        });
       }
       toast({
         title: 'Date Confirmed!',

@@ -18,6 +18,7 @@ import { TodoSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { sendPartnerPushNotification } from '@/lib/notifications';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EditTodoForm } from '@/components/todo/edit-todo-form';
 
@@ -85,6 +86,11 @@ export default function TodosPage() {
               link: `/dashboard/todos`,
               isRead: false,
               createdAt: serverTimestamp(),
+          });
+          sendPartnerPushNotification({
+              title: `${user.name || 'Your Schmoopie'} added a to-do ✅`,
+              body: values.task,
+              href: '/dashboard/todos',
           });
       }
 

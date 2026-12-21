@@ -29,6 +29,7 @@ import { MovieSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { sendPartnerPushNotification } from '@/lib/notifications';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EditMovieForm } from '@/components/movie/edit-movie-form';
 
@@ -98,10 +99,11 @@ export default function MoviesPage() {
       });
 
       if (user.partnerUid) {
+        const senderLabel = user.name || user.email || user.phoneNumber || 'Your partner';
         await addDoc(collection(db, 'notifications'), {
           recipientUid: user.partnerUid,
           senderUid: user.uid,
-          senderName: user.name || user.email || user.phoneNumber || 'Your partner',
+          senderName: senderLabel,
           type: 'movie',
           message:
             theaterInfo.status === 'in_theaters'
@@ -110,6 +112,11 @@ export default function MoviesPage() {
           link: `/dashboard/movies`,
           isRead: false,
           createdAt: serverTimestamp(),
+        });
+        sendPartnerPushNotification({
+          title: `${senderLabel} added a movie 🎬`,
+          body: values.title,
+          href: '/dashboard/movies',
         });
       }
 

@@ -37,6 +37,7 @@ import {
 } from "@/app/actions/google-places";
 import { GoogleListingCard } from "@/components/restaurant/google-listing-card";
 import { useErrorLogger } from "@/hooks/use-error-logger";
+import { sendPartnerPushNotification } from "@/lib/notifications";
 import { RatingPicker } from "@/components/shared/rating-picker";
 import { Textarea } from "../ui/textarea";
 
@@ -294,6 +295,11 @@ export function AddRestaurantForm() {
                 link: `/dashboard/food/${docRef.id}`,
                 isRead: false,
                 createdAt: serverTimestamp(),
+            });
+            sendPartnerPushNotification({
+                title: `${user.name || 'Your Schmoopie'} logged a restaurant 🍽️`,
+                body: `${values.venueName}${values.locationCity ? ` · ${values.locationCity}` : ''}`,
+                href: `/dashboard/food/${docRef.id}`,
             });
         }
 

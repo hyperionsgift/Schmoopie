@@ -14,6 +14,7 @@ import { db, storage } from '@/lib/firebase';
 import { useUser } from '@/context/user-context';
 import { useToast } from '@/hooks/use-toast';
 import { trackEvent } from '@/lib/analytics';
+import { sendPartnerPushNotification } from '@/lib/notifications';
 import {
   Dialog,
   DialogContent,
@@ -296,6 +297,25 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
         coupleId: user.coupleId || null,
         createdAt: serverTimestamp(),
       });
+
+      if (user.partnerUid) {
+        const senderLabel = user.name || 'Your Schmoopie';
+        await addDoc(collection(db, 'notifications'), {
+          recipientUid: user.partnerUid,
+          senderUid: user.uid,
+          senderName: senderLabel,
+          type: 'checkin',
+          message: `checked in at ${trimmedVenue}`,
+          link: '/dashboard',
+          isRead: false,
+          createdAt: serverTimestamp(),
+        }).catch(() => {});
+        sendPartnerPushNotification({
+          title: `${senderLabel} checked in`,
+          body: `${trimmedVenue}${note.trim() ? ` — ${note.trim().slice(0, 100)}` : ''}`,
+          href: '/dashboard',
+        });
+      }
 
       trackEvent('venue_checkin', { vibe });
       toast({

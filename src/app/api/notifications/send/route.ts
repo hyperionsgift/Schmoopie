@@ -6,8 +6,9 @@ import { getAdminApp, getAdminDb, verifyBearerToken } from '@/lib/firebase-admin
 export const runtime = 'nodejs';
 
 /**
- * Delivers a real background FCM push notification exclusively to the authenticated
- * user's paired partner across their registered web & mobile devices.
+ * Delivers a real background FCM push notification to either:
+ * - the authenticated user's paired partner (default), OR
+ * - the authenticated user's own registered devices when `testSelf: true`.
  */
 export async function POST(request: Request) {
   try {
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => null);
+    const testSelf = Boolean(body?.testSelf);
     const title = typeof body?.title === 'string' ? body.title.trim().slice(0, 120) : 'Schmoopie';
     const messageBody =
       typeof body?.body === 'string' ? body.body.trim().slice(0, 240) : 'New shared moment';
@@ -24,21 +26,32 @@ export async function POST(request: Request) {
       typeof body?.href === 'string' && body.href.startsWith('/') ? body.href : '/dashboard';
 
     const adminDb = getAdminDb();
-    const senderSnap = await adminDb.collection('users').doc(decoded.uid).get();
-    const partnerUid = senderSnap.data()?.partnerUid as string | null;
+    let targetUid: string | null = null;
 
-    if (!partnerUid) {
-      return NextResponse.json({ sent: 0, reason: 'not_paired' });
+    if (testSelf) {
+      targetUid = decoded.uid;
+    } else {
+      const senderSnap = await adminDb.collection('users').doc(decoded.uid).get();
+      targetUid = (senderSnap.data()?.partnerUid as string | null) || null;
+      if (!targetUid) {
+        return NextResponse.json({ sent: 0, failed: 0, reason: 'not_paired' });
+      }
     }
 
-    const partnerSnap = await adminDb.collection('users').doc(partnerUid).get();
-    const partnerData = partnerSnap.data();
-    const rawTokens = Array.isArray(partnerData?.fcmTokens)
-      ? (partnerData.fcmTokens as string[]).filter((t) => typeof t === 'string' && t.length > 10)
+    const targetSnap = await adminDb.collection('users').doc(targetUid).get();
+    const targetData = targetSnap.data();
+    const rawTokens = Array.isArray(targetData?.fcmTokens)
+      ? Array.from(
+          new Set(
+            (targetData.fcmTokens as string[]).filter(
+              (t) => typeof t === 'string' && t.length > 10
+            )
+          )
+        )
       : [];
 
     if (rawTokens.length === 0) {
-      return NextResponse.json({ sent: 0, reason: 'no_tokens' });
+      return NextResponse.json({ sent: 0, failed: 0, reason: 'no_tokens' });
     }
 
     const messaging = getMessaging(getAdminApp());
@@ -52,8 +65,15 @@ export async function POST(request: Request) {
         href,
         title,
         body: messageBody,
+        tag: `schmoopie-${Date.now()}`,
       },
       webpush: {
+        notification: {
+          title,
+          body: messageBody,
+          icon: 'https://schmoopie.app/icon-192.png',
+          badge: 'https://schmoopie.app/icon-192.png',
+        },
         fcmOptions: {
           link: `https://schmoopie.app${href}`,
         },
@@ -75,7 +95,7 @@ export async function POST(request: Request) {
     if (invalidTokens.length > 0) {
       await adminDb
         .collection('users')
-        .doc(partnerUid)
+        .doc(targetUid)
         .update({
           fcmTokens: FieldValue.arrayRemove(...invalidTokens),
         })
@@ -88,6 +108,9 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error('[notifications/send] Error:', error);
-    return NextResponse.json({ error: 'Could not send notification.' }, { status: 500 });
+    return NextResponse.json(
+      { error: error?.message || 'Could not send notification.' },
+      { status: 500 }
+    );
   }
 }

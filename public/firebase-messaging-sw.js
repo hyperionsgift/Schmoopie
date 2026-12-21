@@ -1,6 +1,14 @@
 /* eslint-disable no-undef */
 // Schmoopie Background Web Push Service Worker (Firebase Cloud Messaging)
 
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 self.addEventListener('push', (event) => {
   if (!event.data) return;
   let payload = {};
@@ -15,10 +23,11 @@ self.addEventListener('push', (event) => {
   const title = notif.title || data.title || 'Schmoopie';
   const options = {
     body: notif.body || data.body || 'You have a new shared moment!',
-    icon: '/icon.svg',
-    badge: '/icon.svg',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
     data: { href: data.href || '/dashboard' },
-    tag: data.tag || 'schmoopie-notification',
+    tag: data.tag || `schmoopie-${Date.now()}`,
+    renotify: true,
   };
 
   event.waitUntil(self.registration.showNotification(title, options));
@@ -33,7 +42,9 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if (client.url.startsWith(self.location.origin) && 'focus' in client) {
-          client.navigate(targetUrl);
+          if ('navigate' in client) {
+            client.navigate(targetUrl).catch(() => {});
+          }
           return client.focus();
         }
       }

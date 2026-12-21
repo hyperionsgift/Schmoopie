@@ -5,48 +5,86 @@ import { usePathname } from 'next/navigation';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useUser } from '@/context/user-context';
-import { showBrowserNotification } from '@/lib/notifications';
+import { useToast } from '@/hooks/use-toast';
+import {
+  getBrowserNotificationPermission,
+  showBrowserNotification,
+  syncBrowserPushToken,
+} from '@/lib/notifications';
 
 /**
- * Watches real-time notifications and incoming partner chat messages while the app
- * is open and delivers native OS/browser alerts when browser notifications are enabled.
+ * 1. Keeps the current browser's FCM push token synced to Firestore whenever
+ *    notification permission is granted.
+ * 2. Watches real-time Firestore notifications and incoming partner chat messages
+ *    while the app is open, firing BOTH native browser/OS notifications (when
+ *    permitted) AND a crisp in-app toast when the tab is actively focused.
  */
 export function LiveNotificationWatcher() {
   const { user } = useUser();
+  const { toast } = useToast();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
-  const mountedAtRef = useRef(Date.now());
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
 
+  // Automatically sync/refresh FCM token on any browser where permission is already granted
   useEffect(() => {
     if (!user?.uid) return;
-    mountedAtRef.current = Date.now();
+    if (getBrowserNotificationPermission() === 'granted') {
+      syncBrowserPushToken(user.uid).catch(() => {});
+    }
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
     const unsubs: (() => void)[] = [];
+    let isFirstNotifSnap = true;
+    let isFirstMsgSnap = true;
 
     // Watch incoming Firestore notifications
     unsubs.push(
       onSnapshot(
         query(collection(db, 'notifications'), where('recipientUid', '==', user.uid)),
         (snap) => {
+          if (isFirstNotifSnap) {
+            isFirstNotifSnap = false;
+            snap.docs.forEach((d) => seenIdsRef.current.add(`n-${d.id}`));
+            return;
+          }
+
           snap.docChanges().forEach((change) => {
             if (change.type !== 'added') return;
             const id = `n-${change.doc.id}`;
             if (seenIdsRef.current.has(id)) return;
             seenIdsRef.current.add(id);
 
-            const data = change.doc.data();
-            const createdMs = data.createdAt?.toMillis?.() ?? 0;
-            if (!createdMs || createdMs < mountedAtRef.current - 5000 || data.read) return;
+            const data = change.doc.data() as Record<string, any>;
+            if (data.isRead === true || data.read === true) return;
+
+            const senderName = typeof data.senderName === 'string' ? data.senderName.trim() : '';
+            const rawMsg = String(data.message || 'You have a new update!');
+            const body =
+              senderName && !rawMsg.toLowerCase().startsWith(senderName.toLowerCase())
+                ? `${senderName} ${rawMsg}`
+                : rawMsg;
+            const href = String(data.link || data.href || '/dashboard');
 
             showBrowserNotification({
               title: 'Schmoopie',
-              body: String(data.message || 'You have a new update!'),
-              href: String(data.href || '/dashboard'),
+              body,
+              href,
+              tag: id,
             });
+
+            if (typeof document !== 'undefined' && !document.hidden) {
+              toast({
+                title: 'New Schmoopie Update',
+                description: body,
+              });
+            }
           });
         },
         () => {}
@@ -59,25 +97,40 @@ export function LiveNotificationWatcher() {
         onSnapshot(
           query(collection(db, 'messages'), where('visibleTo', 'array-contains', user.uid)),
           (snap) => {
+            if (isFirstMsgSnap) {
+              isFirstMsgSnap = false;
+              snap.docs.forEach((d) => seenIdsRef.current.add(`m-${d.id}`));
+              return;
+            }
+
             snap.docChanges().forEach((change) => {
               if (change.type !== 'added') return;
               const id = `m-${change.doc.id}`;
               if (seenIdsRef.current.has(id)) return;
               seenIdsRef.current.add(id);
 
-              const data = change.doc.data();
+              const data = change.doc.data() as Record<string, any>;
               if (data.senderUid === user.uid) return;
-              const createdMs = data.createdAt?.toMillis?.() ?? 0;
-              if (!createdMs || createdMs < mountedAtRef.current - 5000) return;
 
-              // Only fire OS alert if user is on another tab or not actively viewing Messages
               const isHidden = typeof document !== 'undefined' && document.hidden;
-              if (isHidden || !pathnameRef.current.startsWith('/dashboard/messages')) {
+              const onMessagesPage = pathnameRef.current.startsWith('/dashboard/messages');
+
+              if (isHidden || !onMessagesPage) {
+                const title = `${data.senderName || 'Your Schmoopie'} sent a message`;
+                const body = data.text
+                  ? String(data.text).slice(0, 120)
+                  : 'Sent a photo or shared moment';
+
                 showBrowserNotification({
-                  title: `${data.senderName || 'Your Schmoopie'} sent a message`,
-                  body: data.text ? String(data.text).slice(0, 120) : 'Sent a photo or shared moment',
+                  title,
+                  body,
                   href: '/dashboard/messages',
+                  tag: id,
                 });
+
+                if (!isHidden) {
+                  toast({ title, description: body });
+                }
               }
             });
           },
@@ -87,7 +140,7 @@ export function LiveNotificationWatcher() {
     }
 
     return () => unsubs.forEach((u) => u());
-  }, [user?.uid, user?.partnerUid]);
+  }, [user?.uid, user?.partnerUid, toast]);
 
   return null;
 }
