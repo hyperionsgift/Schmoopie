@@ -20,7 +20,6 @@ import {
   GlassWater,
   Heart,
   ListTodo,
-  MessageCircleHeart,
   Plus,
   Spade,
   Sparkles,
@@ -39,8 +38,6 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import { format, differenceInCalendarDays } from 'date-fns';
-import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
-import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
 
 interface Counts {
   wines: number;
@@ -101,9 +98,7 @@ function getNextAnnualMilestone(dates: SignificantDateItem[]): {
 
 export default function DashboardPage() {
   const { user } = useUser();
-  const unreadMessages = useUnreadMessagesCount();
   const [partner, setPartner] = useState<User | null>(null);
-  const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
 
   const [counts, setCounts] = useState<Counts>({
     wines: 0,
@@ -368,35 +363,30 @@ export default function DashboardPage() {
       stat: `${counts.todosOpen} open`,
       description: 'Goals & date ideas',
     },
-    {
-      href: '/dashboard/messages',
-      icon: MessageCircleHeart,
-      title: 'Couple Chat',
-      stat: unreadMessages > 0 ? `${unreadMessages} unread` : 'Open chat',
-      description: 'Private messenger & moments',
-    },
   ];
 
+  const totalCataloged = counts.wines + counts.cocktails + counts.restaurants;
+
   return (
-    <main className="flex-1 p-4 md:p-8 space-y-8 max-w-7xl w-full mx-auto">
+    <main className="flex-1 p-4 md:p-8 space-y-6 md:space-y-8 max-w-7xl w-full mx-auto">
       {/* Spatial Bento Couple Hero */}
-      <section className="schmoopie-glass relative overflow-hidden rounded-3xl p-6 md:p-8">
+      <section className="schmoopie-glass relative overflow-hidden rounded-3xl p-5 md:p-7">
         <div
           className="pointer-events-none absolute -top-24 right-10 h-56 w-56 rounded-full bg-primary/20 blur-3xl"
           aria-hidden="true"
         />
-        <div className="relative z-10 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
+        <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+          <div className="flex items-center gap-4">
             {/* Overlapping couple avatar rings */}
-            <div className="flex items-center">
-              <Avatar className="h-16 w-16 ring-2 ring-primary/60 shadow-lg">
+            <div className="flex items-center shrink-0">
+              <Avatar className="h-14 w-14 md:h-16 md:w-16 ring-2 ring-primary/60 shadow-lg">
                 <AvatarImage src={user?.profilePictureUrl ?? undefined} alt={firstName} />
                 <AvatarFallback className="text-lg font-bold bg-primary/20 text-primary">
                   {userInitial}
                 </AvatarFallback>
               </Avatar>
               {partner ? (
-                <Avatar className="-ml-4 h-16 w-16 ring-2 ring-accent/70 shadow-lg">
+                <Avatar className="-ml-4 h-14 w-14 md:h-16 md:w-16 ring-2 ring-accent/70 shadow-lg">
                   <AvatarImage src={partner.profilePictureUrl ?? undefined} alt={partner.name || 'Partner'} />
                   <AvatarFallback className="text-lg font-bold bg-accent/25 text-foreground">
                     {partnerInitial}
@@ -406,15 +396,15 @@ export default function DashboardPage() {
                 <Link
                   href="/dashboard/account"
                   title="Invite your partner"
-                  className="-ml-4 flex h-16 w-16 items-center justify-center rounded-full border-2 border-dashed border-primary/50 bg-background/60 text-primary transition hover:border-primary hover:bg-primary/10"
+                  className="-ml-4 flex h-14 w-14 md:h-16 md:w-16 items-center justify-center rounded-full border-2 border-dashed border-primary/50 bg-background/60 text-primary transition hover:border-primary hover:bg-primary/10"
                 >
                   <Heart className="h-5 w-5" />
                 </Link>
               )}
             </div>
 
-            <div className="space-y-2">
-              <h1 className="font-headline text-3xl md:text-4xl font-bold tracking-tight">
+            <div className="space-y-1.5 min-w-0">
+              <h1 className="font-headline text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight truncate">
                 Welcome back, {firstName}
               </h1>
               <div className="flex flex-wrap items-center gap-2">
@@ -422,7 +412,7 @@ export default function DashboardPage() {
                   <Link href="/dashboard/account">
                     <Badge
                       variant="secondary"
-                      className="rounded-full px-3 py-1 text-xs font-medium bg-secondary/80 hover:bg-secondary"
+                      className="rounded-full px-3 py-0.5 text-xs font-medium bg-secondary/80 hover:bg-secondary"
                     >
                       <Heart className="h-3 w-3 mr-1.5 fill-primary text-primary" />
                       {firstName} &amp; {partnerFirstName}
@@ -432,7 +422,7 @@ export default function DashboardPage() {
                   <Link href="/dashboard/account">
                     <Badge
                       variant="outline"
-                      className="rounded-full px-3 py-1 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
+                      className="rounded-full px-3 py-0.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
                     >
                       <Heart className="h-3 w-3 mr-1.5" />
                       Invite Your Partner
@@ -444,7 +434,7 @@ export default function DashboardPage() {
                   <Link href="/dashboard/account">
                     <Badge
                       variant="secondary"
-                      className="rounded-full px-3 py-1 text-xs font-semibold bg-primary/15 text-primary border border-primary/25"
+                      className="rounded-full px-3 py-0.5 text-xs font-semibold bg-primary/15 text-primary border border-primary/25"
                     >
                       <CalendarDays className="h-3 w-3 mr-1.5" />
                       {nextMilestone.daysUntil === 0
@@ -457,26 +447,35 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              size="lg"
-              onClick={() => setIsQuickLogOpen(true)}
-              className="schmoopie-cta rounded-full px-6 font-semibold"
+          {/* Compact Couple Snapshot Stats */}
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 md:w-auto">
+            <Link
+              href="/dashboard/wines"
+              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
             >
-              <Plus className="h-4 w-4 mr-1.5" />
-              Quick Log
-            </Button>
-            <Button asChild variant="outline" size="lg" className="rounded-full border-border/80 bg-background/40">
-              <Link href="/dashboard/messages">
-                <MessageCircleHeart className="h-4 w-4 mr-1.5" />
-                Chat
-                {unreadMessages > 0 && (
-                  <span className="ml-1.5 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold text-primary-foreground">
-                    {unreadMessages}
-                  </span>
-                )}
-              </Link>
-            </Button>
+              <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
+                {totalCataloged}
+              </p>
+              <p className="text-[11px] text-muted-foreground">Moments</p>
+            </Link>
+            <Link
+              href="/dashboard/movies"
+              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
+            >
+              <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
+                {counts.moviesToWatch}
+              </p>
+              <p className="text-[11px] text-muted-foreground">Watchlist</p>
+            </Link>
+            <Link
+              href="/dashboard/rummy"
+              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
+            >
+              <p className="font-headline text-sm md:text-base font-bold tabular-nums leading-tight truncate pt-0.5">
+                {counts.rummyStat.replace(/^Live · /, '')}
+              </p>
+              <p className="text-[11px] text-muted-foreground">Rummy</p>
+            </Link>
           </div>
         </div>
       </section>
@@ -654,8 +653,6 @@ export default function DashboardPage() {
           ))}
         </div>
       </section>
-
-      <QuickLogModal open={isQuickLogOpen} onOpenChange={setIsQuickLogOpen} />
     </main>
   );
 }

@@ -12,7 +12,6 @@ import {
   Film,
   GlassWater,
   ListTodo,
-  MessageCircleHeart,
   Spade,
   Sparkles,
   Utensils,
@@ -66,13 +65,6 @@ const quickActions = [
     title: 'Play Rummy',
     subtitle: 'Live scoreboard & sheet scan',
     accent: 'from-amber-500/20 to-rose-500/20 text-amber-400',
-  },
-  {
-    href: '/dashboard/messages',
-    icon: MessageCircleHeart,
-    title: 'Message Partner',
-    subtitle: 'Chat or share a moment',
-    accent: 'from-pink-500/20 to-rose-500/20 text-pink-400',
   },
 ];
 

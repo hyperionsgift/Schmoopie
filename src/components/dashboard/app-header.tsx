@@ -206,18 +206,6 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
 
         <ThemeSwitcher />
 
-        <Button asChild variant="ghost" size="icon" className="relative rounded-full hidden sm:inline-flex">
-          <Link href="/dashboard/messages" title="Messages">
-            <MessageCircleHeart className="h-5 w-5" />
-            {unreadMessages > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                {unreadMessages > 9 ? '9+' : unreadMessages}
-              </span>
-            )}
-            <span className="sr-only">Messages</span>
-          </Link>
-        </Button>
-
         <NotificationBell />
 
         <DropdownMenu>
