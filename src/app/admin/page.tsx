@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -53,8 +54,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  AlertTriangle,
   ArrowLeft,
   Ban,
+  Bug,
   CheckCircle2,
   Heart,
   HeartOff,
@@ -74,10 +77,20 @@ import {
   UserCheck,
   Users,
 } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 
-const SUPER_ADMIN_EMAIL = 'marcusjpowell@gmail.com';
+const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
+
+interface AdminErrorLog {
+  id: string;
+  timestamp: string | null;
+  context: string;
+  errorMessage: string;
+  pageUrl: string;
+  userName: string;
+  userEmail: string;
+}
 
 interface AdminUserRecord {
   uid: string;
@@ -109,17 +122,25 @@ const GoogleIcon = () => (
   </svg>
 );
 
-export default function AdminPanelPage() {
+function AdminPanelContent() {
   const { toast } = useToast();
+  const searchParams = useSearchParams();
 
   const [authChecking, setAuthChecking] = useState(true);
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
   const [signInProvider, setSignInProvider] = useState<string | null>(null);
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<'users' | 'errors'>(
+    searchParams.get('tab') === 'errors' ? 'errors' : 'users'
+  );
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
+  const [errorLogs, setErrorLogs] = useState<AdminErrorLog[]>([]);
   const [errorLogCount, setErrorLogCount] = useState(0);
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [isLoadingErrors, setIsLoadingErrors] = useState(false);
+  const [isClearingErrors, setIsClearingErrors] = useState(false);
+  const [confirmClearErrorsOpen, setConfirmClearErrorsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<FilterKey>('all');
   const [busyUid, setBusyUid] = useState<string | null>(null);
@@ -207,11 +228,58 @@ export default function AdminPanelPage() {
     }
   }, [adminFetch, toast]);
 
+  const fetchErrorLogs = useCallback(async () => {
+    setIsLoadingErrors(true);
+    try {
+      const data = await adminFetch('/api/admin/error-logs');
+      const list = (data.logs || []) as AdminErrorLog[];
+      setErrorLogs(list);
+      setErrorLogCount(list.length);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could Not Load Error Logs',
+        description: err?.message || 'Admin request failed.',
+      });
+    } finally {
+      setIsLoadingErrors(false);
+    }
+  }, [adminFetch, toast]);
+
   useEffect(() => {
     if (isAuthorizedAdmin) {
       fetchUsers();
+      fetchErrorLogs();
     }
-  }, [isAuthorizedAdmin, fetchUsers]);
+  }, [isAuthorizedAdmin, fetchUsers, fetchErrorLogs]);
+
+  const handleDeleteErrorLog = async (logId: string) => {
+    try {
+      await adminFetch(`/api/admin/error-logs?id=${encodeURIComponent(logId)}`, {
+        method: 'DELETE',
+      });
+      setErrorLogs((prev) => prev.filter((l) => l.id !== logId));
+      setErrorLogCount((prev) => Math.max(0, prev - 1));
+      toast({ title: 'Error log deleted' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Delete Failed', description: err?.message });
+    }
+  };
+
+  const handleClearAllErrorLogs = async () => {
+    setIsClearingErrors(true);
+    try {
+      await adminFetch('/api/admin/error-logs?all=true', { method: 'DELETE' });
+      setErrorLogs([]);
+      setErrorLogCount(0);
+      setConfirmClearErrorsOpen(false);
+      toast({ title: 'All error logs cleared' });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Clear Failed', description: err?.message });
+    } finally {
+      setIsClearingErrors(false);
+    }
+  };
 
   const handleAdminGoogleSignIn = async () => {
     setIsGoogleSigningIn(true);
@@ -560,10 +628,18 @@ export default function AdminPanelPage() {
               variant="outline"
               size="sm"
               className="rounded-full"
-              onClick={fetchUsers}
-              disabled={isLoadingUsers}
+              onClick={() => {
+                fetchUsers();
+                fetchErrorLogs();
+              }}
+              disabled={isLoadingUsers || isLoadingErrors}
             >
-              <RefreshCw className={cn('h-3.5 w-3.5 sm:mr-1.5', isLoadingUsers && 'animate-spin')} />
+              <RefreshCw
+                className={cn(
+                  'h-3.5 w-3.5 sm:mr-1.5',
+                  (isLoadingUsers || isLoadingErrors) && 'animate-spin'
+                )}
+              />
               <span className="hidden sm:inline">Refresh</span>
             </Button>
             <ThemeSwitcher />
@@ -614,16 +690,145 @@ export default function AdminPanelPage() {
               <p className="font-headline text-2xl font-bold tabular-nums mt-1">{stats.unverified}</p>
             </CardContent>
           </Card>
-          <Card className="schmoopie-glass rounded-2xl col-span-2 sm:col-span-1">
+          <Card
+            onClick={() => setActiveTab('errors')}
+            className="schmoopie-glass rounded-2xl col-span-2 sm:col-span-1 cursor-pointer hover:border-primary/40 transition"
+          >
             <CardContent className="p-4">
-              <p className="text-xs text-muted-foreground">Disabled / Errors</p>
-              <p className="font-headline text-2xl font-bold tabular-nums mt-1">
-                {stats.disabled} <span className="text-xs font-normal text-muted-foreground">/ {errorLogCount} logs</span>
+              <p className="text-xs text-muted-foreground">Error Logs</p>
+              <p className="font-headline text-2xl font-bold tabular-nums mt-1 flex items-center gap-2">
+                <span className={errorLogCount > 0 ? 'text-destructive' : ''}>{errorLogCount}</span>
+                {stats.disabled > 0 && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    · {stats.disabled} disabled
+                  </span>
+                )}
               </p>
             </CardContent>
           </Card>
         </div>
 
+        {/* Admin Section Tabs */}
+        <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('users')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
+              activeTab === 'users'
+                ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            )}
+          >
+            <Users className="h-4 w-4" />
+            Users ({users.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('errors')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
+              activeTab === 'errors'
+                ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            )}
+          >
+            <Bug className="h-4 w-4" />
+            Error Logs
+            {errorLogCount > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground tabular-nums">
+                {errorLogCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === 'errors' ? (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="font-headline text-xl font-bold flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-destructive" />
+                  Application Error Logs
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Client and auth exceptions reported by Schmoopie users.
+                </p>
+              </div>
+              {errorLogs.length > 0 && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  className="rounded-full"
+                  onClick={() => setConfirmClearErrorsOpen(true)}
+                >
+                  <Trash2 className="h-3.5 w-3.5 mr-1.5" />
+                  Clear All ({errorLogs.length})
+                </Button>
+              )}
+            </div>
+
+            {isLoadingErrors && errorLogs.length === 0 ? (
+              <div className="flex justify-center py-16">
+                <Loader2 className="h-9 w-9 animate-spin text-primary" />
+              </div>
+            ) : errorLogs.length === 0 ? (
+              <Card className="schmoopie-glass rounded-3xl border-dashed">
+                <CardContent className="py-16 text-center space-y-2">
+                  <CheckCircle2 className="h-8 w-8 mx-auto text-emerald-500" />
+                  <p className="font-semibold">All clear — zero error logs!</p>
+                  <p className="text-xs text-muted-foreground">
+                    Everything is running smoothly right now.
+                  </p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="space-y-3">
+                {errorLogs.map((log) => (
+                  <Card key={log.id} className="schmoopie-glass rounded-2xl">
+                    <CardContent className="p-4 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="destructive" className="rounded-full text-[10px] py-0">
+                            {log.context}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            {log.timestamp ? format(new Date(log.timestamp), 'MMM d, yyyy · p') : 'Unknown time'}
+                          </span>
+                          {(log.userName || log.userEmail) && (
+                            <span className="text-xs text-muted-foreground">
+                              · {log.userName} {log.userEmail ? `(${log.userEmail})` : ''}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm font-mono break-words text-foreground/95">
+                          {log.errorMessage}
+                        </p>
+                        {log.pageUrl && (
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {log.pageUrl}
+                          </p>
+                        )}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive shrink-0"
+                        onClick={() => handleDeleteErrorLog(log.id)}
+                        title="Delete log"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          <>
         {/* Search & Filter Toolbar */}
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-between">
           <div className="relative flex-1 max-w-md">
@@ -898,6 +1103,8 @@ export default function AdminPanelPage() {
             })}
           </div>
         )}
+          </>
+        )}
       </main>
 
       {/* Edit User Modal */}
@@ -1086,6 +1293,42 @@ export default function AdminPanelPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {/* Clear All Error Logs Confirmation */}
+      <AlertDialog open={confirmClearErrorsOpen} onOpenChange={setConfirmClearErrorsOpen}>
+        <AlertDialogContent className="bg-card border-destructive/30 shadow-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Clear All Error Logs?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes all {errorLogs.length} error log entries from Firestore.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isClearingErrors}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleClearAllErrorLogs}
+              disabled={isClearingErrors}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isClearingErrors && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              Clear All Logs
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
+  );
+}
+
+export default function AdminPanelPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen w-full items-center justify-center bg-background">
+          <Loader2 className="h-10 w-10 animate-spin text-primary" />
+        </div>
+      }
+    >
+      <AdminPanelContent />
+    </Suspense>
   );
 }

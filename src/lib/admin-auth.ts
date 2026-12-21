@@ -1,7 +1,7 @@
 import type { DecodedIdToken } from 'firebase-admin/auth';
 import { verifyBearerToken } from '@/lib/firebase-admin';
 
-export const SUPER_ADMIN_EMAIL = 'marcusjpowell@gmail.com';
+export const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
 
 export type AdminAuthResult =
   | { ok: true; decoded: DecodedIdToken }
@@ -9,7 +9,7 @@ export type AdminAuthResult =
 
 /**
  * Enforces that the caller authenticated specifically via Google OAuth (`google.com`)
- * using the verified `marcusjpowell@gmail.com` address.
+ * using the verified `hyperions.gift@gmail.com` account.
  */
 export async function verifySuperAdmin(request: Request): Promise<AdminAuthResult> {
   const decoded = await verifyBearerToken(request);
@@ -17,7 +17,7 @@ export async function verifySuperAdmin(request: Request): Promise<AdminAuthResul
     return {
       ok: false,
       status: 401,
-      error: 'Authentication required. Sign in with Google as marcusjpowell@gmail.com.',
+      error: 'Authentication required. Sign in with Google as hyperions.gift@gmail.com.',
     };
   }
 
@@ -34,7 +34,7 @@ export async function verifySuperAdmin(request: Request): Promise<AdminAuthResul
       ok: false,
       status: 403,
       error:
-        'Forbidden: Admin access is restricted to Google Sign-In with marcusjpowell@gmail.com.',
+        'Forbidden: Admin access is restricted to Google Sign-In with hyperions.gift@gmail.com.',
     };
   }
 

@@ -8,7 +8,6 @@ import {
   Film,
   ListTodo,
   Settings,
-  Bug,
   Home,
   MessageCircleHeart,
   Gamepad2,
@@ -47,11 +46,7 @@ export function AppSidebar() {
   const isPaired = Boolean(user?.partnerUid);
 
   const ADMIN_EMAIL = 'hyperions.gift@gmail.com';
-  const SUPER_ADMIN_EMAIL = 'marcusjpowell@gmail.com';
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
-  const isSuperAdmin =
-    user?.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
-    Boolean(user?.authProviders?.includes('google.com'));
 
   useEffect(() => {
     if (!isAdmin) {
@@ -137,7 +132,7 @@ export function AppSidebar() {
             <Settings className="h-4 w-4" />
             Account &amp; Theme
           </Link>
-          {isSuperAdmin && (
+          {isAdmin && (
             <Link
               href="/admin"
               className={cn(
@@ -149,20 +144,6 @@ export function AppSidebar() {
             >
               <Shield className="h-4 w-4 text-primary" />
               <span className="flex-1">Admin Panel</span>
-            </Link>
-          )}
-          {isAdmin && (
-            <Link
-              href="/dashboard/error-logs"
-              className={cn(
-                'flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all',
-                pathname.startsWith('/dashboard/error-logs')
-                  ? 'bg-primary/15 text-primary font-semibold ring-1 ring-primary/25'
-                  : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-              )}
-            >
-              <Bug className="h-4 w-4" />
-              <span className="flex-1">Error Logs</span>
               {hasNewErrors && (
                 <span className="h-2 w-2 rounded-full bg-destructive" />
               )}
