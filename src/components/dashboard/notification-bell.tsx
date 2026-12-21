@@ -40,7 +40,7 @@ export function NotificationBell() {
     const logAndToastError = useErrorLogger();
     
     useEffect(() => {
-        if (!user) {
+        if (!user?.uid) {
             setNotifications([]);
             return;
         }
@@ -60,7 +60,7 @@ export function NotificationBell() {
         });
 
         return () => unsubscribe();
-    }, [user, logAndToastError]);
+    }, [user?.uid, logAndToastError]);
 
     const handleOpenChange = (open: boolean) => {
         setIsPopoverOpen(open);
@@ -123,7 +123,9 @@ export function NotificationBell() {
                                                 <span className="font-semibold">{notif.senderName}</span> {notif.message}
                                             </p>
                                             <p className="text-xs text-muted-foreground">
-                                                {formatDistanceToNow(notif.createdAt.toDate(), { addSuffix: true })}
+                                                {notif.createdAt
+                                                    ? formatDistanceToNow(notif.createdAt.toDate(), { addSuffix: true })
+                                                    : 'Just now'}
                                             </p>
                                         </div>
                                     </div>

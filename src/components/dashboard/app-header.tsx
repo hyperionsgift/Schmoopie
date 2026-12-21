@@ -58,8 +58,10 @@ export function AppHeader() {
 
     const ADMIN_EMAIL = "hyperions.gift@gmail.com";
 
+    const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
+
     useEffect(() => {
-        if (user?.email !== ADMIN_EMAIL) {
+        if (!isAdmin) {
           setHasNewErrors(false);
           return;
         }
@@ -73,18 +75,16 @@ export function AppHeader() {
         });
     
         return () => unsubscribe();
-    }, [user]);
+    }, [isAdmin]);
 
-    const handleLogout = () => {
-      // Navigate away first to unmount protected components.
-      router.push('/');
-      
-      // Sign out after a short delay to ensure navigation has started.
-      setTimeout(() => {
-        logout().then(() => {
-          toast({ title: "Logged Out", description: "You have been successfully logged out." });
-        });
-      }, 100);
+    const handleLogout = async () => {
+      try {
+        await logout();
+        toast({ title: "Logged Out", description: "You have been successfully logged out." });
+        router.replace('/');
+      } catch (error) {
+        console.error("Logout failed:", error);
+      }
     };
 
     const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
@@ -142,7 +142,7 @@ export function AppHeader() {
                             <Settings className="h-4 w-4" />
                             Account
                         </Link>
-                        {user?.email === ADMIN_EMAIL && (
+                        {isAdmin && (
                             <Link
                                 href="/dashboard/error-logs"
                                 onClick={() => setIsSheetOpen(false)}

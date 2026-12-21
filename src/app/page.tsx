@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { Wine } from 'lucide-react';
-import Image from 'next/image';
+import { BrandHero } from '@/components/shared/brand-hero';
 
 export default function Home() {
   return (
@@ -25,7 +25,7 @@ export default function Home() {
           </div>
         </div>
       </header>
-      <main className="flex-grow flex items-center">
+      <main className="flex-grow flex items-center py-12">
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div className="text-center md:text-left">
@@ -43,17 +43,12 @@ export default function Home() {
                 <Button asChild size="lg">
                   <Link href="/signup">Get Started for Free</Link>
                 </Button>
+                <Button asChild size="lg" variant="outline">
+                  <Link href="/login">Log In</Link>
+                </Button>
               </div>
             </div>
-            <div className="relative h-64 md:h-96">
-              <Image
-                src="https://placehold.co/600x400/5C4B88/F9F9FA.png"
-                alt="An illustration representing shared moments: wine, food, and movies."
-                fill
-                className="object-cover rounded-xl shadow-2xl"
-                data-ai-hint="wine movie"
-              />
-            </div>
+            <BrandHero />
           </div>
         </div>
       </main>

@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 
 export interface Todo {
@@ -65,13 +66,22 @@ export function TodoList({ todos, onToggle, onEdit, onDelete }: TodoListProps) {
     return timeB - timeA;
   });
 
+  const openCount = todos.filter((t) => !t.completed).length;
+  const doneCount = todos.length - openCount;
+
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>To-Do List</CardTitle>
-        <CardDescription>
-          A shared checklist for you and your partner.
-        </CardDescription>
+      <CardHeader className="flex flex-row items-center justify-between gap-4">
+        <div>
+          <CardTitle>To-Do List</CardTitle>
+          <CardDescription>
+            A shared checklist for you and your partner.
+          </CardDescription>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline">{openCount} open</Badge>
+          {doneCount > 0 && <Badge variant="secondary">{doneCount} done</Badge>}
+        </div>
       </CardHeader>
       <CardContent>
         <div className="space-y-4">
@@ -111,7 +121,7 @@ export function TodoList({ todos, onToggle, onEdit, onDelete }: TodoListProps) {
                   </div>
                 </div>
               </div>
-              <div className="flex items-center gap-1 ml-auto opacity-0 group-hover:opacity-100 transition-opacity focus-within:opacity-100">
+              <div className="flex items-center gap-1 ml-auto opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                 <Button
                   variant="ghost"
                   size="icon"

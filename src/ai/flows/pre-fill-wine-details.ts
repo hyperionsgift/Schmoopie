@@ -57,6 +57,9 @@ const preFillWineDetailsFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await prompt(input);
-    return output!;
+    if (!output) {
+      throw new Error('Could not extract wine details from the image.');
+    }
+    return output;
   }
 );

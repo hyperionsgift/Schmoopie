@@ -2,10 +2,11 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useContext, useEffect, useRef } from 'react';
 import { onAuthStateChanged, type User as FirebaseUser, signOut } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
+import { syncSoloItemsWithPartner } from '@/lib/partner';
 
 export interface User {
     uid: string;
@@ -28,30 +29,52 @@ const UserContext = createContext<UserContextType | undefined>(undefined);
 export function UserProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const lastSyncedPairRef = useRef<string | null>(null);
 
     const logout = async () => {
         await signOut(auth);
     };
 
     useEffect(() => {
-        const unsubscribe = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
+        if (!user?.uid || !user.partnerUid || !user.coupleId) {
+            lastSyncedPairRef.current = null;
+            return;
+        }
+        const pairKey = `${user.uid}:${user.partnerUid}:${user.coupleId}`;
+        if (lastSyncedPairRef.current === pairKey) return;
+        lastSyncedPairRef.current = pairKey;
+
+        syncSoloItemsWithPartner(user.uid, user.partnerUid, user.coupleId).catch((err) => {
+            console.warn('Background solo-item sync skipped:', err);
+        });
+    }, [user?.uid, user?.partnerUid, user?.coupleId]);
+
+    useEffect(() => {
+        let unsubFromUserDoc: (() => void) | null = null;
+
+        const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser: FirebaseUser | null) => {
+            if (unsubFromUserDoc) {
+                unsubFromUserDoc();
+                unsubFromUserDoc = null;
+            }
+
             if (firebaseUser) {
                 const userDocRef = doc(db, "users", firebaseUser.uid);
-                
-                const unsubFromUserDoc = onSnapshot(userDocRef, (docSnap) => {
+
+                unsubFromUserDoc = onSnapshot(userDocRef, { includeMetadataChanges: true }, (docSnap) => {
                     try {
                         if (docSnap.exists()) {
                             const userData = docSnap.data();
-                            // Directly read partnerUid from the user's document
-                            const currentUser: User = {
+                            const isPendingWrite = docSnap.metadata.hasPendingWrites;
+                            setUser((prev) => ({
                                 uid: firebaseUser.uid,
-                                name: userData.name || null,
-                                email: userData.email || null,
-                                profilePictureUrl: userData.profilePictureUrl || null,
-                                coupleId: userData.coupleId || null,
-                                partnerUid: userData.partnerUid || null,
-                            };
-                            setUser(currentUser);
+                                name: userData.name || firebaseUser.displayName || null,
+                                email: userData.email || firebaseUser.email || null,
+                                profilePictureUrl: userData.profilePictureUrl || firebaseUser.photoURL || null,
+                                // Wait for server confirmation on pairing/unpairing writes so partner/dates listeners don't race Firestore rules.
+                                coupleId: isPendingWrite && prev ? prev.coupleId : (userData.coupleId || null),
+                                partnerUid: isPendingWrite && prev ? prev.partnerUid : (userData.partnerUid || null),
+                            }));
                         } else {
                             // User might exist in Auth but not Firestore yet (e.g., right after signup)
                             setUser({
@@ -64,7 +87,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                             });
                         }
                     } catch (error) {
-                        console.error("Critical error processing user data. Logging out.", error);
+                        console.error("Critical error processing user data.", error);
                         setUser(null);
                     } finally {
                         setIsLoading(false);
@@ -74,15 +97,18 @@ export function UserProvider({ children }: { children: ReactNode }) {
                     setUser(null);
                     setIsLoading(false);
                 });
-
-                return () => unsubFromUserDoc();
             } else {
                 setUser(null);
                 setIsLoading(false);
             }
         });
 
-        return () => unsubscribe();
+        return () => {
+            if (unsubFromUserDoc) {
+                unsubFromUserDoc();
+            }
+            unsubscribeAuth();
+        };
     }, []);
 
     return (

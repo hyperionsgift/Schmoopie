@@ -11,6 +11,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   updateProfile,
+  onAuthStateChanged,
   AuthErrorCodes,
 } from "firebase/auth";
 import { auth, db, googleProvider } from "@/lib/firebase";
@@ -50,28 +51,38 @@ const GoogleIcon = () => (
 export default function AuthForm({ mode }: AuthFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isHydrated, setIsHydrated] = useState(false);
   const router = useRouter();
   const { toast } = useToast();
 
+  useEffect(() => {
+    setIsHydrated(true);
+  }, []);
+
   const formSchema = mode === "login" ? LoginSchema : SignUpSchema;
-  type FormValues = z.infer<typeof formSchema>;
+  type FormValues = {
+    name?: string;
+    email: string;
+    password: string;
+  };
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      name: "",
       email: "",
       password: "",
-      ...(mode === "signup" && { name: "" }),
     },
   });
 
   useEffect(() => {
-    // If a user is already authenticated, redirect them to the dashboard.
-    // This handles both initial page load and state changes after login.
-    if (auth.currentUser) {
-        router.push('/dashboard');
-    }
-  }, [auth.currentUser, router]);
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (firebaseUser) {
+        router.replace('/dashboard');
+      }
+    });
+    return () => unsubscribe();
+  }, [router]);
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
@@ -109,6 +120,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         title: mode === "signup" ? "Account Created!" : "Login Successful!",
         description: "Welcome to Schmoopie.",
       });
+      router.replace('/dashboard');
 
     } catch (error: any) {
       let title = "An error occurred";
@@ -134,6 +146,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
           case 'auth/invalid-credential':
              title = "Invalid Credentials";
              description = "The email or password you entered is incorrect.";
+             break;
+          case 'auth/operation-not-allowed':
+             title = "Sign-In Method Disabled";
+             description = "Email/Password sign-in is not enabled in Firebase Authentication yet. Try signing in with Google or enable Email/Password in the Firebase Console.";
              break;
           case 'permission-denied':
              title = "Firestore Rules Error";
@@ -182,6 +198,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             title: "Login Successful!",
             description: "Welcome to Schmoopie.",
         });
+        router.replace('/dashboard');
 
     } catch (error: any) {
         let title = "Sign-In Failed";
@@ -206,7 +223,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   return (
     <div className="space-y-4">
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
           {mode === "signup" && (
             <FormField
               control={form.control}
@@ -248,7 +265,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
               </FormItem>
             )}
           />
-          <Button type="submit" className="w-full" disabled={isLoading || isGoogleLoading}>
+          <Button type="submit" className="w-full" disabled={!isHydrated || isLoading || isGoogleLoading}>
             {isLoading ? (
               <Loader2 className="animate-spin" />
             ) : (

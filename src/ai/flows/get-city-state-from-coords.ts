@@ -46,6 +46,9 @@ const getCityStateFromCoordsFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await prompt(input);
-    return output!;
+    if (!output) {
+      throw new Error('Could not determine city and state from coordinates.');
+    }
+    return output;
   }
 );

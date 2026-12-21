@@ -126,6 +126,7 @@ export function AddWineForm() {
             photoUrl,
             addedBy: user.name || user.email,
             userId: user.uid,
+            coupleId: user.coupleId ?? null,
             visibleTo,
             createdAt: serverTimestamp(),
             ratingsSummary: {

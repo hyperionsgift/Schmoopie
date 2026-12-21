@@ -47,6 +47,9 @@ const getRestaurantLocationFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await prompt(input);
-    return output!;
+    if (!output) {
+      throw new Error('Could not identify a location for this restaurant.');
+    }
+    return output;
   }
 );

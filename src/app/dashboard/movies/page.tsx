@@ -8,7 +8,7 @@ import type { z } from 'zod';
 import { PlusCircle, Loader2 } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -38,7 +38,7 @@ export default function MoviesPage() {
   });
   
   useEffect(() => {
-    if (isUserLoading || !user) {
+    if (isUserLoading || !user?.uid) {
       if (!isUserLoading) setMovies([]);
       return;
     }
@@ -47,7 +47,7 @@ export default function MoviesPage() {
 
     const unsubscribe = onSnapshot(moviesQuery, (snapshot) => {
       const moviesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Movie));
-      moviesData.sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
+      moviesData.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
       setMovies(moviesData);
     }, (error) => {
         logAndToastError(error, "fetchMovies", { title: 'Error fetching movies' });
@@ -55,7 +55,7 @@ export default function MoviesPage() {
     });
 
     return () => unsubscribe();
-  }, [user, isUserLoading, logAndToastError]);
+  }, [user?.uid, isUserLoading, logAndToastError]);
 
 
   async function onSubmit(values: z.infer<typeof MovieSchema>) {
@@ -70,6 +70,7 @@ export default function MoviesPage() {
         
         await addDoc(collection(db, "movies"), {
             title: values.title,
+            watched: false,
             addedBy: user.name || user.email,
             userId: user.uid,
             coupleId: user.coupleId, 
@@ -103,6 +104,17 @@ export default function MoviesPage() {
         setIsSubmitting(false);
     }
   }
+
+  const handleToggleWatched = async (id: string, currentWatched: boolean) => {
+    const movieRef = doc(db, 'movies', id);
+    try {
+      await updateDoc(movieRef, {
+        watched: !currentWatched,
+      });
+    } catch (error) {
+      logAndToastError(error, 'handleToggleWatched', { title: 'Failed to update movie' });
+    }
+  };
 
   const handleDeleteMovie = async (id: string) => {
     const movieRef = doc(db, 'movies', id);
@@ -161,7 +173,12 @@ export default function MoviesPage() {
           <Loader2 className="h-16 w-16 animate-spin text-primary" />
         </div>
       ) : (
-        <MovieList movies={movies} onDelete={handleDeleteMovie} onEdit={setEditingMovie} />
+        <MovieList
+          movies={movies}
+          onToggleWatched={handleToggleWatched}
+          onDelete={handleDeleteMovie}
+          onEdit={setEditingMovie}
+        />
       )}
       <Dialog open={!!editingMovie} onOpenChange={(isOpen) => !isOpen && setEditingMovie(null)}>
           <DialogContent>

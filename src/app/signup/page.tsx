@@ -1,7 +1,7 @@
 import AuthForm from "@/components/auth/auth-form";
+import { BrandHero } from "@/components/shared/brand-hero";
 import { Wine } from "lucide-react";
 import Link from "next/link";
-import Image from "next/image";
 import {
   Card,
   CardContent,
@@ -14,15 +14,7 @@ export default function SignUpPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-muted/40 p-4">
       <Card className="w-full max-w-md shadow-xl overflow-hidden">
-        <div className="relative aspect-[16/10] w-full">
-            <Image
-                src="https://firebasestorage.googleapis.com/v0/b/schmoopie-shared-moments.appspot.com/o/assets%2Flogin-hero.png?alt=media"
-                alt="An illustration representing shared moments: wine, food, and movies."
-                fill
-                className="object-cover"
-                data-ai-hint="couple love lineart"
-            />
-        </div>
+        <BrandHero compact />
         <CardHeader className="text-center pt-6">
           <Link
             href="/"

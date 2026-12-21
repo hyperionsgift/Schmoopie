@@ -33,8 +33,10 @@ export function AppSidebar() {
 
   const ADMIN_EMAIL = "hyperions.gift@gmail.com";
 
+  const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
+
   useEffect(() => {
-    if (user?.email !== ADMIN_EMAIL) {
+    if (!isAdmin) {
       setHasNewErrors(false);
       return;
     }
@@ -48,7 +50,7 @@ export function AppSidebar() {
     });
 
     return () => unsubscribe();
-  }, [user]);
+  }, [isAdmin]);
 
   return (
     <aside className="fixed inset-y-0 left-0 z-10 hidden w-64 flex-col border-r bg-background sm:flex">
@@ -87,7 +89,7 @@ export function AppSidebar() {
                     <Settings className="h-4 w-4" />
                     Account
                 </Link>
-                {user?.email === ADMIN_EMAIL && (
+                {isAdmin && (
                     <Link
                         href="/dashboard/error-logs"
                         className={cn(

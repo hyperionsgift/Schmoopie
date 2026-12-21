@@ -1,4 +1,3 @@
-
 rules_version = '2';
 
 service cloud.firestore {
@@ -10,25 +9,47 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userEmailLower() {
+      return request.auth.token.email != null ? request.auth.token.email.lower() : '';
     }
 
     function isUserAdmin() {
-      // This email is the designated admin for this application.
-      return request.auth.token.email == "hyperions.gift@gmail.com";
+      return isSignedIn() && userEmailLower() == "hyperions.gift@gmail.com";
     }
 
-    // Checks if the requesting user's ID is in a document's `visibleTo` field.
-    // Uses .get() for safety against missing fields in older documents.
     function canAccessShared(doc) {
       let visibleToList = doc.data.get('visibleTo', []);
       return request.auth.uid in visibleToList;
     }
-    
-    // For a create operation, checks the incoming document's `visibleTo` field.
+
     function isNewDocSharedCorrectly() {
-       let visibleToList = request.resource.data.get('visibleTo', []);
-       return request.auth.uid in visibleToList;
+      let visibleToList = request.resource.data.get('visibleTo', []);
+      return request.auth.uid in visibleToList;
+    }
+
+    function isPairingViaInvitation(targetUserId) {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      let invId = request.resource.data.get('acceptedInvitationId', '');
+      let inv = get(/databases/$(database)/documents/invitations/$(invId));
+      return changedKeys.hasOnly(['coupleId', 'partnerUid', 'acceptedInvitationId'])
+        && resource.data.get('partnerUid', null) == null
+        && request.resource.data.partnerUid == request.auth.uid
+        && request.resource.data.coupleId != null
+        && invId != ''
+        && inv.data.status == 'pending'
+        && inv.data.senderUid == targetUserId
+        && inv.data.recipientEmail.lower() == userEmailLower();
+    }
+
+    function isUnpairingPartner() {
+      let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
+      return resource.data.get('partnerUid', null) == request.auth.uid
+        && changedKeys.hasOnly(['coupleId', 'partnerUid'])
+        && request.resource.data.coupleId == null
+        && request.resource.data.partnerUid == null;
     }
 
     // --- Collection Rules ---
@@ -36,35 +57,40 @@ service cloud.firestore {
     // User profile rules
     match /users/{userId} {
       // Users can read their own profile and their partner's profile.
-      allow read: if isSignedIn() && (isOwner(userId) || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('partnerUid', null) == userId);
-      
-      // Users can only create their own profile document.
+      allow read: if isSignedIn() && (
+        isOwner(userId)
+        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('partnerUid', null) == userId
+      );
+
       allow create: if isOwner(userId);
-      
-      // Users can update their own profile. This handles unpairing.
-      allow update: if isSignedIn() && isOwner(userId);
-      
-      // Users can delete their own profile document.
+
+      // Owner can update their own profile; a partner can link via a valid pending invitation or unpair.
+      allow update: if isSignedIn() && (
+        isOwner(userId)
+        || isPairingViaInvitation(userId)
+        || isUnpairingPartner()
+      );
+
       allow delete: if isOwner(userId);
     }
 
     // Invitation rules
     match /invitations/{invitationId} {
-      // Users can create an invitation if they are the sender.
       allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderUid;
-      
-      // Users can read, update (accept/decline), or delete (cancel) an invitation
-      // if their email is in the participants list.
-      allow read, update, delete: if isSignedIn() && request.auth.token.email in resource.data.get('participants', []);
+
+      allow read, update, delete: if isSignedIn() && (
+        userEmailLower() in resource.data.get('participants', [])
+        || request.auth.uid == resource.data.get('senderUid', '')
+      );
     }
-    
+
     // Wines
     match /wines/{wineId} {
       allow read, update, delete: if isSignedIn() && canAccessShared(resource);
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
     match /wines/{wineId}/experiences/{experienceId} {
-       allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)));
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/wines/$(wineId)));
     }
 
     // Cocktails
@@ -73,9 +99,9 @@ service cloud.firestore {
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
     match /cocktails/{cocktailId}/experiences/{experienceId} {
-       allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/cocktails/$(cocktailId)));
     }
-    
+
     // Restaurants
     match /restaurants/{restaurantId} {
       allow read, update, delete: if isSignedIn() && canAccessShared(resource);
@@ -96,27 +122,27 @@ service cloud.firestore {
       allow read, update, delete: if isSignedIn() && canAccessShared(resource);
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
-    
+
     // Significant Dates
     match /significant_dates/{dateId} {
       function isUserInCouple(coupleId) {
-        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.coupleId == coupleId;
+        return coupleId != null
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('coupleId', null) == coupleId;
       }
       allow read, update, delete: if isSignedIn() && isUserInCouple(resource.data.coupleId);
       allow create: if isSignedIn() && isUserInCouple(request.resource.data.coupleId);
     }
-    
+
     // Notification rules
     match /notifications/{notificationId} {
-        allow create: if isSignedIn();
-        allow read, update: if isSignedIn() && isOwner(resource.data.recipientUid);
-        // No delete rule needed for notifications
+      allow create: if isSignedIn();
+      allow read, update, delete: if isSignedIn() && isOwner(resource.data.recipientUid);
     }
-    
+
     // Error logging rules
     match /error_logs/{logId} {
-        allow create: if isSignedIn();
-        allow read, delete: if isUserAdmin();
+      allow create: if isSignedIn();
+      allow read, delete: if isUserAdmin();
     }
   }
 }

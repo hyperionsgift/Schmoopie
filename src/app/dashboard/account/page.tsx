@@ -63,10 +63,9 @@ import { format } from 'date-fns';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { exportData } from '@/ai/flows/export-data';
-import { importData } from '@/ai/flows/import-data';
+import { exportUserData, importUserData } from '@/lib/backup';
+import { acceptPartnerInvitation, syncSoloItemsWithPartner, unpairPartner } from '@/lib/partner';
 import { useRouter } from 'next/navigation';
-import { acceptInvitation } from '@/ai/flows/accept-invitation';
 
 
 type Invitation = {
@@ -159,6 +158,15 @@ export default function AccountPage() {
     }
   }, [user?.partnerUid, logAndToastError]);
 
+  // Automatically backfill solo items when a user is paired
+  useEffect(() => {
+    if (user?.uid && user.partnerUid && user.coupleId) {
+      syncSoloItemsWithPartner(user.uid, user.partnerUid, user.coupleId).catch((err) => {
+        console.warn('Background partner item sync skipped:', err);
+      });
+    }
+  }, [user?.uid, user?.partnerUid, user?.coupleId]);
+
   // Comprehensive invitation listener
   useEffect(() => {
     // Only run if we have a user who is not yet paired
@@ -168,7 +176,7 @@ export default function AccountPage() {
       const invitationsQuery = query(
         collection(db, 'invitations'),
         where('participants', 'array-contains', userEmail),
-        where('status', '==', 'pending') // IMPORTANT: Only fetch pending invitations
+        where('status', '==', 'pending')
       );
   
       const unsubscribe = onSnapshot(
@@ -177,17 +185,15 @@ export default function AccountPage() {
           let sent: Invitation | null = null;
           let received: Invitation | null = null;
   
-          // The query should only return one pending invitation at most.
-          // If it's empty, we have no pending invitations.
-          if (!snapshot.empty) {
+          for (const docSnap of snapshot.docs) {
             const invitation = {
-              id: snapshot.docs[0].id,
-              ...snapshot.docs[0].data(),
+              id: docSnap.id,
+              ...docSnap.data(),
             } as Invitation;
 
-            if (invitation.senderUid === user.uid) {
+            if (invitation.senderUid === user.uid && !sent) {
               sent = invitation;
-            } else if (invitation.recipientEmail === userEmail) {
+            } else if ((invitation.recipientEmail || '').toLowerCase() === userEmail && !received) {
               received = invitation;
             }
           }
@@ -208,7 +214,7 @@ export default function AccountPage() {
       setSentInvitation(null);
       setReceivedInvitation(null);
     }
-  }, [user, logAndToastError]);
+  }, [user?.uid, user?.email, user?.partnerUid, logAndToastError]);
 
 
   useEffect(() => {
@@ -226,7 +232,7 @@ export default function AccountPage() {
 
     const unsubscribe = onSnapshot(datesQuery, (snapshot) => {
       const datesData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as SignificantDate));
-      datesData.sort((a, b) => a.date.toMillis() - b.date.toMillis());
+      datesData.sort((a, b) => (a.date?.toMillis?.() ?? 0) - (b.date?.toMillis?.() ?? 0));
       setSignificantDates(datesData);
       setIsDatesLoading(false);
     }, (error) => {
@@ -341,23 +347,22 @@ export default function AccountPage() {
   };
   
   const handleAcceptInvitation = async () => {
-    if (!receivedInvitation) return;
+    if (!receivedInvitation || !user) return;
 
     setIsAccepting(true);
     try {
-        const result = await acceptInvitation({ invitationId: receivedInvitation.id });
+        const result = await acceptPartnerInvitation(receivedInvitation.id, user);
         
         if (result.success) {
             toast({ title: "You're paired up!", description: result.message });
         } else {
-            // The flow handles specific error messages (e.g., sender already paired)
             toast({ variant: 'destructive', title: 'Could Not Pair', description: result.message });
         }
 
     } catch (error) {
         logAndToastError(error, 'handleAcceptInvitation', {
           title: "Failed to Accept Invitation",
-          description: "There was a problem finalizing the pairing process. This could be a permission issue or a network problem."
+          description: "There was a problem finalizing the pairing process. Please make sure the updated Firestore rules are deployed."
         });
     } finally {
         setIsAccepting(false);
@@ -395,15 +400,7 @@ export default function AccountPage() {
     }
     
     try {
-        const batch = writeBatch(db);
-        
-        const currentUserRef = doc(db, "users", user.uid);
-        batch.update(currentUserRef, { coupleId: null, partnerUid: null });
-
-        const partnerRef = doc(db, "users", user.partnerUid);
-        batch.update(partnerRef, { coupleId: null, partnerUid: null });
-        
-        await batch.commit();
+        await unpairPartner(user);
         
         toast({ 
           title: "Unpaired Successfully", 
@@ -502,21 +499,23 @@ export default function AccountPage() {
     fileInputRef.current?.click();
   };
 
-  const handleLogout = () => {
-    router.push('/');
-    setTimeout(() => {
-      logout();
-    }, 300);
+  const handleLogout = async () => {
+    try {
+      await logout();
+      router.replace('/');
+    } catch (error) {
+      logAndToastError(error, 'handleLogout', { title: 'Failed to log out' });
+    }
   };
 
   const handleExport = async () => {
-    if (!user?.coupleId) {
-        toast({ variant: 'destructive', title: 'Could not determine your couple ID.'});
+    if (!user) {
+        toast({ variant: 'destructive', title: 'You must be logged in to export data.'});
         return;
     }
     setIsExporting(true);
     try {
-        const backupJson = await exportData({ coupleId: user.coupleId });
+        const backupJson = await exportUserData(user);
         const blob = new Blob([backupJson], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -542,7 +541,7 @@ export default function AccountPage() {
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
       const file = e.target.files?.[0];
       if (file) {
-          if (file.type !== 'application/json') {
+          if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
               toast({ variant: 'destructive', title: 'Invalid File Type', description: 'Please select a valid JSON backup file.'});
               return;
           }
@@ -552,7 +551,7 @@ export default function AccountPage() {
   };
 
   const handleImport = async () => {
-    if (!backupFile || !user?.coupleId || !user.uid) {
+    if (!backupFile || !user?.uid) {
         toast({ variant: 'destructive', title: 'Could not start import process.'});
         return;
     }
@@ -561,11 +560,7 @@ export default function AccountPage() {
 
     try {
         const backupJson = await backupFile.text();
-        const result = await importData({
-            coupleId: user.coupleId,
-            userId: user.uid,
-            backupJson
-        });
+        const result = await importUserData(user, backupJson);
         if (result.success) {
             toast({ title: 'Import Successful', description: result.message });
         } else {
@@ -854,8 +849,8 @@ export default function AccountPage() {
         </Card>
       </div>
 
-      {user?.coupleId && (
-        <div className="max-w-4xl space-y-8">
+      <div className="max-w-4xl space-y-8">
+        {user?.coupleId && (
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
@@ -990,6 +985,7 @@ export default function AccountPage() {
                     </Dialog>
                 </CardFooter>
             </Card>
+        )}
             <Card>
                 <CardHeader>
                     <CardTitle>Data Management</CardTitle>
@@ -1019,7 +1015,6 @@ export default function AccountPage() {
                 </CardContent>
             </Card>
         </div>
-      )}
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>
             <AlertDialogHeader>
