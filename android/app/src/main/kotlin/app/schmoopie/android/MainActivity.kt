@@ -180,6 +180,22 @@ class MainActivity : ComponentActivity() {
     super.onDestroy()
   }
 
+  private fun getActiveOrigin(): String {
+    return try {
+      val parsed = Uri.parse(activeBaseUrl)
+      val scheme = parsed.scheme
+      val host = parsed.host
+      if (!scheme.isNullOrBlank() && !host.isNullOrBlank()) {
+        val port = if (parsed.port != -1) ":${parsed.port}" else ""
+        "$scheme://$host$port"
+      } else {
+        BuildConfig.PRIMARY_URL.trimEnd('/')
+      }
+    } catch (_: Exception) {
+      BuildConfig.PRIMARY_URL.trimEnd('/')
+    }
+  }
+
   private fun resolveIncomingAuthOrDeepLink(intent: Intent?): String? {
     val data = intent?.data ?: return null
     if (data.scheme.equals("schmoopie", ignoreCase = true) &&
@@ -187,10 +203,9 @@ class MainActivity : ComponentActivity() {
     ) {
       val token = data.getQueryParameter("token")
       if (!token.isNullOrBlank()) {
-        val base = activeBaseUrl.trimEnd('/')
-        return "$base/mobile-google-auth/complete?token=${Uri.encode(token)}"
+        return "${getActiveOrigin()}/mobile-google-auth/complete?token=${Uri.encode(token)}"
       }
-      return "${activeBaseUrl.trimEnd('/')}/login"
+      return "${getActiveOrigin()}/login"
     }
 
     val raw = intent.dataString
@@ -205,7 +220,7 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun launchGoogleSignInCustomTab() {
-    val authUrl = Uri.parse("${activeBaseUrl.trimEnd('/')}/mobile-google-auth")
+    val authUrl = Uri.parse("${getActiveOrigin()}/mobile-google-auth")
     try {
       val customTabsIntent = CustomTabsIntent.Builder()
         .setShowTitle(true)
