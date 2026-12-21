@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AppSidebar } from "@/components/dashboard/app-sidebar";
 import { AppHeader } from "@/components/dashboard/app-header";
+import { OnboardingModal } from "@/components/dashboard/onboarding-modal";
 import { UserProvider, useUser } from "@/context/user-context";
 import { Loader2 } from "lucide-react";
 
@@ -35,6 +36,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
         <AppSidebar />
         <div className="flex flex-1 flex-col sm:pl-64">
           <AppHeader />
+          <OnboardingModal />
           {children}
         </div>
       </div>

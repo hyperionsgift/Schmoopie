@@ -164,7 +164,11 @@ export default function DashboardPage() {
     };
   }, [user?.uid, user?.coupleId]);
 
-  const firstName = user?.name?.split(' ')[0] || 'there';
+  const trimmedName = user?.name?.trim() || '';
+  const firstName =
+    trimmedName && !/^[\d\s()+-]+$/.test(trimmedName)
+      ? trimmedName.split(/\s+/)[0]
+      : 'there';
 
   const dashboardItems = [
     {

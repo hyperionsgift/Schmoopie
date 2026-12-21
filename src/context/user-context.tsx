@@ -16,6 +16,7 @@ export interface User {
     profilePictureUrl: string | null;
     coupleId: string | null;
     partnerUid?: string | null;
+    onboardingCompleted?: boolean;
 }
 
 interface UserContextType {
@@ -73,6 +74,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 email: userData.email || firebaseUser.email || null,
                                 phoneNumber: userData.phoneNumber || firebaseUser.phoneNumber || null,
                                 profilePictureUrl: userData.profilePictureUrl || firebaseUser.photoURL || null,
+                                onboardingCompleted: userData.onboardingCompleted,
                                 // Wait for server confirmation on pairing/unpairing writes so partner/dates listeners don't race Firestore rules.
                                 coupleId: isPendingWrite && prev ? prev.coupleId : (userData.coupleId || null),
                                 partnerUid: isPendingWrite && prev ? prev.partnerUid : (userData.partnerUid || null),

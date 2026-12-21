@@ -352,17 +352,18 @@ export default function AuthForm({ mode }: AuthFormProps) {
       const userDocRef = doc(db, "users", firebaseUser.uid);
       const docSnap = await getDoc(userDocRef);
 
-      const desiredName = phoneName.trim() || firebaseUser.displayName || formatPhoneNumber(normalizedPhone);
+      const providedName = phoneName.trim();
 
       if (!docSnap.exists()) {
-        if (phoneName.trim()) {
-          await updateProfile(firebaseUser, { displayName: phoneName.trim() });
+        if (providedName) {
+          await updateProfile(firebaseUser, { displayName: providedName });
         }
         await setDoc(userDocRef, {
           uid: firebaseUser.uid,
-          name: desiredName,
+          name: providedName || firebaseUser.displayName || null,
           email: firebaseUser.email || null,
           phoneNumber: firebaseUser.phoneNumber || normalizedPhone,
+          onboardingCompleted: Boolean(providedName || firebaseUser.displayName),
           createdAt: serverTimestamp(),
           coupleId: null,
           partnerUid: null,
@@ -374,13 +375,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
         });
       } else {
         const existingData = docSnap.data();
-        const updates: Record<string, string> = {};
+        const updates: Record<string, string | boolean> = {};
         if (!existingData.phoneNumber) {
           updates.phoneNumber = firebaseUser.phoneNumber || normalizedPhone;
         }
-        if (phoneName.trim() && !existingData.name) {
-          updates.name = phoneName.trim();
-          await updateProfile(firebaseUser, { displayName: phoneName.trim() });
+        if (providedName && !existingData.name) {
+          updates.name = providedName;
+          updates.onboardingCompleted = true;
+          await updateProfile(firebaseUser, { displayName: providedName });
         }
         if (Object.keys(updates).length > 0) {
           await updateDoc(userDocRef, updates);
