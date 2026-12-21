@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
+import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -60,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.schmoopie.android.ui.theme.SchmoopieTheme
@@ -163,10 +165,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
-    val deepLink = intent.dataString
-    if (!deepLink.isNullOrBlank()) {
+    val resolvedUrl = resolveIncomingAuthOrDeepLink(intent)
+    if (!resolvedUrl.isNullOrBlank()) {
       errorMessage = null
-      webView?.loadUrl(deepLink)
+      webView?.loadUrl(resolvedUrl)
     }
   }
 
@@ -178,12 +180,49 @@ class MainActivity : ComponentActivity() {
     super.onDestroy()
   }
 
-  private fun resolveInitialUrl(intent: Intent?): String {
-    val deepLink = intent?.dataString
-    if (!deepLink.isNullOrBlank() && deepLink.startsWith("https://")) {
-      return deepLink
+  private fun resolveIncomingAuthOrDeepLink(intent: Intent?): String? {
+    val data = intent?.data ?: return null
+    if (data.scheme.equals("schmoopie", ignoreCase = true) &&
+      data.host.equals("auth-callback", ignoreCase = true)
+    ) {
+      val token = data.getQueryParameter("token")
+      if (!token.isNullOrBlank()) {
+        val base = activeBaseUrl.trimEnd('/')
+        return "$base/mobile-google-auth/complete?token=${Uri.encode(token)}"
+      }
+      return "${activeBaseUrl.trimEnd('/')}/login"
     }
-    return BuildConfig.PRIMARY_URL
+
+    val raw = intent.dataString
+    if (!raw.isNullOrBlank() && raw.startsWith("https://")) {
+      return raw
+    }
+    return null
+  }
+
+  private fun resolveInitialUrl(intent: Intent?): String {
+    return resolveIncomingAuthOrDeepLink(intent) ?: BuildConfig.PRIMARY_URL
+  }
+
+  private fun launchGoogleSignInCustomTab() {
+    val authUrl = Uri.parse("${activeBaseUrl.trimEnd('/')}/mobile-google-auth")
+    try {
+      val customTabsIntent = CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .build()
+      customTabsIntent.launchUrl(this, authUrl)
+    } catch (_: Exception) {
+      openExternalUri(authUrl)
+    }
+  }
+
+  private inner class SchmoopieAndroidBridge {
+    @JavascriptInterface
+    fun startGoogleSignIn() {
+      runOnUiThread {
+        launchGoogleSignInCustomTab()
+      }
+    }
   }
 
   private fun fallbackToHostedApp(): Boolean {
@@ -312,6 +351,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val webViewInstance = this
+            addJavascriptInterface(SchmoopieAndroidBridge(), "SchmoopieAndroid")
             CookieManager.getInstance().apply {
               setAcceptCookie(true)
               setAcceptThirdPartyCookies(webViewInstance, true)

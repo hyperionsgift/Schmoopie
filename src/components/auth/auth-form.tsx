@@ -9,6 +9,8 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithPhoneNumber,
   sendEmailVerification,
   RecaptchaVerifier,
@@ -81,13 +83,42 @@ export default function AuthForm({ mode }: AuthFormProps) {
   useEffect(() => {
     setIsHydrated(true);
     setInAppBrowser(detectInAppBrowser());
+
+    // Complete redirect-based Google Sign-In if returning from a mobile browser redirect
+    getRedirectResult(auth)
+      .then(async (result) => {
+        if (!result?.user) return;
+        const firebaseUser = result.user;
+        const userDocRef = doc(db, 'users', firebaseUser.uid);
+        const docSnap = await getDoc(userDocRef);
+        if (!docSnap.exists()) {
+          await setDoc(userDocRef, {
+            uid: firebaseUser.uid,
+            name: firebaseUser.displayName,
+            email: firebaseUser.email?.toLowerCase() || null,
+            phoneNumber: firebaseUser.phoneNumber || null,
+            createdAt: serverTimestamp(),
+            coupleId: null,
+            partnerUid: null,
+            profilePictureUrl: firebaseUser.photoURL,
+            onboardingCompleted: true,
+            preferences: {
+              enableNotifications: true,
+              theme: 'neo-glass',
+            },
+          });
+        }
+        router.replace('/dashboard');
+      })
+      .catch(() => {});
+
     return () => {
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
         recaptchaVerifierRef.current = null;
       }
     };
-  }, []);
+  }, [router]);
 
   const formSchema = mode === "login" ? LoginSchema : SignUpSchema;
   type FormValues = {
@@ -430,6 +461,22 @@ export default function AuthForm({ mode }: AuthFormProps) {
   }
 
   async function handleGoogleSignIn() {
+    // Inside the Schmoopie Android app, hand off Google OAuth to a real Chrome Custom Tab
+    // so Google never blocks the embedded WebView with `disallowed_useragent`.
+    const androidBridge =
+      typeof window !== 'undefined'
+        ? (window as unknown as { SchmoopieAndroid?: { startGoogleSignIn?: () => void } }).SchmoopieAndroid
+        : undefined;
+    if (androidBridge?.startGoogleSignIn) {
+      setIsGoogleLoading(true);
+      try {
+        androidBridge.startGoogleSignIn();
+      } finally {
+        setTimeout(() => setIsGoogleLoading(false), 1500);
+      }
+      return;
+    }
+
     setIsGoogleLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
@@ -441,15 +488,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
         await setDoc(doc(db, "users", firebaseUser.uid), {
           uid: firebaseUser.uid,
           name: firebaseUser.displayName,
-          email: firebaseUser.email,
+          email: firebaseUser.email?.toLowerCase() || null,
           phoneNumber: firebaseUser.phoneNumber || null,
           createdAt: serverTimestamp(),
           coupleId: null,
           partnerUid: null,
           profilePictureUrl: firebaseUser.photoURL,
+          onboardingCompleted: true,
           preferences: {
             enableNotifications: true,
-            theme: 'light'
+            theme: 'neo-glass'
           }
         });
       }
@@ -460,6 +508,18 @@ export default function AuthForm({ mode }: AuthFormProps) {
       router.replace('/dashboard');
 
     } catch (error: any) {
+      if (
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch {
+          // fall through to user-friendly error below
+        }
+      }
+
       let title = "Sign-In Failed";
       let description = "An unexpected error occurred. Please try again.";
 
