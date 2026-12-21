@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { FieldValue } from 'firebase-admin/firestore';
 import { SUPER_ADMIN_EMAIL, verifySuperAdmin } from '@/lib/admin-auth';
 import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin';
+import { purgeCoupleVaultsForUser } from '@/lib/couple-vault-server';
 
 export const runtime = 'nodejs';
 
@@ -153,6 +154,11 @@ export async function DELETE(
         { status: 400 }
       );
     }
+
+    // Irreversibly nuke shared media vaults & split ex's personal catalogs safely before deleting
+    await purgeCoupleVaultsForUser(uid).catch((err) => {
+      console.warn('[admin/users DELETE] Vault purge warning:', err);
+    });
 
     // If this user is paired with a partner, cleanly unpair the partner first
     const userDocRef = adminDb.collection('users').doc(uid);

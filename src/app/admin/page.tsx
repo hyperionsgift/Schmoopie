@@ -57,6 +57,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Ban,
+  BarChart3,
   Bug,
   CheckCircle2,
   Heart,
@@ -81,6 +82,10 @@ import { format, formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { CURRENT_LEGAL_EFFECTIVE_DATE, CURRENT_LEGAL_VERSION } from '@/lib/releases';
 import { Textarea } from '@/components/ui/textarea';
+import {
+  AdminAnalyticsTab,
+  type AdminAnalyticsPayload,
+} from '@/components/admin/admin-analytics-tab';
 
 const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
 
@@ -134,13 +139,18 @@ function AdminPanelContent() {
   const [signInProvider, setSignInProvider] = useState<string | null>(null);
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'users' | 'errors' | 'policy'>(
+  const [activeTab, setActiveTab] = useState<'users' | 'analytics' | 'errors' | 'policy'>(
     searchParams.get('tab') === 'errors'
       ? 'errors'
       : searchParams.get('tab') === 'policy'
         ? 'policy'
-        : 'users'
+        : searchParams.get('tab') === 'analytics'
+          ? 'analytics'
+          : 'users'
   );
+  const [analyticsData, setAnalyticsData] = useState<AdminAnalyticsPayload | null>(null);
+  const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
+  const [isPurgingVaults, setIsPurgingVaults] = useState(false);
   const [policySummary, setPolicySummary] = useState(
     `We updated Schmoopie's Privacy Policy and Terms of Service (effective ${CURRENT_LEGAL_EFFECTIVE_DATE}). Please review them on your next visit.`
   );
@@ -257,12 +267,61 @@ function AdminPanelContent() {
     }
   }, [adminFetch, toast]);
 
+  const fetchAnalytics = useCallback(async () => {
+    setIsLoadingAnalytics(true);
+    try {
+      const data = await adminFetch('/api/admin/analytics');
+      setAnalyticsData(data as AdminAnalyticsPayload);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could Not Load Analytics',
+        description: err?.message || 'Admin request failed.',
+      });
+    } finally {
+      setIsLoadingAnalytics(false);
+    }
+  }, [adminFetch, toast]);
+
   useEffect(() => {
     if (isAuthorizedAdmin) {
       fetchUsers();
       fetchErrorLogs();
+      fetchAnalytics();
     }
-  }, [isAuthorizedAdmin, fetchUsers, fetchErrorLogs]);
+  }, [isAuthorizedAdmin, fetchUsers, fetchErrorLogs, fetchAnalytics]);
+
+  const handlePurgeExpiredVaults = async () => {
+    setIsPurgingVaults(true);
+    try {
+      const res = await adminFetch('/api/admin/analytics', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'purge_expired_vaults' }),
+      });
+      toast({
+        title: 'Expired Vault Purge Complete',
+        description: `Purged ${res.vaultsPurged || 0} expired vault(s) and deleted ${res.filesDeleted || 0} archived file(s).`,
+      });
+      await fetchAnalytics();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Purge Failed', description: err?.message });
+    } finally {
+      setIsPurgingVaults(false);
+    }
+  };
+
+  const handleResolveReport = async (reportId: string) => {
+    try {
+      await adminFetch('/api/admin/analytics', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'resolve_report', reportId }),
+      });
+      toast({ title: 'Safety report marked resolved' });
+      await fetchAnalytics();
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Action Failed', description: err?.message });
+    }
+  };
 
   const handleDeleteErrorLog = async (logId: string) => {
     try {
@@ -662,13 +721,14 @@ function AdminPanelContent() {
               onClick={() => {
                 fetchUsers();
                 fetchErrorLogs();
+                fetchAnalytics();
               }}
-              disabled={isLoadingUsers || isLoadingErrors}
+              disabled={isLoadingUsers || isLoadingErrors || isLoadingAnalytics}
             >
               <RefreshCw
                 className={cn(
                   'h-3.5 w-3.5 sm:mr-1.5',
-                  (isLoadingUsers || isLoadingErrors) && 'animate-spin'
+                  (isLoadingUsers || isLoadingErrors || isLoadingAnalytics) && 'animate-spin'
                 )}
               />
               <span className="hidden sm:inline">Refresh</span>
@@ -740,7 +800,7 @@ function AdminPanelContent() {
         </div>
 
         {/* Admin Section Tabs */}
-        <div className="flex items-center gap-2 border-b border-border/60 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border/60 pb-3">
           <button
             type="button"
             onClick={() => setActiveTab('users')}
@@ -753,6 +813,24 @@ function AdminPanelContent() {
           >
             <Users className="h-4 w-4" />
             Users ({users.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('analytics')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
+              activeTab === 'analytics'
+                ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            )}
+          >
+            <BarChart3 className="h-4 w-4" />
+            Analytics
+            {(analyticsData?.datingStats.openReportsCount || 0) > 0 && (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground tabular-nums">
+                {analyticsData?.datingStats.openReportsCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -787,7 +865,15 @@ function AdminPanelContent() {
           </button>
         </div>
 
-        {activeTab === 'policy' ? (
+        {activeTab === 'analytics' ? (
+          <AdminAnalyticsTab
+            data={analyticsData}
+            isLoading={isLoadingAnalytics}
+            isPurgingVaults={isPurgingVaults}
+            onPurgeExpiredVaults={handlePurgeExpiredVaults}
+            onResolveReport={handleResolveReport}
+          />
+        ) : activeTab === 'policy' ? (
           <div className="space-y-5 max-w-3xl">
             <Card className="schmoopie-glass rounded-3xl">
               <CardHeader>

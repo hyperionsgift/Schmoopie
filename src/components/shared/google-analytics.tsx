@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Script from 'next/script';
 import { usePathname } from 'next/navigation';
 import { GA_MEASUREMENT_ID, trackPageView } from '@/lib/analytics';
@@ -13,6 +13,7 @@ import {
 export function GoogleAnalytics() {
   const pathname = usePathname();
   const [consent, setConsent] = useState<AnalyticsConsentStatus>('unset');
+  const lastTrackedRef = useRef<string | null>(null);
 
   useEffect(() => {
     setConsent(getStoredAnalyticsConsent());
@@ -20,8 +21,20 @@ export function GoogleAnalytics() {
   }, []);
 
   useEffect(() => {
-    if (!GA_MEASUREMENT_ID || !pathname || consent !== 'granted') return;
-    trackPageView(pathname);
+    if (!pathname || consent !== 'granted') return;
+    if (GA_MEASUREMENT_ID) {
+      trackPageView(pathname);
+    }
+    if (lastTrackedRef.current === pathname) return;
+    lastTrackedRef.current = pathname;
+
+    // Privacy-safe first-party traffic & geo ping for Schmoopie Admin Analytics (no IP or PII stored)
+    fetch('/api/analytics/track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: pathname }),
+      keepalive: true,
+    }).catch(() => {});
   }, [pathname, consent]);
 
   if (!GA_MEASUREMENT_ID) return null;

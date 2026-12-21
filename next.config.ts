@@ -33,6 +33,21 @@ const nextConfig: NextConfig = {
       './node_modules/lru-cache/**/*',
       './node_modules/jwks-rsa/**/*',
     ],
+    '/api/couple/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
+    '/api/dating/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
+    '/api/analytics/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
   },
   experimental: {
     serverActions: {

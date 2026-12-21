@@ -15,12 +15,17 @@ import {
   initializeFirestore,
   type Firestore,
 } from 'firebase-admin/firestore';
+import { getStorage, type Storage } from 'firebase-admin/storage';
 
 const PROJECT_ID =
   process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || 'schmoopie-shared-moments';
+const STORAGE_BUCKET =
+  process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
+  'schmoopie-shared-moments.firebasestorage.app';
 
 let cachedApp: App | null = null;
 let cachedDb: Firestore | null = null;
+let cachedStorage: Storage | null = null;
 
 function resolveAdminCredential(): Credential {
   const serviceAccountJson = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -58,6 +63,7 @@ export function getAdminApp(): App {
   cachedApp = initializeApp({
     credential: resolveAdminCredential(),
     projectId: PROJECT_ID,
+    storageBucket: STORAGE_BUCKET,
   });
 
   return cachedApp;
@@ -65,6 +71,16 @@ export function getAdminApp(): App {
 
 export function getAdminAuth(): Auth {
   return getAuth(getAdminApp());
+}
+
+export function getAdminStorage(): Storage {
+  if (cachedStorage) return cachedStorage;
+  cachedStorage = getStorage(getAdminApp());
+  return cachedStorage;
+}
+
+export function getAdminBucket() {
+  return getAdminStorage().bucket(STORAGE_BUCKET);
 }
 
 export function getAdminDb(): Firestore {

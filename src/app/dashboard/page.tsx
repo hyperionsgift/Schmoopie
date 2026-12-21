@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useUser, type User } from '@/context/user-context';
-import { db, storage } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import {
   addDoc,
   collection,
@@ -38,10 +38,12 @@ import {
   ImagePlus,
   Loader2,
   MapPin,
+  MapPinCheckInside,
   MessageSquare,
   Send,
   Sparkles,
   Star,
+  ThumbsDown,
   Trash2,
   Trophy,
   Utensils,
@@ -64,7 +66,10 @@ import {
 } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { Switch } from '@/components/ui/switch';
 import { DeskPhotoFrame, type DeskFramePhoto } from '@/components/dashboard/desk-photo-frame';
+import { TasteDnaCard, type TasteDnaSummary } from '@/components/dashboard/taste-dna-card';
+import { CheckInDialog } from '@/components/checkins/check-in-dialog';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
@@ -102,9 +107,40 @@ interface FeedPost {
   albumTitle?: string | null;
   reactions?: Record<string, string>;
   commentCount?: number;
+  includeInDatingProfile?: boolean;
   visibleTo: string[];
   coupleId: string | null;
   createdAt?: Timestamp;
+}
+
+interface VenueCheckIn {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorPhotoUrl?: string | null;
+  venueName: string;
+  venueAddress?: string | null;
+  city?: string | null;
+  state?: string | null;
+  vibe?: string | null;
+  note?: string | null;
+  photoUrl?: string | null;
+  includeInDatingProfile?: boolean;
+  visibleTo: string[];
+  coupleId: string | null;
+  createdAt?: Timestamp;
+}
+
+interface FeedMatchSuggestion {
+  uid: string;
+  displayName: string;
+  bio: string;
+  coarseArea: string;
+  compatibilityScore: number;
+  sharedReasons: string[];
+  showcasePhotos: string[];
+  favoriteSpots: string[];
+  sameArea: boolean;
 }
 
 interface FeedComment {
@@ -147,6 +183,12 @@ type UnifiedFeedItem =
       createdLabel: string;
       ratings: Array<{ name: string; rating: number }>;
       bothLoved: boolean;
+    }
+  | {
+      kind: 'checkin';
+      id: string;
+      createdAtMs: number;
+      checkin: VenueCheckIn;
     }
   | {
       kind: 'game';
@@ -331,6 +373,7 @@ export default function DashboardHomeFeedPage() {
 
   const [partner, setPartner] = useState<User | null>(null);
   const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [checkins, setCheckins] = useState<VenueCheckIn[]>([]);
   const [albums, setAlbums] = useState<AlbumOption[]>([]);
   const [wineItems, setWineItems] = useState<Extract<UnifiedFeedItem, { kind: 'moment' }>[]>([]);
   const [cocktailItems, setCocktailItems] = useState<Extract<UnifiedFeedItem, { kind: 'moment' }>[]>([]);
@@ -340,18 +383,26 @@ export default function DashboardHomeFeedPage() {
   const [significantDates, setSignificantDates] = useState<SignificantDateItem[]>([]);
   const [isLoadingFeed, setIsLoadingFeed] = useState(true);
 
-  const [feedFilter, setFeedFilter] = useState<'all' | 'posts' | 'tastes' | 'games'>('all');
+  const [feedFilter, setFeedFilter] = useState<'all' | 'posts' | 'checkins' | 'tastes' | 'games'>('all');
   const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
+  const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
+
+  // Solo Date Mode inline suggestion (strictly disabled & cleared when paired)
+  const [feedMatch, setFeedMatch] = useState<FeedMatchSuggestion | null>(null);
+  const [isRespondingMatch, setIsRespondingMatch] = useState(false);
 
   // Composer state
   const [caption, setCaption] = useState('');
   const [selectedTag, setSelectedTag] = useState<string>('');
   const [location, setLocation] = useState('');
   const [selectedAlbumId, setSelectedAlbumId] = useState<string>('NONE');
+  const [includePostInDating, setIncludePostInDating] = useState(false);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
   const [isPosting, setIsPosting] = useState(false);
   const [showComposerExtras, setShowComposerExtras] = useState(false);
+
+  const isPaired = Boolean(user?.partnerUid);
 
   // Lightbox state
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
@@ -390,6 +441,19 @@ export default function DashboardHomeFeedPage() {
           setIsLoadingFeed(false);
         },
         () => setIsLoadingFeed(false)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'checkins'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as VenueCheckIn))
+            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+          setCheckins(list);
+        },
+        () => {}
       )
     );
 
@@ -604,6 +668,18 @@ export default function DashboardHomeFeedPage() {
       }
     }
 
+    for (const c of checkins) {
+      if (c.photoUrl) {
+        pushPhoto({
+          id: `checkin-${c.id}`,
+          url: c.photoUrl,
+          title: c.venueName,
+          subtitle: [c.vibe, c.city].filter(Boolean).join(' · ') || 'Check-In',
+          dateLabel: c.createdAt?.toDate ? format(c.createdAt.toDate(), 'MMM d, yyyy') : '',
+        });
+      }
+    }
+
     for (const m of [...restaurantItems, ...wineItems, ...cocktailItems]) {
       if (m.photoUrl) {
         pushPhoto({
@@ -618,7 +694,116 @@ export default function DashboardHomeFeedPage() {
     }
 
     return out;
-  }, [posts, albums, restaurantItems, wineItems, cocktailItems]);
+  }, [posts, checkins, albums, restaurantItems, wineItems, cocktailItems]);
+
+  // Compute Taste DNA profile from user's activity
+  const tasteDna = useMemo<TasteDnaSummary>(() => {
+    const tagFreq = new Map<string, number>();
+    const cityFreq = new Map<string, number>();
+    const bump = (map: Map<string, number>, raw?: string | null) => {
+      const cleaned = (raw || '').trim();
+      if (!cleaned) return;
+      map.set(cleaned, (map.get(cleaned) || 0) + 1);
+    };
+
+    for (const c of checkins) {
+      bump(tagFreq, c.vibe);
+      bump(cityFreq, [c.city, c.state].filter(Boolean).join(', '));
+    }
+    for (const p of posts) {
+      bump(tagFreq, p.tag);
+    }
+    for (const r of restaurantItems) {
+      if (r.subtitle && r.subtitle !== 'Restaurant') bump(cityFreq, r.subtitle);
+    }
+    if (wineItems.length > 0) bump(tagFreq, 'Wine Lover');
+    if (cocktailItems.length > 0) bump(tagFreq, 'Craft Cocktails');
+    if (gameItems.length > 0) bump(tagFreq, 'Game Night');
+
+    const topTags = Array.from(tagFreq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+    const topCities = Array.from(cityFreq.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([k]) => k);
+
+    return {
+      wineCount: wineItems.length,
+      cocktailCount: cocktailItems.length,
+      restaurantCount: restaurantItems.length,
+      checkinCount: checkins.length,
+      gameCount: gameItems.length,
+      topTags,
+      topCities,
+      favoriteSpot: restaurantItems[0]?.title || checkins[0]?.venueName || null,
+    };
+  }, [checkins, posts, restaurantItems, wineItems, cocktailItems, gameItems]);
+
+  // Fetch at most 1 tasteful solo Date Mode suggestion if solo & opted in (NEVER when paired)
+  useEffect(() => {
+    if (isPaired || !user?.uid) {
+      setFeedMatch(null);
+      return;
+    }
+    let cancelled = false;
+    const loadSuggestion = async () => {
+      try {
+        const current = auth.currentUser;
+        if (!current) return;
+        const token = await current.getIdToken();
+        const res = await fetch('/api/dating/matches?limit=1', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        if (!cancelled && data.enabled && Array.isArray(data.candidates) && data.candidates.length > 0) {
+          setFeedMatch(data.candidates[0]);
+        } else if (!cancelled) {
+          setFeedMatch(null);
+        }
+      } catch {
+        // ignore quietly
+      }
+    };
+    loadSuggestion();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPaired, user?.uid]);
+
+  const handleFeedMatchRespond = async (decision: 'interested' | 'pass') => {
+    if (!feedMatch || !auth.currentUser) return;
+    setIsRespondingMatch(true);
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const res = await fetch('/api/dating/respond', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ targetUid: feedMatch.uid, action: decision }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not save response');
+      if (data.matched) {
+        toast({
+          title: "It's a Mutual Match!",
+          description: `You and ${feedMatch.displayName} are both interested. Open Find My Schmoopie to chat!`,
+        });
+      } else if (decision === 'interested') {
+        toast({
+          title: 'Interest Sent Privately',
+          description: `${feedMatch.displayName} will only know if they're interested too.`,
+        });
+      }
+      setFeedMatch(null);
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Action Failed', description: err?.message });
+    } finally {
+      setIsRespondingMatch(false);
+    }
+  };
 
   // Build upcoming calendar events + anniversaries combined
   const upcomingItems = useMemo(() => {
@@ -737,16 +922,24 @@ export default function DashboardHomeFeedPage() {
       post,
     }));
 
+    const checkinItems: UnifiedFeedItem[] = checkins.map((checkin) => ({
+      kind: 'checkin',
+      id: `checkin-${checkin.id}`,
+      createdAtMs: checkin.createdAt?.toMillis?.() ?? Date.now(),
+      checkin,
+    }));
+
     const tasteItems: UnifiedFeedItem[] = [...wineItems, ...cocktailItems, ...restaurantItems];
 
     let combined: UnifiedFeedItem[];
     if (feedFilter === 'posts') combined = postItems;
+    else if (feedFilter === 'checkins') combined = checkinItems;
     else if (feedFilter === 'tastes') combined = tasteItems;
     else if (feedFilter === 'games') combined = gameItems;
-    else combined = [...postItems, ...tasteItems, ...gameItems];
+    else combined = [...postItems, ...checkinItems, ...tasteItems, ...gameItems];
 
-    return combined.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 40);
-  }, [posts, wineItems, cocktailItems, restaurantItems, gameItems, feedFilter]);
+    return combined.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 45);
+  }, [posts, checkins, wineItems, cocktailItems, restaurantItems, gameItems, feedFilter]);
 
   const handleSelectPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []).slice(0, 6 - photoFiles.length);
@@ -804,6 +997,7 @@ export default function DashboardHomeFeedPage() {
         albumTitle: chosenAlbum?.title || null,
         reactions: {},
         commentCount: 0,
+        includeInDatingProfile: !isPaired && includePostInDating,
         visibleTo,
         coupleId: user.coupleId || null,
         createdAt: serverTimestamp(),
@@ -832,14 +1026,17 @@ export default function DashboardHomeFeedPage() {
       setSelectedTag('');
       setLocation('');
       setSelectedAlbumId('NONE');
+      setIncludePostInDating(false);
       setPhotoFiles([]);
       setPhotoPreviews([]);
       setShowComposerExtras(false);
       toast({
         title: 'Moment Posted!',
         description: chosenAlbum
-          ? `Shared to your feed and added to "${chosenAlbum.title}".`
-          : 'Live on your shared home feed.',
+          ? `Added to your feed and "${chosenAlbum.title}".`
+          : isPaired
+            ? 'Live on your shared home feed.'
+            : 'Saved to your personal timeline.',
       });
     } catch (err) {
       logAndToastError(err, 'publishFeedPost', { title: 'Could not publish post' });
@@ -870,6 +1067,15 @@ export default function DashboardHomeFeedPage() {
       toast({ title: 'Post deleted' });
     } catch (err) {
       logAndToastError(err, 'deleteFeedPost', { title: 'Could not delete post' });
+    }
+  };
+
+  const handleDeleteCheckIn = async (checkinId: string) => {
+    try {
+      await deleteDoc(doc(db, 'checkins', checkinId));
+      toast({ title: 'Check-in removed' });
+    } catch (err) {
+      logAndToastError(err, 'deleteCheckIn', { title: 'Could not delete check-in' });
     }
   };
 
@@ -915,15 +1121,25 @@ export default function DashboardHomeFeedPage() {
 
               <div className="min-w-0">
                 <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight truncate">
-                  {partnerFirstName ? `${firstName} & ${partnerFirstName}` : `Welcome back, ${firstName}`}
+                  {partnerFirstName ? `${firstName} & ${partnerFirstName}` : `Hey ${firstName} — You Do You`}
                 </h1>
                 <p className="text-xs text-muted-foreground">
-                  Your private shared timeline
+                  {isPaired ? 'Your private shared timeline' : 'Your personal taste & life journal'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-full text-xs"
+                onClick={() => setIsCheckInDialogOpen(true)}
+              >
+                <MapPinCheckInside className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                Check In
+              </Button>
               <Button
                 type="button"
                 size="sm"
@@ -932,10 +1148,86 @@ export default function DashboardHomeFeedPage() {
                 onClick={() => setIsEventDialogOpen(true)}
               >
                 <CalendarPlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
-                Plan Date
+                {isPaired ? 'Plan Date' : 'Plan Event'}
               </Button>
             </div>
           </section>
+
+          {/* Solo-Only Opt-In Inline Match Card (Strictly invisible when paired) */}
+          {!isPaired && feedMatch && (
+            <Card className="schmoopie-glass rounded-3xl border-primary/30 overflow-hidden">
+              <CardContent className="p-4 sm:p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <Badge className="rounded-full bg-primary/15 text-primary border-primary/30 text-[11px] gap-1">
+                    <Sparkles className="h-3 w-3" />
+                    {feedMatch.sameArea ? 'Potential Schmoopie in Your Area' : 'Taste Match Suggestion'}
+                  </Badge>
+                  <span className="text-xs font-bold text-primary tabular-nums">
+                    {feedMatch.compatibilityScore}% taste match
+                  </span>
+                </div>
+                <div className="flex items-start gap-3.5">
+                  {feedMatch.showcasePhotos[0] ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={feedMatch.showcasePhotos[0]}
+                      alt={feedMatch.displayName}
+                      className="h-16 w-16 rounded-2xl object-cover shrink-0 border border-border/60"
+                    />
+                  ) : (
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary font-headline text-xl font-bold">
+                      {feedMatch.displayName.charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="font-headline text-lg font-bold truncate">{feedMatch.displayName}</p>
+                    {feedMatch.coarseArea && (
+                      <p className="text-xs text-muted-foreground flex items-center gap-1">
+                        <MapPin className="h-3 w-3 text-primary" />
+                        {feedMatch.coarseArea}
+                      </p>
+                    )}
+                    {feedMatch.sharedReasons.length > 0 && (
+                      <p className="text-xs text-foreground/85 line-clamp-2">
+                        {feedMatch.sharedReasons.slice(0, 2).join(' · ')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Link
+                    href="/dashboard/discover"
+                    className="text-xs font-medium text-primary hover:underline"
+                  >
+                    Open Find My Schmoopie
+                  </Link>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="rounded-full h-8 text-xs"
+                      disabled={isRespondingMatch}
+                      onClick={() => handleFeedMatchRespond('pass')}
+                    >
+                      <ThumbsDown className="h-3.5 w-3.5 mr-1" />
+                      Not Interested
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="schmoopie-cta rounded-full h-8 text-xs font-semibold"
+                      disabled={isRespondingMatch}
+                      onClick={() => handleFeedMatchRespond('interested')}
+                    >
+                      <Heart className="h-3.5 w-3.5 mr-1" />
+                      Interested
+                    </Button>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Upcoming Dates & Anniversaries Strip (shown inline on mobile/tablet; also in right rail on xl) */}
           {upcomingItems.length > 0 && (
@@ -1037,7 +1329,11 @@ export default function DashboardHomeFeedPage() {
                     value={caption}
                     onFocus={() => setShowComposerExtras(true)}
                     onChange={(e) => setCaption(e.target.value)}
-                    placeholder="Share a favorite moment, snap a photo, or leave a note for your Schmoopie..."
+                    placeholder={
+                      isPaired
+                        ? 'Share a favorite moment, snap a photo, or leave a note for your Schmoopie...'
+                        : 'Capture a favorite spot, photo, or personal note for your timeline...'
+                    }
                     className="min-h-[68px] resize-none rounded-2xl bg-background/50 border-border/70 text-sm"
                     disabled={isPosting}
                   />
@@ -1111,6 +1407,18 @@ export default function DashboardHomeFeedPage() {
                         </Select>
                       )}
                     </div>
+
+                    {!isPaired && (
+                      <div className="flex items-center justify-between gap-2 rounded-2xl border border-border/60 bg-background/40 px-3 py-2">
+                        <span className="text-[11px] text-muted-foreground">
+                          Opt this post into my <strong className="text-foreground">Find My Schmoopie</strong> profile (off by default)
+                        </span>
+                        <Switch
+                          checked={includePostInDating}
+                          onCheckedChange={setIncludePostInDating}
+                        />
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1161,6 +1469,7 @@ export default function DashboardHomeFeedPage() {
               [
                 ['all', 'Everything'],
                 ['posts', `Posts (${posts.length})`],
+                ['checkins', `Check-Ins (${checkins.length})`],
                 ['tastes', 'Food & Drinks'],
                 ['games', 'Game Night'],
               ] as const
@@ -1192,9 +1501,13 @@ export default function DashboardHomeFeedPage() {
                 <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
                   <Camera className="h-7 w-7" />
                 </div>
-                <h3 className="font-headline text-xl font-bold">Start your shared story</h3>
+                <h3 className="font-headline text-xl font-bold">
+                  {isPaired ? 'Start your shared story' : 'Start your personal journal'}
+                </h3>
                 <p className="text-sm text-muted-foreground max-w-sm mx-auto">
-                  Post a photo above, log a favorite bottle or restaurant, or plan a date night—everything flows right here!
+                  {isPaired
+                    ? 'Post a photo above, check in somewhere fun, log a favorite bottle or restaurant, or plan a date night—everything flows right here!'
+                    : 'Post a moment, check in at a favorite spot, or log wines, restaurants, and movies to build your Taste DNA.'}
                 </p>
               </CardContent>
             </Card>
@@ -1357,6 +1670,83 @@ export default function DashboardHomeFeedPage() {
                   );
                 }
 
+                if (item.kind === 'checkin') {
+                  const c = item.checkin;
+                  const placeMeta = [c.city, c.state].filter(Boolean).join(', ');
+                  return (
+                    <Card key={item.id} className="schmoopie-glass rounded-3xl overflow-hidden">
+                      <CardContent className="p-4 sm:p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+                              <MapPinCheckInside className="h-5 w-5" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant="secondary" className="rounded-full text-[10px] py-0">
+                                  Checked In
+                                </Badge>
+                                {c.vibe && (
+                                  <Badge className="rounded-full text-[10px] py-0 bg-primary/15 text-primary border-primary/25">
+                                    {c.vibe}
+                                  </Badge>
+                                )}
+                              </div>
+                              <h3 className="font-headline text-lg font-bold truncate mt-0.5">
+                                {c.venueName}
+                              </h3>
+                              <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                                <span>{c.authorName}</span>
+                                {placeMeta && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{placeMeta}</span>
+                                  </>
+                                )}
+                                {c.createdAt?.toDate && (
+                                  <>
+                                    <span>·</span>
+                                    <span>{formatDistanceToNow(c.createdAt.toDate(), { addSuffix: true })}</span>
+                                  </>
+                                )}
+                              </p>
+                            </div>
+                          </div>
+                          {c.authorUid === user?.uid && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive shrink-0"
+                              onClick={() => handleDeleteCheckIn(c.id)}
+                              title="Delete check-in"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                        </div>
+                        {c.note && (
+                          <p className="text-sm text-foreground/90 whitespace-pre-wrap">{c.note}</p>
+                        )}
+                        {c.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxUrl(c.photoUrl!)}
+                            className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-border/60 bg-muted/40 block group"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={c.photoUrl}
+                              alt={c.venueName}
+                              className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                            />
+                          </button>
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                }
+
                 if (item.kind === 'moment') {
                   const Icon =
                     item.momentType === 'wine'
@@ -1459,6 +1849,12 @@ export default function DashboardHomeFeedPage() {
 
         {/* RIGHT RAIL (Desktop xl+ only): Digital Picture Frame + Upcoming Dates */}
         <aside className="hidden xl:block sticky top-24 space-y-6">
+          <TasteDnaCard
+            summary={tasteDna}
+            isPaired={isPaired}
+            onCheckIn={() => setIsCheckInDialogOpen(true)}
+          />
+
           <DeskPhotoFrame
             photos={deskPhotos}
             onExpandPhoto={(url) => setLightboxUrl(url)}
@@ -1550,6 +1946,7 @@ export default function DashboardHomeFeedPage() {
       </Dialog>
 
       <EventEditorDialog open={isEventDialogOpen} onOpenChange={setIsEventDialogOpen} />
+      <CheckInDialog open={isCheckInDialogOpen} onOpenChange={setIsCheckInDialogOpen} />
     </main>
   );
 }

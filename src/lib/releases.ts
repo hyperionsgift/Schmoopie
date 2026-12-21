@@ -18,9 +18,18 @@ export interface ReleaseFeatureSlide {
  * new items here whenever shipping major features so returning users only
  * see what's new since their last visit.
  */
-export const LATEST_RELEASE_VERSION = '2026.12.2';
+export const LATEST_RELEASE_VERSION = '2026.12.3';
 
 export const RELEASE_SLIDES: ReleaseFeatureSlide[] = [
+  {
+    id: 'checkins-taste-dna',
+    releaseVersion: '2026.12.3',
+    badge: 'New Feature',
+    title: 'Venue Check-Ins & Taste DNA',
+    description:
+      'Tap Check In from Home or Quick Log to drop a pin at your favorite spots with a vibe tag and photo, and watch your Taste DNA grow automatically from your food, drinks, and games.',
+    icon: 'feed',
+  },
   {
     id: 'home-feed-desk-frame',
     releaseVersion: '2026.12.2',

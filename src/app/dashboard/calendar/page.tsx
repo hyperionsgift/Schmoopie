@@ -272,10 +272,12 @@ export default function CoupleCalendarPage() {
         <div>
           <h1 className="font-headline text-3xl sm:text-4xl font-bold tracking-tight flex items-center gap-2.5">
             <CalendarDays className="h-7 w-7 text-primary" />
-            Our Calendar
+            {user?.partnerUid ? 'Our Calendar' : 'My Calendar'}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Date nights, reservations, and milestones—kept clean here and pushed out to your personal calendar in one tap.
+            {user?.partnerUid
+              ? 'Date nights, reservations, and milestones—kept clean here and pushed out to your personal calendar in one tap.'
+              : 'Plans, reservations, and personal milestones—kept clean here and synced out to your outside calendar in one tap.'}
           </p>
         </div>
 

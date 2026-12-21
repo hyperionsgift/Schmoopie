@@ -133,10 +133,12 @@ export default function PhotoAlbumsPage() {
         <div>
           <h1 className="font-headline text-3xl md:text-4xl font-bold tracking-tight flex items-center gap-2.5">
             <FolderHeart className="h-7 w-7 text-primary" />
-            Photo Albums
+            {user?.partnerUid ? 'Shared Albums' : 'My Photo Albums'}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Organize trips, date nights, and favorite memories into private shared galleries.
+            {user?.partnerUid
+              ? 'Organize trips, date nights, and favorite memories into private shared galleries.'
+              : 'Organize trips, hangouts, and favorite memories into your personal photo galleries.'}
           </p>
         </div>
 
@@ -170,7 +172,9 @@ export default function PhotoAlbumsPage() {
               <FolderHeart className="h-8 w-8" />
             </div>
             <div className="space-y-1 max-w-md mx-auto">
-              <h3 className="font-headline text-2xl font-bold">Create your first shared album</h3>
+              <h3 className="font-headline text-2xl font-bold">
+                {user?.partnerUid ? 'Create your first shared album' : 'Create your first photo album'}
+              </h3>
               <p className="text-sm text-muted-foreground">
                 Group photos from vacations, weekend getaways, anniversaries, or cozy nights at home.
               </p>

@@ -19,6 +19,7 @@ import {
   CalendarDays,
   Lock,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import {
@@ -170,6 +171,22 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
                   </Link>
                 );
               })}
+              {/* STRICTLY HIDDEN WHEN PAIRED */}
+              {!isPaired && (
+                <Link
+                  href="/dashboard/discover"
+                  onClick={() => setIsSheetOpen(false)}
+                  className={cn(
+                    'flex items-center gap-3 rounded-xl px-3 py-2.5 mt-1 border border-primary/20 bg-primary/5 transition-all',
+                    pathname.startsWith('/dashboard/discover')
+                      ? 'bg-primary/15 text-primary font-semibold'
+                      : 'text-primary hover:bg-primary/10'
+                  )}
+                >
+                  <Sparkles className="h-4 w-4" />
+                  <span className="flex-1">Find My Schmoopie</span>
+                </Link>
+              )}
             </nav>
             <nav className="mt-auto grid gap-1.5 text-base font-medium border-t pt-4">
               <Link

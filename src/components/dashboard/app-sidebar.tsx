@@ -15,6 +15,7 @@ import {
   CalendarDays,
   Lock,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { usePathname } from 'next/navigation';
@@ -78,7 +79,7 @@ export function AppSidebar() {
               Schmoopie
             </span>
             <span className="text-[11px] text-muted-foreground tracking-wide">
-              Shared Moments
+              {isPaired ? 'Shared Moments' : 'You Do You'}
             </span>
           </div>
         </Link>
@@ -115,6 +116,21 @@ export function AppSidebar() {
               </Link>
             );
           })}
+          {/* STRICTLY HIDDEN WHEN PAIRED */}
+          {!isPaired && (
+            <Link
+              href="/dashboard/discover"
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all mt-1 border border-primary/20 bg-primary/5',
+                pathname.startsWith('/dashboard/discover')
+                  ? 'bg-primary/15 text-primary font-semibold ring-1 ring-primary/30 shadow-sm'
+                  : 'text-primary hover:bg-primary/10'
+              )}
+            >
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span className="flex-1">Find My Schmoopie</span>
+            </Link>
+          )}
         </nav>
       </div>
 

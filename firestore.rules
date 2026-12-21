@@ -219,6 +219,40 @@ service cloud.firestore {
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
 
+    // Venue Check-Ins (Solo or Paired)
+    match /checkins/{checkinId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+
+    // Opt-in Dating Profile (owner-only client access; matching runs strictly server-side)
+    match /dating_profiles/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+
+    // Mutual Dating Matches & Match Messages
+    match /dating_matches/{matchId} {
+      allow read, update: if isSignedIn() && request.auth.uid in resource.data.get('members', []);
+    }
+    match /dating_matches/{matchId}/messages/{messageId} {
+      allow read, create: if isSignedIn()
+        && request.auth.uid in get(/databases/$(database)/documents/dating_matches/$(matchId)).data.get('members', []);
+    }
+
+    // Server-only locked vaults, dating signals, safety reports, and analytics telemetry
+    match /archived_couples/{vaultId} {
+      allow read, write: if false;
+    }
+    match /dating_interactions/{interactionId} {
+      allow read, write: if false;
+    }
+    match /dating_reports/{reportId} {
+      allow read, write: if false;
+    }
+    match /analytics_events/{eventId} {
+      allow read, write: if false;
+    }
+
     // Significant Dates
     match /significant_dates/{dateId} {
       function isUserInCouple(coupleId) {

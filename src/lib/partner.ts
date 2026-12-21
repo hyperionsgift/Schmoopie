@@ -9,12 +9,13 @@ import {
   getDocs,
   query,
   serverTimestamp,
+  setDoc,
   where,
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
 
-const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'messages', 'rummy_series', 'rummy_games', 'couple_games', 'posts', 'albums', 'couple_events'] as const;
+const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'messages', 'rummy_series', 'rummy_games', 'couple_games', 'posts', 'albums', 'couple_events', 'checkins'] as const;
 
 /**
  * Ensures any solo items owned by `uid` are shared with `partnerUid` and tagged with `coupleId`.
@@ -144,6 +145,17 @@ export async function acceptPartnerInvitation(
   });
 
   await batch.commit();
+
+  // Immediately deactivate Find My Schmoopie dating profile for the accepting user
+  try {
+    await setDoc(
+      doc(db, 'dating_profiles', currentUser.uid),
+      { enabled: false, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+  } catch {
+    // ignore if no dating profile exists
+  }
 
   // Notify sender and backfill accepting user's existing solo items (best-effort)
   try {

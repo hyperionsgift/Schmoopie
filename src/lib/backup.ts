@@ -17,7 +17,9 @@ import {
   deleteObject,
 } from 'firebase/storage';
 
-const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'rummy_series', 'rummy_games', 'couple_games', 'posts', 'albums', 'couple_events'] as const;
+// Backups intentionally exclude private chat messages and shared photo posts/albums
+// so intimate couple media is never exported into personal backup files.
+const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'rummy_series', 'rummy_games', 'couple_games', 'couple_events', 'checkins'] as const;
 const ALLOWED_COLLECTIONS = new Set<string>([...SHARED_COLLECTIONS, 'significant_dates']);
 
 function isTimestamp(value: unknown): value is Timestamp {

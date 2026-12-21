@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, Phone, MessageSquare, Copy, Contact, Share2, Palette, Check, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
+import { Mail, Phone, MessageSquare, Copy, Contact, Share2, Palette, Check, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson, ShieldCheck, ArchiveRestore, Flame } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -72,7 +72,7 @@ import {
   listGoogleDriveBackups,
   type DriveBackupFile,
 } from '@/lib/google-drive';
-import { acceptPartnerInvitation, syncSoloItemsWithPartner, unpairPartner } from '@/lib/partner';
+import { acceptPartnerInvitation, syncSoloItemsWithPartner } from '@/lib/partner';
 import { formatPhoneNumber, normalizePhoneNumber, parseInviteContact } from '@/lib/phone';
 import {
   pickContactForInvite,
@@ -118,6 +118,24 @@ export default function AccountPage() {
   const [isSubmittingDate, setIsSubmittingDate] = useState(false);
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+  const [isUnpairing, setIsUnpairing] = useState(false);
+  const [reunionVault, setReunionVault] = useState<{
+    pairKey: string;
+    counts: Record<string, number>;
+    purgeAfterAt: number;
+    daysRemaining: number;
+    iRequestedRestore: boolean;
+    partnerRequestedRestore: boolean;
+  } | null>(null);
+  const [otherVaults, setOtherVaults] = useState<
+    Array<{
+      pairKey: string;
+      counts: Record<string, number>;
+      purgeAfterAt: number;
+      daysRemaining: number;
+    }>
+  >([]);
+  const [isVaultActionLoading, setIsVaultActionLoading] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [backupFile, setBackupFile] = useState<File | null>(null);
@@ -204,6 +222,33 @@ export default function AccountPage() {
       });
     }
   }, [user?.uid, user?.partnerUid, user?.coupleId]);
+
+  // Check Safe Unpair Vault status (reunion restore if re-paired, or 90-day vault purge option)
+  const refreshVaultStatus = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    try {
+      const token = await current.getIdToken();
+      const res = await fetch('/api/couple/vault', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      setReunionVault(data.reunionVault || null);
+      setOtherVaults(Array.isArray(data.otherVaults) ? data.otherVaults : []);
+    } catch {
+      // ignore quietly
+    }
+  };
+
+  useEffect(() => {
+    if (user?.uid) {
+      refreshVaultStatus();
+    } else {
+      setReunionVault(null);
+      setOtherVaults([]);
+    }
+  }, [user?.uid, user?.partnerUid]);
 
   // Comprehensive invitation listener (supports both Email and Phone Number)
   useEffect(() => {
@@ -463,21 +508,87 @@ export default function AccountPage() {
   };
 
   const handleUnpair = async () => {
-    if (!user || !user.uid || !user.partnerUid) {
-        toast({ variant: "destructive", title: "Cannot Unpair", description: "You are not currently paired with anyone." });
-        return;
+    if (!user || !user.uid || !user.partnerUid || !auth.currentUser) {
+      toast({ variant: 'destructive', title: 'Cannot Unpair', description: 'You are not currently paired with anyone.' });
+      return;
     }
-    
-    try {
-        await unpairPartner(user);
-        
-        toast({ 
-          title: "Unpaired Successfully", 
-          description: "You and your partner are now unlinked.",
-        });
 
+    setIsUnpairing(true);
+    try {
+      const token = await auth.currentUser.getIdToken(true);
+      const res = await fetch('/api/couple/unpair', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not unpair accounts.');
+      }
+
+      toast({
+        title: 'Unpaired & Decoupled Safely',
+        description: data.vaultCreated
+          ? 'Your personal catalogs & reviews were preserved. Shared photos & chats were unlinked and locked in a 90-day reunion vault (old links revoked immediately).'
+          : 'You are now unpaired. Your personal catalogs & reviews stay with you.',
+      });
+      await refreshVaultStatus();
     } catch (error) {
-        logAndToastError(error, 'handleUnpair', { title: "Failed to unpair." });
+      logAndToastError(error, 'handleUnpair', { title: 'Failed to unpair.' });
+    } finally {
+      setIsUnpairing(false);
+    }
+  };
+
+  const handleRequestRestoreVault = async () => {
+    if (!auth.currentUser) return;
+    setIsVaultActionLoading(true);
+    try {
+      const token = await auth.currentUser.getIdToken(true);
+      const res = await fetch('/api/couple/vault', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not restore vault.');
+      if (data.status === 'restored') {
+        toast({
+          title: 'Memories Restored!',
+          description: 'Your shared posts, albums, and chat have been restored with fresh private links.',
+        });
+      } else {
+        toast({
+          title: 'Restore Requested',
+          description: 'Waiting for your Schmoopie to confirm in their Account Settings before unlocking.',
+        });
+      }
+      await refreshVaultStatus();
+    } catch (error) {
+      logAndToastError(error, 'handleRequestRestoreVault', { title: 'Restore Failed' });
+    } finally {
+      setIsVaultActionLoading(false);
+    }
+  };
+
+  const handlePurgeVault = async (pairKey: string) => {
+    if (!auth.currentUser) return;
+    setIsVaultActionLoading(true);
+    try {
+      const token = await auth.currentUser.getIdToken(true);
+      const res = await fetch(`/api/couple/vault?pairKey=${encodeURIComponent(pairKey)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not delete vault.');
+      toast({
+        title: 'Vault Permanently Deleted',
+        description: 'All archived shared photos, posts, and messages have been irreversibly erased.',
+      });
+      await refreshVaultStatus();
+    } catch (error) {
+      logAndToastError(error, 'handlePurgeVault', { title: 'Delete Failed' });
+    } finally {
+      setIsVaultActionLoading(false);
     }
   };
 
@@ -524,6 +635,17 @@ export default function AccountPage() {
     setIsDeletingAccount(true);
   
     try {
+      // 0. Irreversibly nuke all archived couple vaults, shared media & dating profile server-side
+      try {
+        const token = await firebaseUser.getIdToken(true);
+        await fetch('/api/couple/vault?all=true', {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (vaultErr) {
+        console.warn('Server vault purge warning during account delete:', vaultErr);
+      }
+
       const batch = writeBatch(db);
   
       // 1. Unpair partner if exists
@@ -796,6 +918,126 @@ export default function AccountPage() {
         <h1 className="font-headline text-3xl font-bold">Account Settings</h1>
       </div>
       <div className="max-w-4xl space-y-6">
+        {reunionVault && (
+          <Card className="schmoopie-glass border-primary/40 bg-primary/5">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <ArchiveRestore className="h-5 w-5 text-primary" />
+                Archived Memories Vault Found
+              </CardTitle>
+              <CardDescription>
+                You and your partner have an archived vault from a previous pairing (auto-purges in {reunionVault.daysRemaining} day{reunionVault.daysRemaining === 1 ? '' : 's'}). Both of you must confirm to restore it with fresh private links.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="text-xs text-muted-foreground flex flex-wrap gap-3">
+                <span>Posts: <strong>{reunionVault.counts.posts || 0}</strong></span>
+                <span>Albums: <strong>{reunionVault.counts.albums || 0}</strong></span>
+                <span>Messages: <strong>{reunionVault.counts.messages || 0}</strong></span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={handleRequestRestoreVault}
+                  disabled={isVaultActionLoading || reunionVault.iRequestedRestore}
+                >
+                  {isVaultActionLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                  ) : (
+                    <ArchiveRestore className="h-4 w-4 mr-1.5" />
+                  )}
+                  {reunionVault.iRequestedRestore
+                    ? 'Waiting for Partner to Confirm...'
+                    : reunionVault.partnerRequestedRestore
+                      ? 'Confirm & Restore Together'
+                      : 'Request Mutual Restore'}
+                </Button>
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button size="sm" variant="destructive" disabled={isVaultActionLoading}>
+                      <Flame className="h-4 w-4 mr-1.5" />
+                      Permanently Erase Vault
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Permanently Erase Archived Vault?</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This irreversibly deletes all archived shared photos, albums, posts, and messages for both of you. It cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction
+                        onClick={() => handlePurgeVault(reunionVault.pairKey)}
+                        className="bg-destructive hover:bg-destructive/90"
+                      >
+                        Yes, Erase Forever
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        {otherVaults.length > 0 && (
+          <Card className="border-amber-500/30 bg-amber-500/5">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <ShieldCheck className="h-5 w-5 text-amber-400" />
+                Decoupled Media Vault ({otherVaults.length})
+              </CardTitle>
+              <CardDescription>
+                Shared photos &amp; messages from a past pairing are unlinked (all old URLs revoked) and scheduled for automatic deletion. Either person can permanently erase them right now.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {otherVaults.map((v) => (
+                <div
+                  key={v.pairKey}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/50 p-3 text-xs"
+                >
+                  <div>
+                    <p className="font-semibold">
+                      Locked Vault · Auto-purges in {v.daysRemaining} day{v.daysRemaining === 1 ? '' : 's'}
+                    </p>
+                    <p className="text-muted-foreground">
+                      {v.counts.posts || 0} posts · {v.counts.albums || 0} albums · {v.counts.messages || 0} messages
+                    </p>
+                  </div>
+                  <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                      <Button size="sm" variant="destructive" disabled={isVaultActionLoading}>
+                        <Flame className="h-3.5 w-3.5 mr-1.5" />
+                        Erase Forever Now
+                      </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Irreversibly Erase Archived Media?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          This permanently deletes every archived photo, album, post, and chat message in this vault from cloud storage right now. It can never be restored.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        <AlertDialogAction
+                          onClick={() => handlePurgeVault(v.pairKey)}
+                          className="bg-destructive hover:bg-destructive/90"
+                        >
+                          Yes, Erase Forever
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+        )}
+
         <ConnectedSignInCard />
         <NotificationsSettingsCard />
       </div>
@@ -983,14 +1225,22 @@ export default function AccountPage() {
                     </AlertDialogTrigger>
                     <AlertDialogContent>
                         <AlertDialogHeader>
-                        <AlertDialogTitle>Are you sure?</AlertDialogTitle>
-                        <AlertDialogDescription>
-                            This will unlink your account from your partner's. This action cannot be undone, but you can always re-invite them.
+                        <AlertDialogTitle>Safely Unpair &amp; Decouple?</AlertDialogTitle>
+                        <AlertDialogDescription className="space-y-2">
+                            <span className="block">
+                              <strong>What you keep:</strong> Your personal restaurant, wine, cocktail, movie, check-in, and game logs stay with your account (independent of your ex&apos;s reviews).
+                            </span>
+                            <span className="block">
+                              <strong>Privacy protection:</strong> Shared photos, albums, posts, and messages are immediately unlinked (all old media URLs stop working instantly) and locked in a 90-day server vault. They can only be restored if you both reunite and mutually confirm—otherwise they are automatically purged, and either of you can permanently erase them anytime.
+                            </span>
                         </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                         <AlertDialogCancel>Cancel</AlertDialogCancel>
-                        <AlertDialogAction onClick={handleUnpair}>Unpair</AlertDialogAction>
+                        <AlertDialogAction onClick={handleUnpair} disabled={isUnpairing} className="bg-destructive hover:bg-destructive/90">
+                          {isUnpairing ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : null}
+                          Unpair Safely
+                        </AlertDialogAction>
                         </AlertDialogFooter>
                     </AlertDialogContent>
                 </AlertDialog>
@@ -1103,7 +1353,7 @@ export default function AccountPage() {
                   <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                   <AlertDialogDescription>
                     This action cannot be undone. This will permanently delete
-                    your account and all associated data, including sent invitations. Your partner (if any) will be automatically unpaired.
+                    your account, irreversibly erase all shared media vaults (cannot be restored), remove your Find My Schmoopie profile if any, and automatically unpair your partner (preserving their own personal reviews).
                   </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
@@ -1333,7 +1583,7 @@ export default function AccountPage() {
                 <CardHeader>
                     <CardTitle>Data Management</CardTitle>
                     <CardDescription>
-                        Back up your memories to Google Drive (in your own &ldquo;Schmoopie Backups&rdquo; folder) or download a local JSON file.
+                        Back up your personal catalogs &amp; reviews (wines, cocktails, restaurants, check-ins, movies, games, and to-dos) to Google Drive or download a local JSON file. Private chat messages and shared photo albums are intentionally excluded for privacy.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-5">
