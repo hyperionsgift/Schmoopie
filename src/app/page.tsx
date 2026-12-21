@@ -3,10 +3,12 @@ import Link from 'next/link';
 import { BrandHero } from '@/components/shared/brand-hero';
 import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
+import { MobileReturningUserRedirect } from '@/components/shared/mobile-returning-user-redirect';
 
 export default function Home() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
+      <MobileReturningUserRedirect />
       <header className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         <div className="flex justify-between items-center gap-3">
           <Link
