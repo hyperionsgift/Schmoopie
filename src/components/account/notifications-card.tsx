@@ -103,7 +103,7 @@ export function NotificationsSettingsCard() {
         </CardHeader>
         <CardContent className="space-y-4">
           {/* Browser & Push Notifications */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
             <div className="space-y-1">
               <p className="text-sm font-semibold">Browser &amp; Push Notifications</p>
               <div className="flex items-center gap-2">

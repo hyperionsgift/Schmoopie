@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   getStoredAnalyticsConsent,
   setStoredAnalyticsConsent,
@@ -10,8 +11,12 @@ import {
 } from '@/lib/consent';
 import { Button } from '@/components/ui/button';
 import { Cookie } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
+const AUTH_ROUTES = ['/login', '/signup', '/link-account', '/mobile-google-auth'];
 
 export function CookieConsentBanner() {
+  const pathname = usePathname() || '/';
   const [status, setStatus] = useState<AnalyticsConsentStatus>('granted');
   const [mounted, setMounted] = useState(false);
 
@@ -21,23 +26,30 @@ export function CookieConsentBanner() {
     return subscribeAnalyticsConsent(setStatus);
   }, []);
 
-  if (!mounted || status !== 'unset') return null;
+  // Never cover authentication forms or handoff screens on mobile
+  const isAuthScreen = AUTH_ROUTES.some((prefix) => pathname.startsWith(prefix));
+  if (!mounted || status !== 'unset' || isAuthScreen) return null;
+
+  const isDashboard = pathname.startsWith('/dashboard');
 
   return (
     <div
       role="dialog"
       aria-label="Cookie and analytics preferences"
-      className="fixed bottom-20 sm:bottom-4 inset-x-3 sm:left-auto sm:right-4 sm:max-w-md z-40"
+      className={cn(
+        'fixed inset-x-3 sm:left-auto sm:right-4 sm:max-w-md z-40',
+        isDashboard ? 'bottom-[88px] sm:bottom-4' : 'bottom-3 sm:bottom-4'
+      )}
     >
-      <div className="rounded-2xl border border-primary/30 bg-card/95 p-4 shadow-2xl space-y-3">
+      <div className="rounded-2xl border border-primary/35 bg-card p-3.5 sm:p-4 shadow-2xl space-y-2.5">
         <div className="flex items-start gap-2.5">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary mt-0.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary mt-0.5">
             <Cookie className="h-4 w-4" />
           </div>
-          <div className="space-y-1 text-xs leading-relaxed">
-            <p className="font-semibold text-sm text-foreground">Cookies &amp; Privacy</p>
+          <div className="space-y-0.5 text-xs leading-relaxed">
+            <p className="font-semibold text-foreground">Cookies &amp; Privacy</p>
             <p className="text-muted-foreground">
-              Schmoopie uses essential cookies for sign-in and theme settings, plus optional privacy-safe analytics (GA4, no private message data) to improve the app.{' '}
+              Essential cookies keep you signed in; optional analytics (GA4, no private messages) help improve Schmoopie.{' '}
               <Link href="/privacy" className="text-primary underline">
                 Privacy Policy
               </Link>

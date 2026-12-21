@@ -1156,7 +1156,7 @@ export default function DashboardHomeFeedPage() {
           </Card>
 
           {/* Feed Filter Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 ['all', 'Everything'],
@@ -1170,7 +1170,7 @@ export default function DashboardHomeFeedPage() {
                 type="button"
                 onClick={() => setFeedFilter(key)}
                 className={cn(
-                  'shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition',
+                  'rounded-full border px-3 py-1 text-xs font-medium transition',
                   feedFilter === key
                     ? 'border-primary bg-primary/15 text-primary'
                     : 'border-border/70 text-muted-foreground hover:text-foreground'

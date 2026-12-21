@@ -22,10 +22,10 @@ export function ThemeSwitcher() {
         <Button
           variant="outline"
           size="sm"
-          className="h-9 gap-2 rounded-full border-border/80 bg-card/70 backdrop-blur-md px-3"
+          className="h-9 w-9 sm:w-auto sm:gap-2 rounded-full border-border/80 bg-card/70 backdrop-blur-md p-0 sm:px-3 shrink-0"
           title="Switch theme"
         >
-          <span className="flex items-center -space-x-1">
+          <span className="hidden sm:flex items-center -space-x-1">
             {active.swatches.slice(0, 2).map((hex, i) => (
               <span
                 key={i}
@@ -35,7 +35,7 @@ export function ThemeSwitcher() {
             ))}
           </span>
           <span className="hidden md:inline text-xs font-medium">{active.name}</span>
-          <Palette className="h-3.5 w-3.5 text-muted-foreground md:hidden" />
+          <Palette className="h-4 w-4 text-primary sm:h-3.5 sm:w-3.5 sm:text-muted-foreground md:hidden" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">

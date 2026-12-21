@@ -308,7 +308,7 @@ export function ConnectedSignInCard() {
 
           {/* Direction 2: Email/Google user linking their Phone Number via SMS OTP */}
           {!hasPhoneAuth && (
-            <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="rounded-2xl border border-border/70 bg-muted/30 p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div className="space-y-1">
                 <p className="text-sm font-semibold flex items-center gap-1.5">
                   <Phone className="h-4 w-4 text-primary" />

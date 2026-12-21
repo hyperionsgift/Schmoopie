@@ -305,12 +305,12 @@ export function YahtzeeScoreboard({
 
     if (cat.fixedScore !== undefined) {
       return (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <Button
             type="button"
             size="sm"
             variant={val === cat.fixedScore ? 'default' : 'outline'}
-            className="h-8 rounded-lg px-2.5 text-xs font-bold tabular-nums"
+            className="h-8 rounded-lg px-2 sm:px-2.5 text-xs font-bold tabular-nums"
             onClick={() => handleUpdateCell(player, cat.key, val === cat.fixedScore ? null : cat.fixedScore!)}
           >
             {cat.fixedScore}
@@ -319,7 +319,7 @@ export function YahtzeeScoreboard({
             type="button"
             size="sm"
             variant={val === 0 ? 'destructive' : 'ghost'}
-            className="h-8 rounded-lg px-2 text-xs"
+            className="h-8 rounded-lg px-1.5 sm:px-2 text-xs"
             onClick={() => handleUpdateCell(player, cat.key, val === 0 ? null : 0)}
             title="Scratch (0)"
           >
@@ -345,7 +345,7 @@ export function YahtzeeScoreboard({
             handleUpdateCell(player, cat.key, num);
           }
         }}
-        className="h-8 w-20 text-center font-bold tabular-nums rounded-lg bg-background/70"
+        className="h-8 w-16 sm:w-20 text-center text-xs sm:text-sm font-bold tabular-nums rounded-lg bg-background/70 px-1.5"
       />
     );
   };
@@ -455,7 +455,7 @@ export function YahtzeeScoreboard({
           )}
         </CardHeader>
 
-        <CardContent className="p-4 sm:p-6 space-y-5">
+        <CardContent className="p-3 sm:p-6 space-y-5">
           {isBoardComplete && (
             <div className="rounded-2xl border border-amber-400/50 bg-gradient-to-r from-primary/20 via-amber-500/15 to-accent/20 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -489,78 +489,84 @@ export function YahtzeeScoreboard({
           )}
 
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-border/70 text-xs text-muted-foreground">
-                  <th className="py-2 text-left">Category</th>
-                  <th className="py-2 text-left">{player1Name} ({p1Totals.filledCount}/13)</th>
-                  <th className="py-2 text-left">{player2Name} ({p2Totals.filledCount}/13)</th>
+                <tr className="border-b border-border/70 text-[11px] sm:text-xs text-muted-foreground">
+                  <th className="py-2 text-left w-[40%] sm:w-[44%]">Category</th>
+                  <th className="py-2 text-left w-[30%] sm:w-[28%]">
+                    <span className="block sm:inline truncate">{player1Name}</span>{' '}
+                    <span className="text-[10px] sm:text-xs opacity-80">({p1Totals.filledCount}/13)</span>
+                  </th>
+                  <th className="py-2 text-left w-[30%] sm:w-[28%]">
+                    <span className="block sm:inline truncate">{player2Name}</span>{' '}
+                    <span className="text-[10px] sm:text-xs opacity-80">({p2Totals.filledCount}/13)</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/50">
                 {CATEGORIES.filter((c) => c.section === 'upper').map((cat) => (
                   <tr key={cat.key}>
-                    <td className="py-2 pr-3">
+                    <td className="py-2 pr-1.5 sm:pr-3">
                       <p className="font-medium leading-tight">{cat.label}</p>
-                      <p className="text-[11px] text-muted-foreground">{cat.hint}</p>
+                      <p className="text-[10px] sm:text-[11px] text-muted-foreground leading-tight">{cat.hint}</p>
                     </td>
-                    <td className="py-2 pr-2">{renderCell(cat, 'p1')}</td>
+                    <td className="py-2 pr-1 sm:pr-2">{renderCell(cat, 'p1')}</td>
                     <td className="py-2">{renderCell(cat, 'p2')}</td>
                   </tr>
                 ))}
 
                 {/* Upper Bonus Summary Row */}
                 <tr className="bg-primary/10 font-semibold">
-                  <td className="py-2.5 px-2 rounded-l-lg">
-                    Upper Bonus <span className="text-xs font-normal text-muted-foreground">(≥ 63 → +35)</span>
+                  <td className="py-2.5 px-1.5 sm:px-2 rounded-l-lg">
+                    Upper Bonus <span className="block sm:inline text-[10px] sm:text-xs font-normal text-muted-foreground">(≥ 63 → +35)</span>
                   </td>
-                  <td className="py-2.5 tabular-nums text-xs">
+                  <td className="py-2.5 pr-1 tabular-nums text-[11px] sm:text-xs">
                     {p1Totals.upperSubtotal}/63{' '}
                     {p1Totals.upperBonus > 0 ? (
-                      <Badge className="ml-1 schmoopie-loved-badge">+35!</Badge>
+                      <Badge className="ml-0.5 sm:ml-1 schmoopie-loved-badge">+35!</Badge>
                     ) : (
-                      <span className="text-muted-foreground">({Math.max(0, 63 - p1Totals.upperSubtotal)} left)</span>
+                      <span className="block sm:inline text-[10px] text-muted-foreground">({Math.max(0, 63 - p1Totals.upperSubtotal)} left)</span>
                     )}
                   </td>
-                  <td className="py-2.5 tabular-nums text-xs rounded-r-lg">
+                  <td className="py-2.5 tabular-nums text-[11px] sm:text-xs rounded-r-lg">
                     {p2Totals.upperSubtotal}/63{' '}
                     {p2Totals.upperBonus > 0 ? (
-                      <Badge className="ml-1 schmoopie-loved-badge">+35!</Badge>
+                      <Badge className="ml-0.5 sm:ml-1 schmoopie-loved-badge">+35!</Badge>
                     ) : (
-                      <span className="text-muted-foreground">({Math.max(0, 63 - p2Totals.upperSubtotal)} left)</span>
+                      <span className="block sm:inline text-[10px] text-muted-foreground">({Math.max(0, 63 - p2Totals.upperSubtotal)} left)</span>
                     )}
                   </td>
                 </tr>
 
                 {CATEGORIES.filter((c) => c.section === 'lower').map((cat) => (
                   <tr key={cat.key}>
-                    <td className="py-2 pr-3">
+                    <td className="py-2 pr-1.5 sm:pr-3">
                       <p className="font-medium leading-tight">{cat.label}</p>
-                      <p className="text-[11px] text-muted-foreground">{cat.hint}</p>
+                      <p className="text-[10px] sm:text-[11px] text-muted-foreground leading-tight">{cat.hint}</p>
                     </td>
-                    <td className="py-2 pr-2">{renderCell(cat, 'p1')}</td>
+                    <td className="py-2 pr-1 sm:pr-2">{renderCell(cat, 'p1')}</td>
                     <td className="py-2">{renderCell(cat, 'p2')}</td>
                   </tr>
                 ))}
 
                 {/* Yahtzee Bonus Counter */}
                 <tr>
-                  <td className="py-2.5 pr-3">
-                    <p className="font-medium">Bonus Yahtzees</p>
-                    <p className="text-[11px] text-muted-foreground">+100 pts each</p>
+                  <td className="py-2.5 pr-1.5 sm:pr-3">
+                    <p className="font-medium leading-tight">Bonus Yahtzees</p>
+                    <p className="text-[10px] sm:text-[11px] text-muted-foreground">+100 each</p>
                   </td>
-                  <td className="py-2.5 pr-2">
-                    <div className="flex items-center gap-1.5">
-                      <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => handleBonusYahtzee('p1', -1)}>-</Button>
-                      <span className="font-bold tabular-nums w-12 text-center">+{p1Totals.yahtzeeBonusPoints}</span>
-                      <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => handleBonusYahtzee('p1', 1)}>+100</Button>
+                  <td className="py-2.5 pr-1 sm:pr-2">
+                    <div className="flex items-center gap-0.5 sm:gap-1.5">
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 sm:px-2 text-xs" onClick={() => handleBonusYahtzee('p1', -1)}>-</Button>
+                      <span className="font-bold tabular-nums w-8 sm:w-12 text-center text-[11px] sm:text-xs">+{p1Totals.yahtzeeBonusPoints}</span>
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 sm:px-2 text-[10px] sm:text-xs" onClick={() => handleBonusYahtzee('p1', 1)}>+100</Button>
                     </div>
                   </td>
                   <td className="py-2.5">
-                    <div className="flex items-center gap-1.5">
-                      <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => handleBonusYahtzee('p2', -1)}>-</Button>
-                      <span className="font-bold tabular-nums w-12 text-center">+{p2Totals.yahtzeeBonusPoints}</span>
-                      <Button type="button" size="sm" variant="outline" className="h-7 px-2" onClick={() => handleBonusYahtzee('p2', 1)}>+100</Button>
+                    <div className="flex items-center gap-0.5 sm:gap-1.5">
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 sm:px-2 text-xs" onClick={() => handleBonusYahtzee('p2', -1)}>-</Button>
+                      <span className="font-bold tabular-nums w-8 sm:w-12 text-center text-[11px] sm:text-xs">+{p2Totals.yahtzeeBonusPoints}</span>
+                      <Button type="button" size="sm" variant="outline" className="h-7 px-1.5 sm:px-2 text-[10px] sm:text-xs" onClick={() => handleBonusYahtzee('p2', 1)}>+100</Button>
                     </div>
                   </td>
                 </tr>
