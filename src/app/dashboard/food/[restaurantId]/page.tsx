@@ -2,7 +2,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useForm } from 'react-hook-form';
@@ -91,6 +91,7 @@ export default function RestaurantDetailPage() {
     const [dishes, setDishes] = useState<Dish[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isDeleting, setIsDeleting] = useState(false);
+    const isDeletingRef = useRef(false);
     const [isAiLoading, setIsAiLoading] = useState(false);
     const [suggestions, setSuggestions] = useState<{name: string, description?: string}[]>([]);
     const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
@@ -137,20 +138,20 @@ export default function RestaurantDetailPage() {
             if (docSnap.exists()) {
                 setRestaurant({ id: docSnap.id, ...docSnap.data() } as RestaurantDoc);
             } else {
-                if (!isDeleting) {
+                if (!isDeletingRef.current) {
                     toast({ variant: 'destructive', title: 'Restaurant not found' });
                     router.push('/dashboard/food');
                 }
             }
             setIsLoading(false);
         }, (error) => {
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchRestaurantDoc', { title: 'Error fetching restaurant details' });
             }
             setIsLoading(false);
         });
         return () => unsub();
-    }, [restaurantId, router, toast, logAndToastError, isDeleting]);
+    }, [restaurantId, router, toast, logAndToastError]);
 
     // Fetch dishes subcollection
     useEffect(() => {
@@ -161,15 +162,16 @@ export default function RestaurantDetailPage() {
             dishData.sort((a,b) => (a.createdAt?.toMillis() ?? 0) - (b.createdAt?.toMillis() ?? 0));
             setDishes(dishData);
         }, (error) => {
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchDishes', { title: 'Error fetching dishes' });
             }
         })
         return () => unsub();
-    }, [restaurantId, logAndToastError, isDeleting]);
+    }, [restaurantId, logAndToastError]);
 
     async function handleDeleteRestaurant() {
         if (!restaurant) return;
+        isDeletingRef.current = true;
         setIsDeleting(true);
         try {
             const batch = writeBatch(db);

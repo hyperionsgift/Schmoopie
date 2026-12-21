@@ -7,11 +7,12 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Camera, Loader2, Sparkles, X } from "lucide-react";
+import { Camera, Globe, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp, doc, setDoc } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadItemPhoto } from "@/lib/photo-upload";
+import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +40,9 @@ export function AddCocktailForm() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
+  const [pendingValues, setPendingValues] = useState<z.infer<typeof CocktailSchema> | null>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
   const { user } = useUser();
@@ -61,6 +65,7 @@ export function AddCocktailForm() {
   const clearPhoto = () => {
     setPhotoPreview(null);
     setPhotoFile(null);
+    setWebPhotoUrl(null);
     const fileInput = document.getElementById('photo-upload') as HTMLInputElement;
     if (fileInput) {
         fileInput.value = '';
@@ -72,6 +77,7 @@ export function AddCocktailForm() {
     if (!file) return;
 
     setPhotoFile(file);
+    setWebPhotoUrl(null);
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = () => {
@@ -138,7 +144,7 @@ export function AddCocktailForm() {
     setIsSuggestionModalOpen(false);
   }
 
-  async function onSubmit(values: z.infer<typeof CocktailSchema>) {
+  async function saveCocktail(values: z.infer<typeof CocktailSchema>, chosenWebUrl: string | null) {
     if (!user) {
         toast({ variant: "destructive", title: "You must be logged in to add a cocktail." });
         return;
@@ -147,11 +153,13 @@ export function AddCocktailForm() {
     
     try {
         let photoUrl: string | null = null;
-        if (photoFile) {
+        if (photoFile || chosenWebUrl) {
             toast({ description: "Uploading photo..." });
-            const storageRef = ref(storage, `cocktails/${user.uid}/${Date.now()}-${photoFile.name}`);
-            const uploadResult = await uploadBytes(storageRef, photoFile);
-            photoUrl = await getDownloadURL(uploadResult.ref);
+            photoUrl = await uploadItemPhoto({
+                storageFolder: `cocktails/${user.uid}`,
+                photoFile,
+                webPhotoUrl: chosenWebUrl,
+            });
             toast({ description: "Photo uploaded successfully." });
         }
 
@@ -205,6 +213,8 @@ export function AddCocktailForm() {
             description: `${values.cocktailName} has been added to your log.`,
         });
         
+        setPickerMode(null);
+        setPendingValues(null);
         router.push("/dashboard/cocktails");
 
     } catch (error: any) {
@@ -220,6 +230,20 @@ export function AddCocktailForm() {
         setIsLoading(false);
     }
   }
+
+  async function onSubmit(values: z.infer<typeof CocktailSchema>) {
+    if (!photoFile && !webPhotoUrl) {
+        setPendingValues(values);
+        setPickerMode('prompt-on-save');
+        return;
+    }
+    await saveCocktail(values, webPhotoUrl);
+  }
+
+  const buildCocktailSearchQuery = (vals?: Partial<z.infer<typeof CocktailSchema>>) => {
+    const v = vals ?? form.getValues();
+    return [v.cocktailName, v.venueName].filter(Boolean).join(' ').trim();
+  };
 
   return (
     <>
@@ -318,14 +342,20 @@ export function AddCocktailForm() {
                    <FormControl>
                     <div className="relative flex items-center justify-center w-full h-48 border-2 border-dashed rounded-lg">
                       {!photoPreview && (
-                        <div className="text-center">
+                        <div className="text-center space-y-2">
                           <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
-                           <Button asChild variant="link" className="mt-2">
-                            <label htmlFor="photo-upload">
-                                Upload Photo
-                                <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
-                            </label>
-                           </Button>
+                           <div className="flex flex-wrap items-center justify-center gap-2">
+                             <Button asChild variant="outline" size="sm">
+                              <label htmlFor="photo-upload" className="cursor-pointer">
+                                  Upload Photo
+                                  <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
+                              </label>
+                             </Button>
+                             <Button type="button" variant="outline" size="sm" onClick={() => setPickerMode('pick')}>
+                                <Globe className="mr-1.5 h-4 w-4" />
+                                Find Photo on Web
+                             </Button>
+                           </div>
                         </div>
                       )}
                       {photoPreview && (
@@ -370,6 +400,34 @@ export function AddCocktailForm() {
           </ScrollArea>
         </DialogContent>
       </Dialog>
+      <WebPhotoPicker
+        open={pickerMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPickerMode(null);
+            setPendingValues(null);
+          }
+        }}
+        initialQuery={buildCocktailSearchQuery(pendingValues ?? undefined)}
+        category="cocktail"
+        mode={pickerMode ?? 'pick'}
+        isSaving={isLoading}
+        onAccept={async (url) => {
+          if (pickerMode === 'prompt-on-save' && pendingValues) {
+            await saveCocktail(pendingValues, url);
+          } else {
+            setPhotoFile(null);
+            setWebPhotoUrl(url);
+            setPhotoPreview(url);
+            setPickerMode(null);
+          }
+        }}
+        onSkip={async () => {
+          if (pendingValues) {
+            await saveCocktail(pendingValues, null);
+          }
+        }}
+      />
     </>
   );
 }

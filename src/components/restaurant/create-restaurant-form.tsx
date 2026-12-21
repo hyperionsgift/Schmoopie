@@ -8,9 +8,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Image from "next/image";
 import { useUser } from "@/context/user-context";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadItemPhoto } from "@/lib/photo-upload";
+import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, MapPin, Sparkles, Camera, X } from "lucide-react";
+import { Loader2, MapPin, Sparkles, Camera, Globe, X } from "lucide-react";
 import { RestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
@@ -38,6 +39,9 @@ export function AddRestaurantForm() {
   const [isAiLocationLoading, setIsAiLocationLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
+  const [pendingValues, setPendingValues] = useState<z.infer<typeof RestaurantSchema> | null>(null);
 
   const router = useRouter();
   const { toast } = useToast();
@@ -131,6 +135,7 @@ export function AddRestaurantForm() {
     if (!file) return;
 
     setPhotoFile(file);
+    setWebPhotoUrl(null);
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = () => setPhotoPreview(reader.result as string);
@@ -140,12 +145,17 @@ export function AddRestaurantForm() {
   const clearPhoto = () => {
     setPhotoPreview(null);
     setPhotoFile(null);
+    setWebPhotoUrl(null);
     const fileInput = document.getElementById('photo-upload') as HTMLInputElement;
     if (fileInput) fileInput.value = '';
   };
 
+  const buildRestaurantSearchQuery = (vals?: Partial<z.infer<typeof RestaurantSchema>>) => {
+    const v = vals ?? form.getValues();
+    return [v.venueName, v.locationCity].filter(Boolean).join(' ').trim();
+  };
 
-  async function onSubmit(values: z.infer<typeof RestaurantSchema>) {
+  async function saveRestaurant(values: z.infer<typeof RestaurantSchema>, chosenWebUrl: string | null) {
     if (!user) {
         toast({ variant: "destructive", title: "You must be logged in to add a restaurant." });
         return;
@@ -153,13 +163,11 @@ export function AddRestaurantForm() {
     setIsLoading(true);
 
     try {
-        let photoUrl: string | null = null;
-        if (photoFile) {
-            const storagePath = `restaurants/${user.uid}/${Date.now()}-${photoFile.name}`;
-            const fileRef = ref(storage, storagePath);
-            await uploadBytes(fileRef, photoFile);
-            photoUrl = await getDownloadURL(fileRef);
-        }
+        const photoUrl = await uploadItemPhoto({
+            storageFolder: `restaurants/${user.uid}`,
+            photoFile,
+            webPhotoUrl: chosenWebUrl,
+        });
         
         const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
         
@@ -199,6 +207,8 @@ export function AddRestaurantForm() {
         }
 
         toast({ title: "Restaurant Added!", description: `${values.venueName} has been logged.` });
+        setPickerMode(null);
+        setPendingValues(null);
         router.push(`/dashboard/food/${docRef.id}`);
 
     } catch (error) {
@@ -206,6 +216,15 @@ export function AddRestaurantForm() {
     } finally {
         setIsLoading(false);
     }
+  }
+
+  async function onSubmit(values: z.infer<typeof RestaurantSchema>) {
+    if (!photoFile && !webPhotoUrl) {
+        setPendingValues(values);
+        setPickerMode('prompt-on-save');
+        return;
+    }
+    await saveRestaurant(values, webPhotoUrl);
   }
 
   return (
@@ -294,14 +313,20 @@ export function AddRestaurantForm() {
               <FormControl>
                 <div className="relative flex items-center justify-center w-full h-48 border-2 border-dashed rounded-lg">
                   {!photoPreview && (
-                    <div className="text-center">
+                    <div className="text-center space-y-2">
                       <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
-                        <Button asChild variant="link" className="mt-2">
-                        <label htmlFor="photo-upload">
-                            Upload Photo
-                            <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
-                        </label>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button asChild variant="outline" size="sm">
+                          <label htmlFor="photo-upload" className="cursor-pointer">
+                              Upload Photo
+                              <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
+                          </label>
                         </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => setPickerMode('pick')}>
+                          <Globe className="mr-1.5 h-4 w-4" />
+                          Find Photo on Web
+                        </Button>
+                      </div>
                     </div>
                   )}
                   {photoPreview && (
@@ -324,6 +349,34 @@ export function AddRestaurantForm() {
           </Button>
         </div>
       </form>
+      <WebPhotoPicker
+        open={pickerMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPickerMode(null);
+            setPendingValues(null);
+          }
+        }}
+        initialQuery={buildRestaurantSearchQuery(pendingValues ?? undefined)}
+        category="restaurant"
+        mode={pickerMode ?? 'pick'}
+        isSaving={isLoading}
+        onAccept={async (url) => {
+          if (pickerMode === 'prompt-on-save' && pendingValues) {
+            await saveRestaurant(pendingValues, url);
+          } else {
+            setPhotoFile(null);
+            setWebPhotoUrl(url);
+            setPhotoPreview(url);
+            setPickerMode(null);
+          }
+        }}
+        onSkip={async () => {
+          if (pendingValues) {
+            await saveRestaurant(pendingValues, null);
+          }
+        }}
+      />
     </Form>
   );
 }

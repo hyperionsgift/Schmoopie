@@ -7,9 +7,10 @@ import { z } from "zod";
 import { useState } from "react";
 import Image from "next/image";
 import { useUser } from "@/context/user-context";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadItemPhoto } from "@/lib/photo-upload";
+import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +23,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Camera, X } from "lucide-react";
+import { Loader2, Camera, Globe, X } from "lucide-react";
 import { EditDishSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { useErrorLogger } from "@/hooks/use-error-logger";
@@ -37,6 +38,9 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
+  const [pendingValues, setPendingValues] = useState<z.infer<typeof EditDishSchema> | null>(null);
 
   const { toast } = useToast();
   const logAndToastError = useErrorLogger();
@@ -55,6 +59,7 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
     if (!file) return;
 
     setPhotoFile(file);
+    setWebPhotoUrl(null);
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = () => setPhotoPreview(reader.result as string);
@@ -64,23 +69,21 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
   const clearPhoto = () => {
     setPhotoPreview(null);
     setPhotoFile(null);
+    setWebPhotoUrl(null);
     const fileInput = document.getElementById('new-dish-photo-upload') as HTMLInputElement;
     if (fileInput) fileInput.value = '';
   };
 
-
-  async function onSubmit(values: z.infer<typeof EditDishSchema>) {
+  async function saveDish(values: z.infer<typeof EditDishSchema>, chosenWebUrl: string | null) {
     if (!user || !restaurantId) return;
     setIsLoading(true);
 
     try {
-        let photoUrl: string | null = null;
-        if (photoFile) {
-            const storagePath = `dishes/${restaurantId}/${Date.now()}-${photoFile.name}`;
-            const fileRef = ref(storage, storagePath);
-            await uploadBytes(fileRef, photoFile);
-            photoUrl = await getDownloadURL(fileRef);
-        }
+        const photoUrl = await uploadItemPhoto({
+            storageFolder: `dishes/${restaurantId}`,
+            photoFile,
+            webPhotoUrl: chosenWebUrl,
+        });
         
         await addDoc(collection(db, "restaurants", restaurantId, "dishes"), {
             name: values.name,
@@ -91,12 +94,23 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
         });
 
         toast({ title: "Dish Added!", description: `"${values.name}" has been added.` });
+        setPickerMode(null);
+        setPendingValues(null);
         onFinished();
     } catch (error) {
         logAndToastError(error, "onSubmit:addDish", { title: "Error Adding Dish" });
     } finally {
         setIsLoading(false);
     }
+  }
+
+  async function onSubmit(values: z.infer<typeof EditDishSchema>) {
+    if (!photoFile && !webPhotoUrl) {
+        setPendingValues(values);
+        setPickerMode('prompt-on-save');
+        return;
+    }
+    await saveDish(values, webPhotoUrl);
   }
 
   return (
@@ -133,14 +147,20 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
           <FormControl>
             <div className="relative flex items-center justify-center w-full h-48 border-2 border-dashed rounded-lg">
               {!photoPreview && (
-                <div className="text-center">
+                <div className="text-center space-y-2">
                   <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
-                    <Button asChild variant="link" className="mt-2">
-                    <label htmlFor="new-dish-photo-upload">
-                        Upload Photo
-                        <input id="new-dish-photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
-                    </label>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button asChild variant="outline" size="sm">
+                      <label htmlFor="new-dish-photo-upload" className="cursor-pointer">
+                          Upload Photo
+                          <input id="new-dish-photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} />
+                      </label>
                     </Button>
+                    <Button type="button" variant="outline" size="sm" onClick={() => setPickerMode('pick')}>
+                      <Globe className="mr-1.5 h-4 w-4" />
+                      Find Photo on Web
+                    </Button>
+                  </div>
                 </div>
               )}
               {photoPreview && (
@@ -161,6 +181,34 @@ export function AddDishForm({ restaurantId, onFinished }: AddDishFormProps) {
             </Button>
         </DialogFooter>
       </form>
+      <WebPhotoPicker
+        open={pickerMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPickerMode(null);
+            setPendingValues(null);
+          }
+        }}
+        initialQuery={(pendingValues?.name ?? form.getValues('name') ?? '').trim()}
+        category="dish"
+        mode={pickerMode ?? 'pick'}
+        isSaving={isLoading}
+        onAccept={async (url) => {
+          if (pickerMode === 'prompt-on-save' && pendingValues) {
+            await saveDish(pendingValues, url);
+          } else {
+            setPhotoFile(null);
+            setWebPhotoUrl(url);
+            setPhotoPreview(url);
+            setPickerMode(null);
+          }
+        }}
+        onSkip={async () => {
+          if (pendingValues) {
+            await saveDish(pendingValues, null);
+          }
+        }}
+      />
     </Form>
   );
 }

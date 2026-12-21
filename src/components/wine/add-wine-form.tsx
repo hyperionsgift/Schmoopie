@@ -7,11 +7,12 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Camera, Loader2, Sparkles, X } from "lucide-react";
+import { Camera, Globe, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
-import { db, storage } from "@/lib/firebase";
+import { db } from "@/lib/firebase";
 import { collection, addDoc, setDoc, doc, serverTimestamp } from "firebase/firestore";
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { uploadItemPhoto } from "@/lib/photo-upload";
+import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -36,6 +37,9 @@ export function AddWineForm() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
+  const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
+  const [pendingValues, setPendingValues] = useState<z.infer<typeof WineSchema> | null>(null);
   const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
@@ -58,6 +62,7 @@ export function AddWineForm() {
     if (!file) return;
 
     setPhotoFile(file);
+    setWebPhotoUrl(null);
 
     const reader = new FileReader();
     reader.readAsDataURL(file);
@@ -98,7 +103,7 @@ export function AddWineForm() {
     };
   };
 
-  async function onSubmit(values: z.infer<typeof WineSchema>) {
+  async function saveWine(values: z.infer<typeof WineSchema>, chosenWebUrl: string | null) {
     if (!user) {
         toast({ variant: "destructive", title: "You must be logged in to add a wine." });
         return;
@@ -108,11 +113,13 @@ export function AddWineForm() {
     
     try {
         let photoUrl: string | null = null;
-        if (photoFile) {
+        if (photoFile || chosenWebUrl) {
             toast({ description: "Uploading photo..." });
-            const storageRef = ref(storage, `wines/${user.uid}/${Date.now()}-${photoFile.name}`);
-            const uploadResult = await uploadBytes(storageRef, photoFile);
-            photoUrl = await getDownloadURL(uploadResult.ref);
+            photoUrl = await uploadItemPhoto({
+                storageFolder: `wines/${user.uid}`,
+                photoFile,
+                webPhotoUrl: chosenWebUrl,
+            });
             toast({ description: "Photo uploaded successfully." });
         }
         
@@ -166,6 +173,8 @@ export function AddWineForm() {
             description: `${values.wineName} has been added to your catalog.`,
         });
         
+        setPickerMode(null);
+        setPendingValues(null);
         router.push("/dashboard/wines");
 
     } catch (error: any) {
@@ -181,15 +190,35 @@ export function AddWineForm() {
         setIsLoading(false);
     }
   }
+
+  async function onSubmit(values: z.infer<typeof WineSchema>) {
+    if (!photoFile && !webPhotoUrl) {
+        setPendingValues(values);
+        setPickerMode('prompt-on-save');
+        return;
+    }
+    await saveWine(values, webPhotoUrl);
+  }
   
   const clearPhoto = () => {
     setPhotoPreview(null);
     setPhotoFile(null);
+    setWebPhotoUrl(null);
     const fileInput = document.getElementById('photo-upload') as HTMLInputElement;
     if (fileInput) {
         fileInput.value = '';
     }
   }
+
+  const buildWineSearchQuery = (vals?: Partial<z.infer<typeof WineSchema>>) => {
+    const v = vals ?? form.getValues();
+    const wineName = (v.wineName || '').trim();
+    const winery = (v.winery || '').trim();
+    const firstWineryWord = winery.split(/\s+/)[0]?.toLowerCase() || '';
+    const nameIncludesWinery =
+      firstWineryWord.length >= 3 && wineName.toLowerCase().includes(firstWineryWord);
+    return (nameIncludesWinery ? wineName : [winery, wineName].filter(Boolean).join(' ')).trim();
+  };
 
 
   return (
@@ -225,6 +254,11 @@ export function AddWineForm() {
                         Upload Photo
                         <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} disabled={isAiLoading} />
                     </label>
+                 </Button>
+
+                 <Button type="button" variant="outline" disabled={isAiLoading} onClick={() => setPickerMode('pick')}>
+                    <Globe className="mr-2 h-4 w-4" />
+                    Find Photo on Web
                  </Button>
 
                  <Button type="button" disabled={!photoPreview || isAiLoading} onClick={() => document.getElementById('photo-upload')?.click()}>
@@ -313,6 +347,34 @@ export function AddWineForm() {
           </Button>
         </div>
       </form>
+      <WebPhotoPicker
+        open={pickerMode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPickerMode(null);
+            setPendingValues(null);
+          }
+        }}
+        initialQuery={buildWineSearchQuery(pendingValues ?? undefined)}
+        category="wine"
+        mode={pickerMode ?? 'pick'}
+        isSaving={isLoading}
+        onAccept={async (url) => {
+          if (pickerMode === 'prompt-on-save' && pendingValues) {
+            await saveWine(pendingValues, url);
+          } else {
+            setPhotoFile(null);
+            setWebPhotoUrl(url);
+            setPhotoPreview(url);
+            setPickerMode(null);
+          }
+        }}
+        onSkip={async () => {
+          if (pendingValues) {
+            await saveWine(pendingValues, null);
+          }
+        }}
+      />
     </Form>
   );
 }

@@ -1,7 +1,7 @@
 
 'use client';
 import { useParams, useRouter } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useForm } from 'react-hook-form';
@@ -68,6 +68,7 @@ export default function CocktailDetailPage() {
     const [experiences, setExperiences] = useState<CocktailExperience[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isDeleting, setIsDeleting] = useState(false);
+    const isDeletingRef = useRef(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     
     const currentUserExperience = experiences.find(exp => exp.id === user?.uid);
@@ -103,19 +104,19 @@ export default function CocktailDetailPage() {
                 setCocktail({ id: docSnap.id, ...docSnap.data() } as CocktailDoc);
                 setIsLoading(false);
             } else {
-                if (!isDeleting) {
+                if (!isDeletingRef.current) {
                     toast({ variant: 'destructive', title: 'Cocktail not found' });
                     router.push('/dashboard/cocktails');
                 }
             }
         }, (error) => {
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchCocktailDoc', { title: 'Error fetching cocktail details' });
             }
             setIsLoading(false);
         });
         return () => unsub();
-    }, [cocktailId, router, toast, logAndToastError, isDeleting]);
+    }, [cocktailId, router, toast, logAndToastError]);
 
     // Fetch experiences subcollection
     useEffect(() => {
@@ -126,15 +127,16 @@ export default function CocktailDetailPage() {
             expData.sort((a,b) => a.userName.localeCompare(b.userName));
             setExperiences(expData);
         }, (error) => {
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchCocktailExperiences', { title: 'Error fetching cocktail experiences' });
             }
         })
         return () => unsub();
-    }, [cocktailId, logAndToastError, isDeleting]);
+    }, [cocktailId, logAndToastError]);
 
     async function handleDeleteCocktail() {
         if (!cocktail) return;
+        isDeletingRef.current = true;
         setIsDeleting(true);
         try {
             const experiencesQuery = collection(db, "cocktails", cocktail.id, "experiences");

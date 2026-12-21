@@ -1,7 +1,7 @@
 
 'use client';
 import { useParams, useRouter } from 'next/navigation';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useForm } from 'react-hook-form';
@@ -68,6 +68,7 @@ export default function WineDetailPage() {
     const [experiences, setExperiences] = useState<WineExperience[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isDeleting, setIsDeleting] = useState(false);
+    const isDeletingRef = useRef(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
     
     const currentUserExperience = experiences.find(exp => exp.id === user?.uid);
@@ -106,20 +107,20 @@ export default function WineDetailPage() {
                 // Only show error and redirect if we are NOT in the middle of deleting.
                 // This prevents a race condition where the snapshot listener fires after
                 // deletion is initiated but before navigation completes.
-                if (!isDeleting) {
+                if (!isDeletingRef.current) {
                     toast({ variant: 'destructive', title: 'Wine not found' });
                     router.push('/dashboard/wines');
                 }
             }
         }, (error) => {
             // Also prevent error toast on delete
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchWineDoc', { title: 'Error fetching wine details' });
             }
             setIsLoading(false);
         });
         return () => unsub();
-    }, [wineId, router, toast, logAndToastError, isDeleting]);
+    }, [wineId, router, toast, logAndToastError]);
 
     // Fetch experiences subcollection
     useEffect(() => {
@@ -131,15 +132,16 @@ export default function WineDetailPage() {
             setExperiences(expData);
         }, (error) => {
             // Prevent toast error on delete
-            if (!isDeleting) {
+            if (!isDeletingRef.current) {
                 logAndToastError(error, 'fetchWineExperiences', { title: 'Error fetching wine experiences' });
             }
         })
         return () => unsub();
-    }, [wineId, logAndToastError, isDeleting]);
+    }, [wineId, logAndToastError]);
 
     async function handleDeleteWine() {
         if (!wine) return;
+        isDeletingRef.current = true;
         setIsDeleting(true);
         try {
             // Firestore doesn't support deleting subcollections directly from the client.
