@@ -12,7 +12,7 @@ import { useUser } from '@/context/user-context';
 import { db, storage } from '@/lib/firebase';
 import { collection, query, onSnapshot, type Timestamp, doc, deleteDoc, getDocs, writeBatch, serverTimestamp, setDoc, updateDoc, addDoc } from 'firebase/firestore';
 import { deleteObject, ref as storageRef } from 'firebase/storage';
-import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles, PlusCircle } from 'lucide-react';
+import { Loader2, ArrowLeft, Star, MessageSquare, Trash2, Save, Pencil, Utensils, Edit, Camera, Sparkles, PlusCircle, MapPin, Search } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,6 +39,12 @@ import { RatingPicker } from '@/components/shared/rating-picker';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { EditDishForm } from '@/components/restaurant/edit-dish-form';
 import { AddDishForm } from '@/components/restaurant/add-dish-form';
+import { GoogleListingCard } from '@/components/restaurant/google-listing-card';
+import {
+    searchGoogleRestaurantListings,
+    enrichGooglePlaceLinks,
+    type GooglePlaceListing,
+} from '@/app/actions/google-places';
 
 
 interface RestaurantDoc {
@@ -47,6 +53,7 @@ interface RestaurantDoc {
     locationCity?: string;
     locationState?: string;
     photoUrl?: string;
+    googlePlace?: GooglePlaceListing | null;
     createdAt: Timestamp;
     addedBy: string;
     userId: string;
@@ -67,6 +74,7 @@ interface Dish {
     name: string;
     description?: string;
     photoUrl?: string;
+    googlePlace?: GooglePlaceListing | null;
     createdAt: Timestamp;
     reviews?: {
         [key: string]: {
@@ -99,6 +107,8 @@ export default function RestaurantDetailPage() {
     const [editingDish, setEditingDish] = useState<Dish | null>(null);
     const [isReviewingRestaurant, setIsReviewingRestaurant] = useState(false);
     const [isAddingDish, setIsAddingDish] = useState(false);
+    const [isRefreshingListing, setIsRefreshingListing] = useState(false);
+    const [listingCandidates, setListingCandidates] = useState<GooglePlaceListing[]>([]);
 
     const reviewForm = useForm<z.infer<typeof DishReviewSchema>>({
         resolver: zodResolver(DishReviewSchema),
@@ -275,6 +285,88 @@ export default function RestaurantDetailPage() {
     };
 
 
+    const handleFetchOrRefreshListing = async () => {
+        if (!restaurant) return;
+        setIsRefreshingListing(true);
+        try {
+            const result = await searchGoogleRestaurantListings({
+                venueName: restaurant.venueName,
+                locationCity: restaurant.locationCity,
+                locationState: restaurant.locationState,
+            });
+            if (result.error) {
+                toast({ variant: 'destructive', title: 'Google Listing Lookup Failed', description: result.error });
+                return;
+            }
+            if (result.listings.length === 0) {
+                toast({
+                    title: 'No Google listing found',
+                    description: 'Try editing the restaurant name or city and searching again.',
+                });
+                return;
+            }
+
+            if (result.listings.length > 1 && !restaurant.googlePlace) {
+                setListingCandidates(result.listings);
+            } else {
+                setListingCandidates([]);
+            }
+
+            const matched =
+                (restaurant.googlePlace
+                    ? result.listings.find((l) => l.placeId === restaurant.googlePlace?.placeId)
+                    : undefined) || result.listings[0];
+
+            const finalListing =
+                matched.placeId !== result.listings[0].placeId
+                    ? await enrichGooglePlaceLinks(matched)
+                    : matched;
+
+            const updates: Partial<RestaurantDoc> = { googlePlace: finalListing };
+            if (!restaurant.locationCity && finalListing.locationCity) {
+                updates.locationCity = finalListing.locationCity;
+            }
+            if (!restaurant.locationState && finalListing.locationState) {
+                updates.locationState = finalListing.locationState;
+            }
+
+            await updateDoc(doc(db, 'restaurants', restaurant.id), updates);
+            toast({
+                title: restaurant.googlePlace ? 'Google Listing Refreshed!' : 'Google Listing Embedded!',
+                description: `Saved live business hours, phone & links for ${finalListing.displayName}.`,
+            });
+        } catch (error) {
+            logAndToastError(error, 'handleFetchOrRefreshListing', {
+                title: 'Could not fetch Google listing',
+            });
+        } finally {
+            setIsRefreshingListing(false);
+        }
+    };
+
+    const handlePickListingCandidate = async (candidate: GooglePlaceListing) => {
+        if (!restaurant) return;
+        setIsRefreshingListing(true);
+        try {
+            const enriched = await enrichGooglePlaceLinks(candidate);
+            const updates: Partial<RestaurantDoc> = { googlePlace: enriched };
+            if (enriched.locationCity) updates.locationCity = enriched.locationCity;
+            if (enriched.locationState) updates.locationState = enriched.locationState;
+            await updateDoc(doc(db, 'restaurants', restaurant.id), updates);
+            setListingCandidates([]);
+            toast({
+                title: 'Google Listing Updated!',
+                description: `Switched to ${enriched.displayName} (${enriched.formattedAddress || ''}).`,
+            });
+        } catch (error) {
+            logAndToastError(error, 'handlePickListingCandidate', {
+                title: 'Could not update Google listing',
+            });
+        } finally {
+            setIsRefreshingListing(false);
+        }
+    };
+
     const handleDeleteDish = async (dish: Dish) => {
         if (!restaurant) return;
 
@@ -345,6 +437,77 @@ export default function RestaurantDetailPage() {
 
             <div className="grid md:grid-cols-3 gap-8">
                 <div className="md:col-span-2 space-y-8">
+                    {restaurant.googlePlace ? (
+                        <div className="space-y-3">
+                            <GoogleListingCard
+                                listing={restaurant.googlePlace}
+                                onRefresh={canManage ? handleFetchOrRefreshListing : undefined}
+                                isRefreshing={isRefreshingListing}
+                            />
+                            {listingCandidates.length > 1 && (
+                                <div className="rounded-xl border border-border/70 bg-card/60 p-3 space-y-2">
+                                    <p className="text-xs text-muted-foreground">
+                                        Wrong location? Switch to another Google match:
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                        {listingCandidates.map((cand) => {
+                                            const isPicked = restaurant.googlePlace?.placeId === cand.placeId;
+                                            const shortAddr =
+                                                [cand.locationCity, cand.locationState].filter(Boolean).join(', ') ||
+                                                cand.formattedAddress ||
+                                                cand.displayName;
+                                            return (
+                                                <button
+                                                    key={cand.placeId}
+                                                    type="button"
+                                                    disabled={isRefreshingListing}
+                                                    onClick={() => handlePickListingCandidate(cand)}
+                                                    className={`rounded-full border px-3 py-1 text-xs transition ${
+                                                        isPicked
+                                                            ? 'border-primary bg-primary/15 text-primary font-semibold'
+                                                            : 'border-border/80 bg-background/50 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                                                    }`}
+                                                >
+                                                    {cand.displayName} · {shortAddr}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                    ) : canManage ? (
+                        <Card className="schmoopie-glass rounded-2xl border-dashed">
+                            <CardContent className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5">
+                                <div className="flex items-start gap-3">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                                        <MapPin className="h-5 w-5" />
+                                    </div>
+                                    <div>
+                                        <p className="font-headline font-semibold">Embed Google Business Info</p>
+                                        <p className="text-xs text-muted-foreground mt-0.5">
+                                            Pull live business hours, phone number, menu, reservations, and directions from Google.
+                                        </p>
+                                    </div>
+                                </div>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    className="schmoopie-cta rounded-full shrink-0"
+                                    onClick={handleFetchOrRefreshListing}
+                                    disabled={isRefreshingListing}
+                                >
+                                    {isRefreshingListing ? (
+                                        <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                                    ) : (
+                                        <Search className="h-4 w-4 mr-1.5" />
+                                    )}
+                                    Fetch Google Listing
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    ) : null}
+
                     <Card>
                         <CardHeader className="flex flex-row items-center justify-between">
                             <CardTitle>Our Restaurant Reviews</CardTitle>

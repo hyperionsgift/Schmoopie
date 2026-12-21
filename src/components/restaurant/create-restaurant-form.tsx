@@ -24,11 +24,17 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Loader2, MapPin, Sparkles, Camera, Globe, X } from "lucide-react";
+import { Loader2, MapPin, Sparkles, Camera, Globe, X, Search } from "lucide-react";
 import { RestaurantSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
 import { getRestaurantLocation } from "@/ai/flows/get-restaurant-location";
+import {
+  searchGoogleRestaurantListings,
+  enrichGooglePlaceLinks,
+  type GooglePlaceListing,
+} from "@/app/actions/google-places";
+import { GoogleListingCard } from "@/components/restaurant/google-listing-card";
 import { useErrorLogger } from "@/hooks/use-error-logger";
 import { RatingPicker } from "@/components/shared/rating-picker";
 import { Textarea } from "../ui/textarea";
@@ -37,6 +43,9 @@ export function AddRestaurantForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [isLocationLoading, setIsLocationLoading] = useState(false);
   const [isAiLocationLoading, setIsAiLocationLoading] = useState(false);
+  const [isListingLoading, setIsListingLoading] = useState(false);
+  const [listingCandidates, setListingCandidates] = useState<GooglePlaceListing[]>([]);
+  const [selectedListing, setSelectedListing] = useState<GooglePlaceListing | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
@@ -130,6 +139,82 @@ export function AddRestaurantForm() {
     }
   }
 
+  const handleFindGoogleListing = async () => {
+    const venueName = form.getValues("venueName");
+    if (!venueName?.trim()) {
+      toast({ variant: "destructive", title: "Please enter a restaurant name first." });
+      return;
+    }
+
+    setIsListingLoading(true);
+    try {
+      const result = await searchGoogleRestaurantListings({
+        venueName: venueName.trim(),
+        locationCity: form.getValues("locationCity") || undefined,
+        locationState: form.getValues("locationState") || undefined,
+      });
+
+      if (result.error) {
+        toast({ variant: "destructive", title: "Google Listing Lookup Failed", description: result.error });
+        return;
+      }
+
+      if (result.listings.length === 0) {
+        toast({
+          title: "No Google listing found",
+          description: "Try adding the city or double-checking the restaurant name.",
+        });
+        setListingCandidates([]);
+        return;
+      }
+
+      const best = result.listings[0];
+      setListingCandidates(result.listings);
+      setSelectedListing(best);
+
+      if (best.locationCity) {
+        form.setValue("locationCity", best.locationCity, { shouldValidate: true });
+      }
+      if (best.locationState) {
+        form.setValue("locationState", best.locationState, { shouldValidate: true });
+      }
+
+      toast({
+        title: "Google Listing Found!",
+        description: `Embedded hours, phone & links for ${best.displayName}.`,
+      });
+    } catch (error) {
+      logAndToastError(error, "handleFindGoogleListing", {
+        title: "Google Listing Lookup Failed",
+      });
+    } finally {
+      setIsListingLoading(false);
+    }
+  };
+
+  const handleSelectCandidate = async (candidate: GooglePlaceListing) => {
+    setSelectedListing(candidate);
+    if (candidate.locationCity) {
+      form.setValue("locationCity", candidate.locationCity, { shouldValidate: true });
+    }
+    if (candidate.locationState) {
+      form.setValue("locationState", candidate.locationState, { shouldValidate: true });
+    }
+
+    if (candidate.websiteUri && !candidate.menuUrl && !candidate.reservationUrl) {
+      setIsListingLoading(true);
+      try {
+        const enriched = await enrichGooglePlaceLinks(candidate);
+        setSelectedListing(enriched);
+        setListingCandidates((prev) =>
+          prev.map((item) => (item.placeId === enriched.placeId ? enriched : item))
+        );
+      } finally {
+        setIsListingLoading(false);
+      }
+    }
+  };
+
   const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -176,9 +261,10 @@ export function AddRestaurantForm() {
             locationCity: values.locationCity,
             locationState: values.locationState,
             photoUrl,
+            ...(selectedListing ? { googlePlace: selectedListing } : {}),
             addedBy: user.name || user.email,
             userId: user.uid,
-            coupleId: user.coupleId,
+            coupleId: user.coupleId ?? null,
             visibleTo,
             createdAt: serverTimestamp(),
             reviews: {
@@ -251,18 +337,81 @@ export function AddRestaurantForm() {
                 </FormItem>
               )}
             />
-             <div className="space-y-2">
-                <FormLabel>Location</FormLabel>
+             <div className="space-y-3">
+                <FormLabel>Google Listing &amp; Location</FormLabel>
                 <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" size="sm" onClick={handleFetchLocation} disabled={isLocationLoading || isAiLocationLoading}>
-                        {isLocationLoading ? <Loader2 className="animate-spin" /> : <MapPin />}
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="sm"
+                      className="schmoopie-cta rounded-full"
+                      onClick={handleFindGoogleListing}
+                      disabled={!venueNameValue || isListingLoading || isAiLocationLoading || isLocationLoading}
+                    >
+                        {isListingLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Search className="h-4 w-4 mr-1.5" />}
+                        Find Google Listing
+                    </Button>
+                    <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={handleFetchLocation} disabled={isLocationLoading || isAiLocationLoading || isListingLoading}>
+                        {isLocationLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <MapPin className="h-4 w-4 mr-1.5" />}
                         Use Current Location
                     </Button>
-                    <Button type="button" variant="outline" size="sm" onClick={handleAiFetchLocation} disabled={!venueNameValue || isAiLocationLoading || isLocationLoading}>
-                        {isAiLocationLoading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                    <Button type="button" variant="outline" size="sm" className="rounded-full" onClick={handleAiFetchLocation} disabled={!venueNameValue || isAiLocationLoading || isLocationLoading || isListingLoading}>
+                        {isAiLocationLoading ? <Loader2 className="h-4 w-4 animate-spin mr-1.5" /> : <Sparkles className="h-4 w-4 mr-1.5" />}
                         AI Find Location
                     </Button>
                 </div>
+
+                {listingCandidates.length > 1 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs text-muted-foreground">
+                      Multiple locations found—pick the right one:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {listingCandidates.map((cand) => {
+                        const isPicked = selectedListing?.placeId === cand.placeId;
+                        const shortAddr =
+                          [cand.locationCity, cand.locationState].filter(Boolean).join(", ") ||
+                          cand.formattedAddress ||
+                          cand.displayName;
+                        return (
+                          <button
+                            key={cand.placeId}
+                            type="button"
+                            onClick={() => handleSelectCandidate(cand)}
+                            className={`rounded-full border px-3 py-1 text-xs transition ${
+                              isPicked
+                                ? "border-primary bg-primary/15 text-primary font-semibold"
+                                : "border-border/80 bg-background/50 text-muted-foreground hover:border-primary/40 hover:text-foreground"
+                            }`}
+                          >
+                            {cand.displayName} · {shortAddr}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {selectedListing && (
+                  <div className="space-y-2 pt-1">
+                    <GoogleListingCard listing={selectedListing} compact />
+                    <div className="flex justify-end">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs text-muted-foreground hover:text-destructive"
+                        onClick={() => {
+                          setSelectedListing(null);
+                          setListingCandidates([]);
+                        }}
+                      >
+                        <X className="h-3.5 w-3.5 mr-1" />
+                        Remove Google Listing
+                      </Button>
+                    </div>
+                  </div>
+                )}
             </div>
             <div className="grid sm:grid-cols-2 gap-4">
               <FormField
