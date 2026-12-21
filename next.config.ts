@@ -1,6 +1,19 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: [
+    'firebase-admin',
+    '@google-cloud/firestore',
+    'jwks-rsa',
+    'lru-memoizer',
+  ],
+  outputFileTracingIncludes: {
+    '/api/account/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
+  },
   experimental: {
     serverActions: {
       bodySizeLimit: '12mb',
