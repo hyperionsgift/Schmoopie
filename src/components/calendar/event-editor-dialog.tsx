@@ -536,7 +536,10 @@ export function EventEditorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg bg-card border-primary/25 shadow-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="sm:max-w-lg bg-card border-primary/25 shadow-2xl"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-headline text-2xl">
             {proposeMode ? (

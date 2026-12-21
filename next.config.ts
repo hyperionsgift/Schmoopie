@@ -54,6 +54,25 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '12mb',
     },
   },
+  async rewrites() {
+    const authBackend =
+      process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
+      'schmoopie-shared-moments.firebaseapp.com';
+    const upstreamOrigin =
+      authBackend === 'schmoopie.app' || authBackend === 'www.schmoopie.app'
+        ? 'https://schmoopie-shared-moments.firebaseapp.com'
+        : `https://${authBackend}`;
+    return [
+      {
+        source: '/__/auth/:path*',
+        destination: `${upstreamOrigin}/__/auth/:path*`,
+      },
+      {
+        source: '/__/firebase/init.json',
+        destination: `${upstreamOrigin}/__/firebase/init.json`,
+      },
+    ];
+  },
   images: {
     unoptimized: true,
     remotePatterns: [

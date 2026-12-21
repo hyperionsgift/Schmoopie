@@ -113,7 +113,7 @@ export function QuickLogModal({ open, onOpenChange }: QuickLogModalProps) {
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-lg max-h-[88vh] overflow-y-auto bg-card border-primary/25 shadow-2xl">
+        <DialogContent className="sm:max-w-lg bg-card border-primary/25 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 font-headline text-2xl">
               <Sparkles className="h-5 w-5 text-primary" />

@@ -313,7 +313,10 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto bg-card border-primary/25 shadow-2xl">
+      <DialogContent
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        className="sm:max-w-lg bg-card border-primary/25 shadow-2xl"
+      >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-headline text-2xl">
             <MapPinCheckInside className="h-5 w-5 text-primary" />

@@ -238,7 +238,7 @@ export function MovieShowtimesModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[88vh] overflow-y-auto bg-card border-primary/25 shadow-2xl">
+      <DialogContent className="sm:max-w-2xl bg-card border-primary/25 shadow-2xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2 mb-1">
             {theaterInfo?.status === 'in_theaters' && (
