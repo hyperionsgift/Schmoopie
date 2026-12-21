@@ -58,11 +58,15 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [isHydrated, setIsHydrated] = useState(false);
 
   // Phone SMS Auth state
+  const [activeTab, setActiveTab] = useState<"email" | "phone">("email");
   const [phoneName, setPhoneName] = useState("");
   const [phoneInput, setPhoneInput] = useState("");
   const [normalizedPhone, setNormalizedPhone] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
   const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [isCaptchaReady, setIsCaptchaReady] = useState(false);
+  const [isCaptchaSolved, setIsCaptchaSolved] = useState(false);
+  const [captchaNonce, setCaptchaNonce] = useState(0);
 
   const recaptchaContainerRef = useRef<HTMLDivElement>(null);
   const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
@@ -117,7 +121,47 @@ export default function AuthForm({ mode }: AuthFormProps) {
     if (recaptchaContainerRef.current) {
       recaptchaContainerRef.current.innerHTML = "";
     }
+    setIsCaptchaReady(false);
+    setIsCaptchaSolved(false);
   };
+
+  // Mount and render a visible reCAPTCHA widget whenever the Phone tab is active (Step 1)
+  useEffect(() => {
+    if (!isHydrated || activeTab !== "phone" || confirmationResult) {
+      return;
+    }
+
+    let cancelled = false;
+    const mountCaptcha = async () => {
+      // Wait a tick for the TabsContent DOM node to mount
+      await new Promise((r) => setTimeout(r, 50));
+      if (cancelled || !recaptchaContainerRef.current || recaptchaVerifierRef.current) return;
+
+      try {
+        const verifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+          size: "normal",
+          callback: () => {
+            if (!cancelled) setIsCaptchaSolved(true);
+          },
+          "expired-callback": () => {
+            if (!cancelled) setIsCaptchaSolved(false);
+          },
+        });
+        recaptchaVerifierRef.current = verifier;
+        await verifier.render();
+        if (!cancelled) setIsCaptchaReady(true);
+      } catch (err) {
+        console.error("Failed to render reCAPTCHA:", err);
+      }
+    };
+
+    mountCaptcha();
+
+    return () => {
+      cancelled = true;
+      resetRecaptcha();
+    };
+  }, [isHydrated, activeTab, confirmationResult, captchaNonce]);
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
@@ -223,17 +267,27 @@ export default function AuthForm({ mode }: AuthFormProps) {
       return;
     }
 
-    if (!recaptchaContainerRef.current) return;
+    if (!recaptchaVerifierRef.current) {
+      toast({
+        variant: "destructive",
+        title: "Verification Loading",
+        description: "Please wait a moment for the reCAPTCHA checkbox to finish loading.",
+      });
+      return;
+    }
+
+    if (!isCaptchaSolved) {
+      toast({
+        variant: "destructive",
+        title: "Complete Verification First",
+        description: "Please check the \"I'm not a robot\" box before requesting your SMS code.",
+      });
+      return;
+    }
 
     setIsPhoneLoading(true);
     try {
-      resetRecaptcha();
-      const verifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
-        size: "invisible",
-      });
-      recaptchaVerifierRef.current = verifier;
-
-      const result = await signInWithPhoneNumber(auth, e164, verifier);
+      const result = await signInWithPhoneNumber(auth, e164, recaptchaVerifierRef.current);
       setConfirmationResult(result);
       setNormalizedPhone(e164);
       setVerificationCode("");
@@ -243,6 +297,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       });
     } catch (error: any) {
       resetRecaptcha();
+      setCaptchaNonce((n) => n + 1);
       let title = "Could Not Send Code";
       let description = "Please check your phone number and try again.";
 
@@ -254,6 +309,10 @@ export default function AuthForm({ mode }: AuthFormProps) {
         case "auth/billing-not-enabled":
           title = "Firebase Blaze Required for Real SMS";
           description = "Upgrade to Firebase Blaze for live SMS, or add a test phone number in Firebase Console → Authentication → Phone.";
+          break;
+        case "auth/invalid-app-credential":
+          title = "App Verification Rejected";
+          description = "reCAPTCHA verification was rejected in this browser window. Try opening http://localhost:9002/login in your regular Chrome or Safari browser.";
           break;
         case "auth/invalid-phone-number":
           title = "Invalid Phone Number";
@@ -405,7 +464,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   return (
     <div className="space-y-4">
-      <Tabs defaultValue="email" className="w-full">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "email" | "phone")} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-4">
           <TabsTrigger value="email" disabled={anyLoading}>
             <Mail className="h-4 w-4 mr-1.5" />
@@ -502,7 +561,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
                   US numbers default to +1. Include +country code for international numbers.
                 </p>
               </div>
-              <Button type="submit" className="w-full" disabled={!isHydrated || anyLoading}>
+              <div className="flex justify-center min-h-[78px] items-center">
+                <div ref={recaptchaContainerRef} />
+                {!isCaptchaReady && (
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading verification...
+                  </div>
+                )}
+              </div>
+              <Button type="submit" className="w-full" disabled={!isHydrated || !isCaptchaSolved || anyLoading}>
                 {isPhoneLoading ? (
                   <Loader2 className="animate-spin" />
                 ) : (
@@ -551,8 +619,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
           )}
         </TabsContent>
       </Tabs>
-
-      <div ref={recaptchaContainerRef} />
 
       <div className="relative">
         <div className="absolute inset-0 flex items-center">
