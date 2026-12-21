@@ -7,6 +7,7 @@ import { AppSidebar } from '@/components/dashboard/app-sidebar';
 import { AppHeader } from '@/components/dashboard/app-header';
 import { OnboardingModal } from '@/components/dashboard/onboarding-modal';
 import { EmailVerificationGate } from '@/components/dashboard/email-verification-gate';
+import { LiveNotificationWatcher } from '@/components/dashboard/live-notification-watcher';
 import { MobileBottomNav } from '@/components/dashboard/mobile-bottom-nav';
 import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
 import { UserProvider, useUser } from '@/context/user-context';
@@ -42,6 +43,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
       <div className="flex flex-1 flex-col sm:pl-64 pb-24 sm:pb-0 min-w-0">
         <AppHeader onQuickLog={() => setIsQuickLogOpen(true)} />
         <OnboardingModal />
+        <LiveNotificationWatcher />
         <QuickLogModal open={isQuickLogOpen} onOpenChange={setIsQuickLogOpen} />
         {children}
         <MobileBottomNav onQuickLog={() => setIsQuickLogOpen(true)} />

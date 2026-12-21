@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
+  CalendarPlus,
   Camera,
   CheckCheck,
   GlassWater,
@@ -50,6 +51,10 @@ import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { detectPlanInMessage, type EventDraft } from '@/lib/calendar-sync';
+import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
+import { sendPartnerPushNotification } from '@/lib/notifications';
+import { trackEvent } from '@/lib/analytics';
 
 interface LinkedMoment {
   type: 'wine' | 'cocktail' | 'restaurant';
@@ -94,6 +99,10 @@ export default function MessagesPage() {
   const [isMomentPickerOpen, setIsMomentPickerOpen] = useState(false);
   const [isLoadingMoments, setIsLoadingMoments] = useState(false);
   const [catalogMoments, setCatalogMoments] = useState<LinkedMoment[]>([]);
+
+  // Chat-to-Calendar Modal
+  const [isCalendarDialogOpen, setIsCalendarDialogOpen] = useState(false);
+  const [calendarDraft, setCalendarDraft] = useState<Partial<EventDraft> | null>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
@@ -277,6 +286,13 @@ export default function MessagesPage() {
         coupleId: user.coupleId ?? null,
         createdAt: serverTimestamp(),
       });
+
+      sendPartnerPushNotification({
+        title: `${user.name || 'Your Schmoopie'} sent a message`,
+        body: trimmed ? trimmed.slice(0, 120) : 'Sent a photo or shared moment',
+        href: '/dashboard/messages',
+      });
+      trackEvent('chat_message_sent', { has_photo: Boolean(imageUrl) });
 
       setDraft('');
       clearAttachments();
@@ -478,6 +494,27 @@ export default function MessagesPage() {
                 </div>
 
                 {/* Metadata + Reactions */}
+                {(() => {
+                  const detectedPlan = msg.text
+                    ? detectPlanInMessage(msg.text, msg.createdAt?.toDate?.() || new Date())
+                    : null;
+                  if (!detectedPlan) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCalendarDraft({ ...detectedPlan, sourceMessageId: msg.id });
+                        setIsCalendarDialogOpen(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-primary/35 bg-primary/10 px-3 py-1 text-[11px] font-medium text-primary hover:bg-primary/20 transition"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        Add &ldquo;{detectedPlan.title}&rdquo; to Calendar
+                      </span>
+                    </button>
+                  );
+                })()}
                 <div className="flex items-center gap-2 px-1">
                   {reactionList.length > 0 && (
                     <span className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-card/90 px-2 py-0.5 text-xs shadow-sm">
@@ -506,6 +543,28 @@ export default function MessagesPage() {
                         {emoji}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const detected = msg.text
+                          ? detectPlanInMessage(msg.text, msg.createdAt?.toDate?.() || new Date())
+                          : null;
+                        setCalendarDraft(
+                          detected
+                            ? { ...detected, sourceMessageId: msg.id }
+                            : {
+                                title: msg.text?.slice(0, 60) || 'Date Night',
+                                notes: msg.text || '',
+                                sourceMessageId: msg.id,
+                              }
+                        );
+                        setIsCalendarDialogOpen(true);
+                      }}
+                      className="rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-primary transition"
+                      title="Add this message to Couple Calendar"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -580,6 +639,20 @@ export default function MessagesPage() {
             title="Share a Wine, Cocktail, or Restaurant"
           >
             <Sparkles className="h-5 w-5 text-primary" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full shrink-0"
+            onClick={() => {
+              setCalendarDraft(null);
+              setIsCalendarDialogOpen(true);
+            }}
+            disabled={isSending}
+            title="Add Event to Couple Calendar"
+          >
+            <CalendarPlus className="h-5 w-5 text-muted-foreground hover:text-primary" />
           </Button>
           <Input
             value={draft}
@@ -658,6 +731,31 @@ export default function MessagesPage() {
           </ScrollArea>
         </DialogContent>
       </Dialog>
+
+      {/* Chat-to-Calendar Event Modal */}
+      <EventEditorDialog
+        open={isCalendarDialogOpen}
+        onOpenChange={setIsCalendarDialogOpen}
+        initialDraft={calendarDraft}
+        onSaved={async (saved) => {
+          if (!user?.uid) return;
+          const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+          const whenStr = format(saved.startDate, 'EEE, MMM d · h:mm a');
+          const locStr = saved.location ? ` @ ${saved.location}` : '';
+          await addDoc(collection(db, 'messages'), {
+            senderUid: user.uid,
+            senderName: user.name || 'Schmoopie',
+            text: `📅 Added to Our Calendar: "${saved.title}" (${whenStr}${locStr})`,
+            imageUrl: null,
+            linkedMoment: null,
+            reactions: {},
+            readBy: [user.uid],
+            visibleTo,
+            coupleId: user.coupleId || null,
+            createdAt: serverTimestamp(),
+          }).catch(() => {});
+        }}
+      />
     </main>
   );
 }

@@ -17,7 +17,7 @@ import {
   deleteObject,
 } from 'firebase/storage';
 
-const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'rummy_series', 'rummy_games', 'couple_games', 'posts', 'albums'] as const;
+const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'rummy_series', 'rummy_games', 'couple_games', 'posts', 'albums', 'couple_events'] as const;
 const ALLOWED_COLLECTIONS = new Set<string>([...SHARED_COLLECTIONS, 'significant_dates']);
 
 function isTimestamp(value: unknown): value is Timestamp {

@@ -12,6 +12,7 @@ const SHARED_COLLECTIONS = [
   'couple_games',
   'posts',
   'albums',
+  'couple_events',
 ] as const;
 
 export interface MergeAccountsResult {

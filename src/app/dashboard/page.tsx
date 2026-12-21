@@ -1,57 +1,125 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useUser, type User } from '@/context/user-context';
+import { db, storage } from '@/lib/firebase';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  increment,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type Timestamp,
+} from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import {
+  differenceInCalendarDays,
+  format,
+  formatDistanceToNow,
+  startOfDay,
+} from 'date-fns';
 import {
   ArrowRight,
   CalendarDays,
-  Film,
+  CalendarPlus,
+  Camera,
   FolderHeart,
   Gamepad2,
   GlassWater,
   Heart,
-  ListTodo,
-  Plus,
+  History,
+  ImagePlus,
+  Loader2,
+  MapPin,
+  MessageSquare,
+  Send,
   Sparkles,
   Star,
+  Trash2,
+  Trophy,
   Utensils,
   Wine,
+  X,
 } from 'lucide-react';
-import { useUser, type User } from '@/context/user-context';
-import { db } from '@/lib/firebase';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import {
-  collection,
-  doc,
-  onSnapshot,
-  query,
-  where,
-  type Timestamp,
-} from 'firebase/firestore';
-import { format, differenceInCalendarDays } from 'date-fns';
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { useToast } from '@/hooks/use-toast';
+import { useErrorLogger } from '@/hooks/use-error-logger';
+import { DeskPhotoFrame, type DeskFramePhoto } from '@/components/dashboard/desk-photo-frame';
+import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
+import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
+import { trackEvent } from '@/lib/analytics';
+import { cn } from '@/lib/utils';
 
-interface Counts {
-  wines: number;
-  cocktails: number;
-  restaurants: number;
-  moviesToWatch: number;
-  todosOpen: number;
-  posts: number;
-  albums: number;
-  rummyPlayed: number;
-  rummyActiveScore: string | null;
-  coupleGamesPlayed: number;
-  coupleGamesActiveCount: number;
+const POST_TAGS = [
+  'Date Night',
+  'Travel',
+  'Foodie',
+  'Home',
+  'Game Night',
+  'Milestone',
+  'Funny',
+  'Throwback',
+] as const;
+
+const FEED_REACTIONS = [
+  { emoji: '❤️', label: 'Love' },
+  { emoji: '😂', label: 'Haha' },
+  { emoji: '🔥', label: 'Fire' },
+  { emoji: '🥂', label: 'Cheers' },
+  { emoji: '🥹', label: 'Aww' },
+];
+
+interface FeedPost {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  authorPhotoUrl?: string | null;
+  caption: string;
+  photoUrls: string[];
+  tag?: string | null;
+  location?: string | null;
+  albumId?: string | null;
+  albumTitle?: string | null;
+  reactions?: Record<string, string>;
+  commentCount?: number;
+  visibleTo: string[];
+  coupleId: string | null;
+  createdAt?: Timestamp;
+}
+
+interface FeedComment {
+  id: string;
+  authorUid: string;
+  authorName: string;
+  text: string;
+  createdAt?: Timestamp;
+}
+
+interface AlbumOption {
+  id: string;
+  title: string;
+  coverPhotoUrl?: string | null;
+  createdAtMs: number;
 }
 
 interface SignificantDateItem {
@@ -60,69 +128,233 @@ interface SignificantDateItem {
   date: Timestamp;
 }
 
-interface MomentPreview {
+type UnifiedFeedItem =
+  | {
+      kind: 'post';
+      id: string;
+      createdAtMs: number;
+      post: FeedPost;
+    }
+  | {
+      kind: 'moment';
+      id: string;
+      momentType: 'wine' | 'cocktail' | 'restaurant';
+      href: string;
+      title: string;
+      subtitle: string;
+      photoUrl?: string | null;
+      createdAtMs: number;
+      createdLabel: string;
+      ratings: Array<{ name: string; rating: number }>;
+      bothLoved: boolean;
+    }
+  | {
+      kind: 'game';
+      id: string;
+      gameLabel: string;
+      href: string;
+      summary: string;
+      winnerName?: string | null;
+      createdAtMs: number;
+    };
+
+interface RemembranceItem {
   id: string;
-  type: 'wine' | 'cocktail' | 'restaurant';
-  href: string;
+  badge: string;
   title: string;
   subtitle: string;
   photoUrl?: string | null;
-  createdAtMs: number;
-  createdLabel: string;
-  ratings: Array<{ name: string; rating: number }>;
-  bothLoved: boolean;
+  href: string;
+  dateLabel: string;
 }
 
-function getNextAnnualMilestone(dates: SignificantDateItem[]): {
-  title: string;
-  daysUntil: number;
-  dateLabel: string;
-} | null {
-  if (dates.length === 0) return null;
-  const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+function PostComments({
+  postId,
+  userUid,
+  userName,
+}: {
+  postId: string;
+  userUid: string;
+  userName: string;
+}) {
+  const [comments, setComments] = useState<FeedComment[]>([]);
+  const [draft, setDraft] = useState('');
+  const [isSending, setIsSending] = useState(false);
 
-  let best: { title: string; daysUntil: number; dateLabel: string } | null = null;
-  for (const item of dates) {
-    const raw = item.date?.toDate?.();
-    if (!raw) continue;
-    let nextOcc = new Date(today.getFullYear(), raw.getMonth(), raw.getDate());
-    if (nextOcc < startOfToday) {
-      nextOcc = new Date(today.getFullYear() + 1, raw.getMonth(), raw.getDate());
+  useEffect(() => {
+    let cancelled = false;
+    let activeUnsub: (() => void) | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const subscribe = (attempt: number) => {
+      if (cancelled) return;
+      activeUnsub = onSnapshot(
+        collection(db, 'posts', postId, 'comments'),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as FeedComment))
+            .sort(
+              (a, b) =>
+                (a.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER) -
+                (b.createdAt?.toMillis?.() ?? Number.MAX_SAFE_INTEGER)
+            );
+          setComments(list);
+        },
+        () => {
+          if (!cancelled && attempt < 3) {
+            retryTimer = setTimeout(() => subscribe(attempt + 1), 600 * (attempt + 1));
+          }
+        }
+      );
+    };
+
+    subscribe(0);
+    return () => {
+      cancelled = true;
+      if (retryTimer) clearTimeout(retryTimer);
+      if (activeUnsub) activeUnsub();
+    };
+  }, [postId]);
+
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const text = draft.trim();
+    if (!text) return;
+    setIsSending(true);
+    try {
+      await addDoc(collection(db, 'posts', postId, 'comments'), {
+        authorUid: userUid,
+        authorName: userName,
+        text,
+        createdAt: serverTimestamp(),
+      });
+      await updateDoc(doc(db, 'posts', postId), { commentCount: increment(1) }).catch(() => {});
+      setDraft('');
+    } finally {
+      setIsSending(false);
     }
-    const days = differenceInCalendarDays(nextOcc, startOfToday);
-    if (!best || days < best.daysUntil) {
-      best = {
-        title: item.title,
-        daysUntil: days,
-        dateLabel: format(nextOcc, 'MMM d'),
-      };
+  };
+
+  const handleDeleteComment = async (commentId: string) => {
+    try {
+      await deleteDoc(doc(db, 'posts', postId, 'comments', commentId));
+      await updateDoc(doc(db, 'posts', postId), { commentCount: increment(-1) }).catch(() => {});
+    } catch {
+      // ignore
+    }
+  };
+
+  return (
+    <div className="border-t border-border/60 pt-3 space-y-3">
+      {comments.length > 0 && (
+        <div className="space-y-2">
+          {comments.map((c) => (
+            <div
+              key={c.id}
+              className="group flex items-start justify-between gap-2 rounded-xl bg-muted/35 px-3 py-2 text-xs"
+            >
+              <div className="min-w-0">
+                <span className="font-semibold text-foreground">{c.authorName}</span>{' '}
+                <span className="text-foreground/90 whitespace-pre-wrap break-words">{c.text}</span>
+                {c.createdAt?.toDate && (
+                  <p className="text-[10px] text-muted-foreground mt-0.5">
+                    {formatDistanceToNow(c.createdAt.toDate(), { addSuffix: true })}
+                  </p>
+                )}
+              </div>
+              {c.authorUid === userUid && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteComment(c.id)}
+                  className="text-muted-foreground/60 hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
+                  title="Delete comment"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={handleAddComment} className="flex items-center gap-2">
+        <Input
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          placeholder="Write a comment..."
+          className="h-9 rounded-full text-xs bg-background/60"
+          disabled={isSending}
+        />
+        <Button
+          type="submit"
+          size="icon"
+          variant="ghost"
+          className="h-9 w-9 rounded-full shrink-0 text-primary"
+          disabled={isSending || !draft.trim()}
+        >
+          {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+        </Button>
+      </form>
+    </div>
+  );
+}
+
+function getRemembranceBadge(createdAtMs: number, now: Date): string | null {
+  if (!createdAtMs) return null;
+  const d = new Date(createdAtMs);
+  const diffDays = differenceInCalendarDays(startOfDay(now), startOfDay(d));
+  if (diffDays < 25) return null;
+
+  // Check annual anniversaries (+/- 4 days window)
+  const yearsAgo = now.getFullYear() - d.getFullYear();
+  if (yearsAgo >= 1) {
+    const annivThisYear = new Date(now.getFullYear(), d.getMonth(), d.getDate());
+    const dist = Math.abs(differenceInCalendarDays(startOfDay(now), startOfDay(annivThisYear)));
+    if (dist <= 4) {
+      return yearsAgo === 1 ? '1 Year Ago Today' : `${yearsAgo} Years Ago`;
     }
   }
-  return best;
+
+  // 6 months ago (+/- 4 days)
+  if (diffDays >= 176 && diffDays <= 188) return '6 Months Ago';
+  // 1 month ago (+/- 2 days)
+  if (diffDays >= 28 && diffDays <= 32) return '1 Month Ago';
+
+  return null;
 }
 
-export default function DashboardPage() {
-  const { user } = useUser();
-  const [partner, setPartner] = useState<User | null>(null);
+export default function DashboardHomeFeedPage() {
+  const { user, isLoading: isUserLoading } = useUser();
+  const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
-  const [counts, setCounts] = useState<Counts>({
-    wines: 0,
-    cocktails: 0,
-    restaurants: 0,
-    moviesToWatch: 0,
-    todosOpen: 0,
-    posts: 0,
-    albums: 0,
-    rummyPlayed: 0,
-    rummyActiveScore: null,
-    coupleGamesPlayed: 0,
-    coupleGamesActiveCount: 0,
-  });
-  const [wineMoments, setWineMoments] = useState<MomentPreview[]>([]);
-  const [cocktailMoments, setCocktailMoments] = useState<MomentPreview[]>([]);
-  const [restaurantMoments, setRestaurantMoments] = useState<MomentPreview[]>([]);
-  const [dates, setDates] = useState<SignificantDateItem[]>([]);
+  const [partner, setPartner] = useState<User | null>(null);
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [albums, setAlbums] = useState<AlbumOption[]>([]);
+  const [wineItems, setWineItems] = useState<Extract<UnifiedFeedItem, { kind: 'moment' }>[]>([]);
+  const [cocktailItems, setCocktailItems] = useState<Extract<UnifiedFeedItem, { kind: 'moment' }>[]>([]);
+  const [restaurantItems, setRestaurantItems] = useState<Extract<UnifiedFeedItem, { kind: 'moment' }>[]>([]);
+  const [gameItems, setGameItems] = useState<Extract<UnifiedFeedItem, { kind: 'game' }>[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CoupleEvent[]>([]);
+  const [significantDates, setSignificantDates] = useState<SignificantDateItem[]>([]);
+  const [isLoadingFeed, setIsLoadingFeed] = useState(true);
+
+  const [feedFilter, setFeedFilter] = useState<'all' | 'posts' | 'tastes' | 'games'>('all');
+  const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
+
+  // Composer state
+  const [caption, setCaption] = useState('');
+  const [selectedTag, setSelectedTag] = useState<string>('');
+  const [location, setLocation] = useState('');
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string>('NONE');
+  const [photoFiles, setPhotoFiles] = useState<File[]>([]);
+  const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [isPosting, setIsPosting] = useState(false);
+  const [showComposerExtras, setShowComposerExtras] = useState(false);
+
+  // Lightbox state
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user?.partnerUid) {
@@ -132,11 +364,7 @@ export default function DashboardPage() {
     const unsub = onSnapshot(
       doc(db, 'users', user.partnerUid),
       (snap) => {
-        if (snap.exists()) {
-          setPartner({ uid: snap.id, ...snap.data() } as User);
-        } else {
-          setPartner(null);
-        }
+        setPartner(snap.exists() ? ({ uid: snap.id, ...snap.data() } as User) : null);
       },
       () => setPartner(null)
     );
@@ -144,41 +372,74 @@ export default function DashboardPage() {
   }, [user?.partnerUid]);
 
   useEffect(() => {
-    if (!user?.uid) return;
+    if (isUserLoading || !user?.uid) {
+      if (!isUserLoading) setIsLoadingFeed(false);
+      return;
+    }
+
     const unsubs: (() => void)[] = [];
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'posts'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as FeedPost))
+            .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
+          setPosts(list);
+          setIsLoadingFeed(false);
+        },
+        () => setIsLoadingFeed(false)
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'albums'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          setAlbums(
+            snap.docs.map((d) => ({
+              id: d.id,
+              title: String(d.data().title || 'Untitled Album'),
+              coverPhotoUrl: d.data().coverPhotoUrl || null,
+              createdAtMs: d.data().createdAt?.toMillis?.() ?? 0,
+            }))
+          );
+        },
+        () => {}
+      )
+    );
 
     unsubs.push(
       onSnapshot(
         query(collection(db, 'wines'), where('visibleTo', 'array-contains', user.uid)),
         (snap) => {
-          setCounts((prev) => ({ ...prev, wines: snap.size }));
-          const list: MomentPreview[] = snap.docs.map((d) => {
-            const data = d.data();
-            const summary = data.ratingsSummary
-              ? (Object.values(data.ratingsSummary) as Array<{ name: string; rating: number }>)
-              : [];
-            const bothLoved = summary.length >= 2 && summary.every((r) => r.rating >= 4.5);
-            const createdDate = data.createdAt?.toDate?.();
-            const rawWineName = String(data.wineName || 'Untitled Wine');
-            const rawVintage = data.vintage ? String(data.vintage) : '';
-            const displayWineTitle =
-              rawVintage && !rawWineName.includes(rawVintage)
-                ? `${rawWineName} ${rawVintage}`
-                : rawWineName;
-            return {
-              id: d.id,
-              type: 'wine',
-              href: `/dashboard/wines/${d.id}`,
-              title: displayWineTitle,
-              subtitle: data.winery || 'Wine Cellar',
-              photoUrl: data.photoUrl || null,
-              createdAtMs: data.createdAt?.toMillis?.() ?? 0,
-              createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
-              ratings: summary,
-              bothLoved,
-            };
-          });
-          setWineMoments(list);
+          setWineItems(
+            snap.docs.map((d) => {
+              const data = d.data();
+              const summary = data.ratingsSummary
+                ? (Object.values(data.ratingsSummary) as Array<{ name: string; rating: number }>)
+                : [];
+              const rawName = String(data.wineName || 'Untitled Wine');
+              const rawVintage = data.vintage ? String(data.vintage) : '';
+              const displayTitle =
+                rawVintage && !rawName.includes(rawVintage) ? `${rawName} ${rawVintage}` : rawName;
+              const createdDate = data.createdAt?.toDate?.();
+              return {
+                kind: 'moment',
+                id: `wine-${d.id}`,
+                momentType: 'wine',
+                href: `/dashboard/wines/${d.id}`,
+                title: displayTitle,
+                subtitle: data.winery || 'Wine Cellar',
+                photoUrl: data.photoUrl || null,
+                createdAtMs: data.createdAt?.toMillis?.() ?? 0,
+                createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
+                ratings: summary,
+                bothLoved: summary.length >= 2 && summary.every((r) => r.rating >= 4.5),
+              };
+            })
+          );
         },
         () => {}
       )
@@ -188,28 +449,29 @@ export default function DashboardPage() {
       onSnapshot(
         query(collection(db, 'cocktails'), where('visibleTo', 'array-contains', user.uid)),
         (snap) => {
-          setCounts((prev) => ({ ...prev, cocktails: snap.size }));
-          const list: MomentPreview[] = snap.docs.map((d) => {
-            const data = d.data();
-            const summary = data.ratingsSummary
-              ? (Object.values(data.ratingsSummary) as Array<{ name: string; rating: number }>)
-              : [];
-            const bothLoved = summary.length >= 2 && summary.every((r) => r.rating >= 4.5);
-            const createdDate = data.createdAt?.toDate?.();
-            return {
-              id: d.id,
-              type: 'cocktail',
-              href: `/dashboard/cocktails/${d.id}`,
-              title: data.cocktailName || 'Untitled Cocktail',
-              subtitle: [data.venueName, data.locationCity].filter(Boolean).join(' · ') || 'Cocktail Log',
-              photoUrl: data.photoUrl || null,
-              createdAtMs: data.createdAt?.toMillis?.() ?? 0,
-              createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
-              ratings: summary,
-              bothLoved,
-            };
-          });
-          setCocktailMoments(list);
+          setCocktailItems(
+            snap.docs.map((d) => {
+              const data = d.data();
+              const summary = data.ratingsSummary
+                ? (Object.values(data.ratingsSummary) as Array<{ name: string; rating: number }>)
+                : [];
+              const createdDate = data.createdAt?.toDate?.();
+              return {
+                kind: 'moment',
+                id: `cocktail-${d.id}`,
+                momentType: 'cocktail',
+                href: `/dashboard/cocktails/${d.id}`,
+                title: data.cocktailName || 'Untitled Cocktail',
+                subtitle:
+                  [data.venueName, data.locationCity].filter(Boolean).join(' · ') || 'Cocktail Log',
+                photoUrl: data.photoUrl || null,
+                createdAtMs: data.createdAt?.toMillis?.() ?? 0,
+                createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
+                ratings: summary,
+                bothLoved: summary.length >= 2 && summary.every((r) => r.rating >= 4.5),
+              };
+            })
+          );
         },
         () => {}
       )
@@ -219,72 +481,31 @@ export default function DashboardPage() {
       onSnapshot(
         query(collection(db, 'restaurants'), where('visibleTo', 'array-contains', user.uid)),
         (snap) => {
-          setCounts((prev) => ({ ...prev, restaurants: snap.size }));
-          const list: MomentPreview[] = snap.docs.map((d) => {
-            const data = d.data();
-            const reviews = data.reviews
-              ? (Object.values(data.reviews) as Array<{ userName: string; rating: number }>).map(
-                  (r) => ({ name: r.userName, rating: r.rating })
-                )
-              : [];
-            const bothLoved = reviews.length >= 2 && reviews.every((r) => r.rating >= 4.5);
-            const createdDate = data.createdAt?.toDate?.();
-            return {
-              id: d.id,
-              type: 'restaurant',
-              href: `/dashboard/food/${d.id}`,
-              title: data.venueName || 'Untitled Restaurant',
-              subtitle:
-                [data.locationCity, data.locationState].filter(Boolean).join(', ') || 'Restaurant Log',
-              photoUrl: data.photoUrl || null,
-              createdAtMs: data.createdAt?.toMillis?.() ?? 0,
-              createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
-              ratings: reviews,
-              bothLoved,
-            };
-          });
-          setRestaurantMoments(list);
-        },
-        () => {}
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'movies'), where('visibleTo', 'array-contains', user.uid)),
-        (snap) => {
-          const toWatch = snap.docs.filter((d) => !d.data().watched).length;
-          setCounts((prev) => ({ ...prev, moviesToWatch: toWatch }));
-        },
-        () => {}
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'todos'), where('visibleTo', 'array-contains', user.uid)),
-        (snap) => {
-          const open = snap.docs.filter((d) => !d.data().completed).length;
-          setCounts((prev) => ({ ...prev, todosOpen: open }));
-        },
-        () => {}
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'rummy_games'), where('visibleTo', 'array-contains', user.uid)),
-        (snap) => {
-          const docs = snap.docs.map((d) => d.data());
-          const active = docs.find((g) => g.status === 'active');
-          const completedCount = docs.filter((g) => g.status === 'completed').length;
-          setCounts((prev) => ({
-            ...prev,
-            rummyPlayed: completedCount,
-            rummyActiveScore: active
-              ? `${active.player1Total ?? 0}–${active.player2Total ?? 0}`
-              : null,
-          }));
+          setRestaurantItems(
+            snap.docs.map((d) => {
+              const data = d.data();
+              const reviews = data.reviews
+                ? (Object.values(data.reviews) as Array<{ userName: string; rating: number }>).map(
+                    (r) => ({ name: r.userName, rating: r.rating })
+                  )
+                : [];
+              const createdDate = data.createdAt?.toDate?.();
+              return {
+                kind: 'moment',
+                id: `restaurant-${d.id}`,
+                momentType: 'restaurant',
+                href: `/dashboard/food/${d.id}`,
+                title: data.venueName || 'Untitled Restaurant',
+                subtitle:
+                  [data.locationCity, data.locationState].filter(Boolean).join(', ') || 'Restaurant',
+                photoUrl: data.photoUrl || null,
+                createdAtMs: data.createdAt?.toMillis?.() ?? 0,
+                createdLabel: createdDate ? format(createdDate, 'MMM d, yyyy') : '',
+                ratings: reviews,
+                bothLoved: reviews.length >= 2 && reviews.every((r) => r.rating >= 4.5),
+              };
+            })
+          );
         },
         () => {}
       )
@@ -294,14 +515,20 @@ export default function DashboardPage() {
       onSnapshot(
         query(collection(db, 'couple_games'), where('visibleTo', 'array-contains', user.uid)),
         (snap) => {
-          const docs = snap.docs.map((d) => d.data());
-          const completedCount = docs.filter((g) => g.status === 'completed').length;
-          const activeCount = docs.filter((g) => g.status === 'active').length;
-          setCounts((prev) => ({
-            ...prev,
-            coupleGamesPlayed: completedCount,
-            coupleGamesActiveCount: activeCount,
-          }));
+          const completed = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as Record<string, any>))
+            .filter((g) => g.status === 'completed')
+            .map((g) => ({
+              kind: 'game' as const,
+              id: `cgame-${g.id}`,
+              gameLabel: g.customGameName || String(g.gameType || 'Game Night').toUpperCase(),
+              href: `/dashboard/games/${g.gameType || 'match'}`,
+              summary: `${g.player1Name || 'Player 1'} ${g.player1Total ?? 0} – ${g.player2Total ?? 0} ${g.player2Name || 'Player 2'}`,
+              winnerName: g.winnerName || null,
+              createdAtMs:
+                g.completedAt?.toMillis?.() ?? g.updatedAt?.toMillis?.() ?? g.createdAt?.toMillis?.() ?? 0,
+            }));
+          setGameItems(completed);
         },
         () => {}
       )
@@ -309,19 +536,12 @@ export default function DashboardPage() {
 
     unsubs.push(
       onSnapshot(
-        query(collection(db, 'posts'), where('visibleTo', 'array-contains', user.uid)),
+        query(collection(db, 'couple_events'), where('visibleTo', 'array-contains', user.uid)),
         (snap) => {
-          setCounts((prev) => ({ ...prev, posts: snap.size }));
-        },
-        () => {}
-      )
-    );
-
-    unsubs.push(
-      onSnapshot(
-        query(collection(db, 'albums'), where('visibleTo', 'array-contains', user.uid)),
-        (snap) => {
-          setCounts((prev) => ({ ...prev, albums: snap.size }));
+          const list = snap.docs
+            .map((d) => ({ id: d.id, ...d.data() } as CoupleEvent))
+            .sort((a, b) => (a.startAt?.toMillis?.() ?? 0) - (b.startAt?.toMillis?.() ?? 0));
+          setCalendarEvents(list);
         },
         () => {}
       )
@@ -332,400 +552,1004 @@ export default function DashboardPage() {
         onSnapshot(
           query(collection(db, 'significant_dates'), where('coupleId', '==', user.coupleId)),
           (snap) => {
-            const list = snap.docs
-              .map((d) => ({ id: d.id, ...d.data() } as SignificantDateItem))
-              .filter((d) => d.date && typeof d.date.toDate === 'function');
-            list.sort((a, b) => a.date.toMillis() - b.date.toMillis());
-            setDates(list);
+            setSignificantDates(
+              snap.docs
+                .map((d) => ({ id: d.id, ...d.data() } as SignificantDateItem))
+                .filter((m) => m.date && typeof m.date.toDate === 'function')
+            );
           },
-          () => setDates([])
+          () => setSignificantDates([])
         )
       );
     } else {
-      setDates([]);
+      setSignificantDates([]);
     }
 
     return () => unsubs.forEach((u) => u());
-  }, [user?.uid, user?.coupleId]);
+  }, [user?.uid, user?.coupleId, isUserLoading]);
 
-  const recentMoments = useMemo(() => {
-    return [...wineMoments, ...cocktailMoments, ...restaurantMoments]
-      .sort((a, b) => b.createdAtMs - a.createdAtMs)
-      .slice(0, 6);
-  }, [wineMoments, cocktailMoments, restaurantMoments]);
+  // Gather all collected photos for the Desktop Digital Picture Frame
+  const deskPhotos = useMemo<DeskFramePhoto[]>(() => {
+    const out: DeskFramePhoto[] = [];
+    const seenUrls = new Set<string>();
 
-  const nextMilestone = useMemo(() => getNextAnnualMilestone(dates), [dates]);
+    const pushPhoto = (item: DeskFramePhoto) => {
+      if (!item.url || seenUrls.has(item.url)) return;
+      seenUrls.add(item.url);
+      out.push(item);
+    };
+
+    for (const p of posts) {
+      for (let i = 0; i < (p.photoUrls || []).length; i++) {
+        pushPhoto({
+          id: `post-${p.id}-${i}`,
+          url: p.photoUrls[i],
+          title: p.caption ? p.caption.slice(0, 60) : p.tag || 'Shared Moment',
+          subtitle: p.location || p.authorName,
+          dateLabel: p.createdAt?.toDate ? format(p.createdAt.toDate(), 'MMM d, yyyy') : '',
+          href: p.albumId ? `/dashboard/albums/${p.albumId}` : undefined,
+        });
+      }
+    }
+
+    for (const a of albums) {
+      if (a.coverPhotoUrl) {
+        pushPhoto({
+          id: `album-${a.id}`,
+          url: a.coverPhotoUrl,
+          title: a.title,
+          subtitle: 'Photo Album',
+          href: `/dashboard/albums/${a.id}`,
+        });
+      }
+    }
+
+    for (const m of [...restaurantItems, ...wineItems, ...cocktailItems]) {
+      if (m.photoUrl) {
+        pushPhoto({
+          id: m.id,
+          url: m.photoUrl,
+          title: m.title,
+          subtitle: m.subtitle,
+          dateLabel: m.createdLabel,
+          href: m.href,
+        });
+      }
+    }
+
+    return out;
+  }, [posts, albums, restaurantItems, wineItems, cocktailItems]);
+
+  // Build upcoming calendar events + anniversaries combined
+  const upcomingItems = useMemo(() => {
+    const todayStart = startOfDay(new Date());
+    const now = new Date();
+    const list: Array<{
+      id: string;
+      title: string;
+      date: Date;
+      daysUntil: number;
+      subtitle: string;
+      isMilestone: boolean;
+      emoji: string;
+    }> = [];
+
+    for (const ev of calendarEvents) {
+      const d = ev.startAt?.toDate?.();
+      if (!d || d < todayStart) continue;
+      const meta = EVENT_CATEGORY_META[ev.category] || EVENT_CATEGORY_META.date_night;
+      list.push({
+        id: `ev-${ev.id}`,
+        title: ev.title,
+        date: d,
+        daysUntil: differenceInCalendarDays(startOfDay(d), todayStart),
+        subtitle: [ev.allDay ? 'All day' : format(d, 'h:mm a'), ev.location].filter(Boolean).join(' · '),
+        isMilestone: false,
+        emoji: meta.emoji,
+      });
+    }
+
+    for (const m of significantDates) {
+      const raw = m.date.toDate();
+      let next = new Date(now.getFullYear(), raw.getMonth(), raw.getDate());
+      if (next < todayStart) {
+        next = new Date(now.getFullYear() + 1, raw.getMonth(), raw.getDate());
+      }
+      const years = next.getFullYear() - raw.getFullYear();
+      list.push({
+        id: `ms-${m.id}`,
+        title: m.title,
+        date: next,
+        daysUntil: differenceInCalendarDays(next, todayStart),
+        subtitle: years > 0 ? `Year ${years} milestone` : 'Milestone',
+        isMilestone: true,
+        emoji: '🥂',
+      });
+    }
+
+    return list.sort((a, b) => a.daysUntil - b.daysUntil).slice(0, 4);
+  }, [calendarEvents, significantDates]);
+
+  // Build "On This Day / Remember When..." remembrances
+  const remembrances = useMemo<RemembranceItem[]>(() => {
+    const now = new Date();
+    const matched: RemembranceItem[] = [];
+
+    for (const p of posts) {
+      const ms = p.createdAt?.toMillis?.() ?? 0;
+      const badge = getRemembranceBadge(ms, now);
+      if (badge) {
+        matched.push({
+          id: `rem-post-${p.id}`,
+          badge,
+          title: p.caption || p.tag || 'A favorite moment together',
+          subtitle: [p.location, p.authorName].filter(Boolean).join(' · '),
+          photoUrl: p.photoUrls?.[0] || null,
+          href: p.albumId ? `/dashboard/albums/${p.albumId}` : '/dashboard',
+          dateLabel: format(new Date(ms), 'MMM d, yyyy'),
+        });
+      }
+    }
+
+    for (const m of [...wineItems, ...cocktailItems, ...restaurantItems]) {
+      const badge = getRemembranceBadge(m.createdAtMs, now);
+      if (badge) {
+        matched.push({
+          id: `rem-${m.id}`,
+          badge,
+          title: m.title,
+          subtitle: m.subtitle,
+          photoUrl: m.photoUrl,
+          href: m.href,
+          dateLabel: m.createdLabel,
+        });
+      }
+    }
+
+    // If no exact anniversary match today, show a warm Flashback memory if anything is > 7 days old
+    if (matched.length === 0) {
+      const older = [...wineItems, ...cocktailItems, ...restaurantItems]
+        .filter((m) => m.photoUrl && m.createdAtMs > 0 && Date.now() - m.createdAtMs > 7 * 86400_000)
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      if (older.length > 0) {
+        const pick = older[new Date().getDate() % older.length];
+        matched.push({
+          id: `flashback-${pick.id}`,
+          badge: 'Memory Flashback',
+          title: pick.title,
+          subtitle: pick.subtitle,
+          photoUrl: pick.photoUrl,
+          href: pick.href,
+          dateLabel: pick.createdLabel,
+        });
+      }
+    }
+
+    return matched.slice(0, 3);
+  }, [posts, wineItems, cocktailItems, restaurantItems]);
+
+  // Unified chronological timeline
+  const unifiedFeed = useMemo<UnifiedFeedItem[]>(() => {
+    const postItems: UnifiedFeedItem[] = posts.map((post) => ({
+      kind: 'post',
+      id: `post-${post.id}`,
+      createdAtMs: post.createdAt?.toMillis?.() ?? Date.now(),
+      post,
+    }));
+
+    const tasteItems: UnifiedFeedItem[] = [...wineItems, ...cocktailItems, ...restaurantItems];
+
+    let combined: UnifiedFeedItem[];
+    if (feedFilter === 'posts') combined = postItems;
+    else if (feedFilter === 'tastes') combined = tasteItems;
+    else if (feedFilter === 'games') combined = gameItems;
+    else combined = [...postItems, ...tasteItems, ...gameItems];
+
+    return combined.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, 40);
+  }, [posts, wineItems, cocktailItems, restaurantItems, gameItems, feedFilter]);
+
+  const handleSelectPhotos = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []).slice(0, 6 - photoFiles.length);
+    if (files.length === 0) return;
+
+    setPhotoFiles((prev) => [...prev, ...files]);
+    files.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => setPhotoPreviews((prev) => [...prev, reader.result as string]);
+      reader.readAsDataURL(file);
+    });
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const removeSelectedPhoto = (idx: number) => {
+    setPhotoFiles((prev) => prev.filter((_, i) => i !== idx));
+    setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handlePublishPost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.uid) return;
+    const trimmedCaption = caption.trim();
+    if (!trimmedCaption && photoFiles.length === 0) {
+      toast({ variant: 'destructive', title: 'Write something or add a photo first.' });
+      return;
+    }
+
+    setIsPosting(true);
+    try {
+      const uploadedUrls: string[] = [];
+      for (const file of photoFiles) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const ref = storageRef(
+          storage,
+          `posts/${user.uid}/${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safeName}`
+        );
+        await uploadBytes(ref, file);
+        uploadedUrls.push(await getDownloadURL(ref));
+      }
+
+      const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+      const chosenAlbum =
+        selectedAlbumId !== 'NONE' ? albums.find((a) => a.id === selectedAlbumId) : null;
+
+      await addDoc(collection(db, 'posts'), {
+        authorUid: user.uid,
+        authorName: user.name || 'Schmoopie',
+        authorPhotoUrl: user.profilePictureUrl || null,
+        caption: trimmedCaption,
+        photoUrls: uploadedUrls,
+        tag: selectedTag || null,
+        location: location.trim() || null,
+        albumId: chosenAlbum?.id || null,
+        albumTitle: chosenAlbum?.title || null,
+        reactions: {},
+        commentCount: 0,
+        visibleTo,
+        coupleId: user.coupleId || null,
+        createdAt: serverTimestamp(),
+      });
+
+      if (chosenAlbum && uploadedUrls.length > 0) {
+        for (const url of uploadedUrls) {
+          await addDoc(collection(db, 'albums', chosenAlbum.id, 'photos'), {
+            url,
+            caption: trimmedCaption || null,
+            uploadedByUid: user.uid,
+            uploadedByName: user.name || 'Schmoopie',
+            createdAt: serverTimestamp(),
+          });
+        }
+        await updateDoc(doc(db, 'albums', chosenAlbum.id), {
+          photoCount: increment(uploadedUrls.length),
+          ...(!chosenAlbum.coverPhotoUrl ? { coverPhotoUrl: uploadedUrls[0] } : {}),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {});
+      }
+
+      trackEvent('moment_posted', { photo_count: uploadedUrls.length });
+
+      setCaption('');
+      setSelectedTag('');
+      setLocation('');
+      setSelectedAlbumId('NONE');
+      setPhotoFiles([]);
+      setPhotoPreviews([]);
+      setShowComposerExtras(false);
+      toast({
+        title: 'Moment Posted!',
+        description: chosenAlbum
+          ? `Shared to your feed and added to "${chosenAlbum.title}".`
+          : 'Live on your shared home feed.',
+      });
+    } catch (err) {
+      logAndToastError(err, 'publishFeedPost', { title: 'Could not publish post' });
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
+  const handleToggleReaction = async (post: FeedPost, emoji: string) => {
+    if (!user?.uid) return;
+    const current = post.reactions?.[user.uid];
+    const nextReactions = { ...(post.reactions || {}) };
+    if (current === emoji) {
+      delete nextReactions[user.uid];
+    } else {
+      nextReactions[user.uid] = emoji;
+    }
+    try {
+      await updateDoc(doc(db, 'posts', post.id), { reactions: nextReactions });
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDeletePost = async (postId: string) => {
+    try {
+      await deleteDoc(doc(db, 'posts', postId));
+      toast({ title: 'Post deleted' });
+    } catch (err) {
+      logAndToastError(err, 'deleteFeedPost', { title: 'Could not delete post' });
+    }
+  };
 
   const trimmedName = user?.name?.trim() || '';
   const firstName =
-    trimmedName && !/^[\d\s()+-]+$/.test(trimmedName)
-      ? trimmedName.split(/\s+/)[0]
-      : 'there';
+    trimmedName && !/^[\d\s()+-]+$/.test(trimmedName) ? trimmedName.split(/\s+/)[0] : 'there';
   const partnerFirstName = partner?.name?.trim()?.split(/\s+/)[0] || null;
-
   const userInitial = (trimmedName || user?.email || user?.phoneNumber || '?').charAt(0).toUpperCase();
   const partnerInitial = (partner?.name || partner?.email || '?').charAt(0).toUpperCase();
 
-  const totalGamesPlayed = counts.rummyPlayed + counts.coupleGamesPlayed;
-  const activeGamesCount = (counts.rummyActiveScore ? 1 : 0) + counts.coupleGamesActiveCount;
-  const gamesStat = counts.rummyActiveScore
-    ? `Live · ${counts.rummyActiveScore}`
-    : activeGamesCount > 0
-      ? `${activeGamesCount} live`
-      : totalGamesPlayed > 0
-        ? `${totalGamesPlayed} ${totalGamesPlayed === 1 ? 'game' : 'games'}`
-        : '6 games';
-
-  const bentoTiles = [
-    {
-      href: '/dashboard/feed',
-      icon: Sparkles,
-      title: 'Moments Feed',
-      stat: `${counts.posts} ${counts.posts === 1 ? 'post' : 'posts'}`,
-      description: 'Photos, updates & reactions',
-    },
-    {
-      href: '/dashboard/albums',
-      icon: FolderHeart,
-      title: 'Photo Albums',
-      stat: `${counts.albums} ${counts.albums === 1 ? 'album' : 'albums'}`,
-      description: 'Curated shared galleries',
-    },
-    {
-      href: '/dashboard/games',
-      icon: Gamepad2,
-      title: 'Games',
-      stat: gamesStat,
-      description: 'Gin Rummy, Cribbage, Yahtzee & more',
-    },
-    {
-      href: '/dashboard/wines',
-      addHref: '/dashboard/wines/add',
-      icon: Wine,
-      title: 'Wine Cellar',
-      stat: `${counts.wines} ${counts.wines === 1 ? 'bottle' : 'bottles'}`,
-      description: 'Bottles & tasting notes',
-    },
-    {
-      href: '/dashboard/cocktails',
-      addHref: '/dashboard/cocktails/add',
-      icon: GlassWater,
-      title: 'Cocktails',
-      stat: `${counts.cocktails} ${counts.cocktails === 1 ? 'drink' : 'drinks'}`,
-      description: 'Craft pours & bars',
-    },
-    {
-      href: '/dashboard/food',
-      addHref: '/dashboard/food/add',
-      icon: Utensils,
-      title: 'Restaurants',
-      stat: `${counts.restaurants} ${counts.restaurants === 1 ? 'spot' : 'spots'}`,
-      description: 'Venues & standout dishes',
-    },
-    {
-      href: '/dashboard/movies',
-      icon: Film,
-      title: 'Movie Night',
-      stat: `${counts.moviesToWatch} to watch`,
-      description: 'Watchlist & showtimes',
-    },
-    {
-      href: '/dashboard/todos',
-      icon: ListTodo,
-      title: 'Shared To-Dos',
-      stat: `${counts.todosOpen} open`,
-      description: 'Goals & date ideas',
-    },
-  ];
-
-  const totalCataloged = counts.wines + counts.cocktails + counts.restaurants + counts.posts;
-
   return (
-    <main className="flex-1 p-4 md:p-8 space-y-6 md:space-y-8 max-w-7xl w-full mx-auto">
-      {/* Spatial Bento Couple Hero */}
-      <section className="schmoopie-glass relative overflow-hidden rounded-3xl p-5 md:p-7">
-        <div
-          className="pointer-events-none absolute -top-24 right-10 h-56 w-56 rounded-full bg-primary/20 blur-3xl"
-          aria-hidden="true"
-        />
-        <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4 min-w-0">
-            {/* Overlapping couple avatar rings */}
-            <div className="flex items-center shrink-0">
-              <Avatar className="h-14 w-14 md:h-16 md:w-16 ring-2 ring-primary/60 shadow-lg">
-                <AvatarImage src={user?.profilePictureUrl ?? undefined} alt={firstName} />
-                <AvatarFallback className="text-lg font-bold bg-primary/20 text-primary">
-                  {userInitial}
-                </AvatarFallback>
-              </Avatar>
-              {partner ? (
-                <Avatar className="-ml-4 h-14 w-14 md:h-16 md:w-16 ring-2 ring-accent/70 shadow-lg">
-                  <AvatarImage src={partner.profilePictureUrl ?? undefined} alt={partner.name || 'Partner'} />
-                  <AvatarFallback className="text-lg font-bold bg-accent/25 text-foreground">
-                    {partnerInitial}
+    <main className="flex-1 p-4 md:p-6 lg:p-8 max-w-7xl w-full mx-auto">
+      <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_320px] items-start">
+        {/* CENTER COLUMN: Living Moments Feed */}
+        <div className="space-y-6 min-w-0 max-w-2xl xl:max-w-none w-full mx-auto">
+          {/* Intimate Couple Header Strip */}
+          <section className="schmoopie-glass rounded-3xl px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="flex items-center shrink-0">
+                <Avatar className="h-12 w-12 ring-2 ring-primary/60 shadow-md">
+                  <AvatarImage src={user?.profilePictureUrl ?? undefined} alt={firstName} />
+                  <AvatarFallback className="font-bold bg-primary/20 text-primary">
+                    {userInitial}
                   </AvatarFallback>
                 </Avatar>
-              ) : (
-                <Link
-                  href="/dashboard/account"
-                  title="Invite your partner"
-                  className="-ml-4 flex h-14 w-14 md:h-16 md:w-16 items-center justify-center rounded-full border-2 border-dashed border-primary/50 bg-background/60 text-primary transition hover:border-primary hover:bg-primary/10"
-                >
-                  <Heart className="h-5 w-5" />
-                </Link>
-              )}
-            </div>
-
-            <div className="space-y-1.5 min-w-0">
-              <h1 className="font-headline text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight truncate">
-                Welcome back, {firstName}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2">
-                {partnerFirstName ? (
-                  <Link href="/dashboard/account">
-                    <Badge
-                      variant="secondary"
-                      className="rounded-full px-3 py-0.5 text-xs font-medium bg-secondary/80 hover:bg-secondary"
-                    >
-                      <Heart className="h-3 w-3 mr-1.5 fill-primary text-primary" />
-                      {firstName} &amp; {partnerFirstName}
-                    </Badge>
-                  </Link>
+                {partner ? (
+                  <Avatar className="-ml-3.5 h-12 w-12 ring-2 ring-accent/70 shadow-md">
+                    <AvatarImage src={partner.profilePictureUrl ?? undefined} alt={partner.name || 'Partner'} />
+                    <AvatarFallback className="font-bold bg-accent/25 text-foreground">
+                      {partnerInitial}
+                    </AvatarFallback>
+                  </Avatar>
                 ) : (
-                  <Link href="/dashboard/account">
-                    <Badge
-                      variant="outline"
-                      className="rounded-full px-3 py-0.5 text-xs font-medium border-primary/40 text-primary hover:bg-primary/10"
-                    >
-                      <Heart className="h-3 w-3 mr-1.5" />
-                      Invite Your Partner
-                    </Badge>
-                  </Link>
-                )}
-
-                {nextMilestone && (
-                  <Link href="/dashboard/account">
-                    <Badge
-                      variant="secondary"
-                      className="rounded-full px-3 py-0.5 text-xs font-semibold bg-primary/15 text-primary border border-primary/25"
-                    >
-                      <CalendarDays className="h-3 w-3 mr-1.5" />
-                      {nextMilestone.daysUntil === 0
-                        ? `Today · ${nextMilestone.title}!`
-                        : `${nextMilestone.daysUntil} ${nextMilestone.daysUntil === 1 ? 'day' : 'days'} · ${nextMilestone.title}`}
-                    </Badge>
+                  <Link
+                    href="/dashboard/account"
+                    title="Invite your partner"
+                    className="-ml-3.5 flex h-12 w-12 items-center justify-center rounded-full border-2 border-dashed border-primary/50 bg-background/60 text-primary transition hover:border-primary hover:bg-primary/10"
+                  >
+                    <Heart className="h-4 w-4" />
                   </Link>
                 )}
               </div>
+
+              <div className="min-w-0">
+                <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight truncate">
+                  {partnerFirstName ? `${firstName} & ${partnerFirstName}` : `Welcome back, ${firstName}`}
+                </h1>
+                <p className="text-xs text-muted-foreground">
+                  Your private shared timeline
+                </p>
+              </div>
             </div>
+
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="rounded-full text-xs"
+                onClick={() => setIsEventDialogOpen(true)}
+              >
+                <CalendarPlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                Plan Date
+              </Button>
+            </div>
+          </section>
+
+          {/* Upcoming Dates & Anniversaries Strip (shown inline on mobile/tablet; also in right rail on xl) */}
+          {upcomingItems.length > 0 && (
+            <section className="space-y-2.5 xl:hidden">
+              <div className="flex items-center justify-between px-1">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <CalendarDays className="h-3.5 w-3.5 text-primary" />
+                  Coming Up
+                </h2>
+                <Link
+                  href="/dashboard/calendar"
+                  className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-0.5"
+                >
+                  Calendar
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                {upcomingItems.map((item) => (
+                  <Link
+                    key={item.id}
+                    href="/dashboard/calendar"
+                    className="schmoopie-glass shrink-0 w-56 rounded-2xl p-3 flex items-center gap-3 hover:border-primary/40 transition"
+                  >
+                    <span className="text-xl shrink-0">{item.emoji}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-semibold truncate">{item.title}</p>
+                      <p className="text-[11px] text-muted-foreground truncate">
+                        {format(item.date, 'EEE, MMM d')} ·{' '}
+                        {item.daysUntil === 0
+                          ? 'Today!'
+                          : item.daysUntil === 1
+                            ? 'Tomorrow'
+                            : `In ${item.daysUntil}d`}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Remembrances ("1 Year Ago" / Flashback) */}
+          {remembrances.length > 0 && (
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <History className="h-3.5 w-3.5 text-primary" />
+                Remember When...
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {remembrances.map((rem) => (
+                  <Link
+                    key={rem.id}
+                    href={rem.href}
+                    className="group schmoopie-glass overflow-hidden rounded-2xl flex items-center gap-3 p-3 hover:border-primary/40 transition"
+                  >
+                    {rem.photoUrl ? (
+                      <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-xl bg-muted">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={rem.photoUrl}
+                          alt={rem.title}
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                        <Sparkles className="h-6 w-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <Badge className="rounded-full text-[10px] py-0 bg-primary/15 text-primary border-primary/25 mb-1">
+                        {rem.badge}
+                      </Badge>
+                      <p className="font-headline text-sm font-bold line-clamp-1 group-hover:text-primary transition-colors">
+                        {rem.title}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground line-clamp-1">
+                        {rem.dateLabel}
+                        {rem.subtitle ? ` · ${rem.subtitle}` : ''}
+                      </p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Quick Moments Composer */}
+          <Card className="schmoopie-glass rounded-3xl">
+            <CardContent className="p-4 sm:p-5">
+              <form onSubmit={handlePublishPost} className="space-y-3.5">
+                <div className="flex items-start gap-3">
+                  <Avatar className="h-9 w-9 shrink-0 ring-1 ring-primary/30 mt-0.5">
+                    <AvatarImage src={user?.profilePictureUrl ?? undefined} />
+                    <AvatarFallback>{userInitial}</AvatarFallback>
+                  </Avatar>
+                  <Textarea
+                    value={caption}
+                    onFocus={() => setShowComposerExtras(true)}
+                    onChange={(e) => setCaption(e.target.value)}
+                    placeholder="Share a favorite moment, snap a photo, or leave a note for your Schmoopie..."
+                    className="min-h-[68px] resize-none rounded-2xl bg-background/50 border-border/70 text-sm"
+                    disabled={isPosting}
+                  />
+                </div>
+
+                {photoPreviews.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {photoPreviews.map((src, idx) => (
+                      <div
+                        key={idx}
+                        className="relative aspect-square overflow-hidden rounded-xl border border-border/70"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={src} alt="Upload preview" className="h-full w-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => removeSelectedPhoto(idx)}
+                          className="absolute top-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-black/75 text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {(showComposerExtras || photoPreviews.length > 0 || caption.length > 0) && (
+                  <div className="space-y-3 pt-1">
+                    <div className="flex flex-wrap gap-1.5">
+                      {POST_TAGS.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setSelectedTag(selectedTag === tag ? '' : tag)}
+                          className={cn(
+                            'rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition',
+                            selectedTag === tag
+                              ? 'border-primary bg-primary/15 text-primary'
+                              : 'border-border/70 text-muted-foreground hover:border-primary/40'
+                          )}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <div className="relative">
+                        <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                        <Input
+                          value={location}
+                          onChange={(e) => setLocation(e.target.value)}
+                          placeholder="Location (optional)"
+                          className="h-8 pl-8 rounded-full text-xs bg-background/50"
+                          disabled={isPosting}
+                        />
+                      </div>
+                      {albums.length > 0 && (
+                        <Select value={selectedAlbumId} onValueChange={setSelectedAlbumId}>
+                          <SelectTrigger className="h-8 rounded-full text-xs bg-background/50">
+                            <SelectValue placeholder="Also add photos to album..." />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="NONE">Don&apos;t link to an album</SelectItem>
+                            {albums.map((a) => (
+                              <SelectItem key={a.id} value={a.id}>
+                                Album: {a.title}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-border/50">
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    className="hidden"
+                    onChange={handleSelectPhotos}
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-full h-8 text-xs"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={isPosting || photoFiles.length >= 6}
+                  >
+                    <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                    Photos {photoFiles.length > 0 ? `(${photoFiles.length}/6)` : ''}
+                  </Button>
+
+                  <Button
+                    type="submit"
+                    size="sm"
+                    className="schmoopie-cta rounded-full px-5 h-8 text-xs font-semibold"
+                    disabled={isPosting || (!caption.trim() && photoFiles.length === 0)}
+                  >
+                    {isPosting ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />
+                        Posting...
+                      </>
+                    ) : (
+                      'Post Moment'
+                    )}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Feed Filter Pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {(
+              [
+                ['all', 'Everything'],
+                ['posts', `Posts (${posts.length})`],
+                ['tastes', 'Food & Drinks'],
+                ['games', 'Game Night'],
+              ] as const
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setFeedFilter(key)}
+                className={cn(
+                  'shrink-0 rounded-full border px-3.5 py-1 text-xs font-medium transition',
+                  feedFilter === key
+                    ? 'border-primary bg-primary/15 text-primary'
+                    : 'border-border/70 text-muted-foreground hover:text-foreground'
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          {/* Compact Couple Snapshot Stats */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 shrink-0 md:w-auto">
-            <Link
-              href="/dashboard/feed"
-              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
-            >
-              <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
-                {totalCataloged}
-              </p>
-              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Moments</p>
-            </Link>
-            <Link
-              href="/dashboard/albums"
-              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
-            >
-              <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
-                {counts.albums}
-              </p>
-              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Albums</p>
-            </Link>
-            <Link
-              href="/dashboard/games"
-              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
-            >
-              <p className="font-headline text-sm md:text-base font-bold tabular-nums leading-tight truncate pt-0.5">
-                {gamesStat.replace(/^Live · /, '')}
-              </p>
-              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Games</p>
-            </Link>
-          </div>
-        </div>
-      </section>
+          {/* Unified Stream */}
+          {isLoadingFeed ? (
+            <div className="flex justify-center py-16">
+              <Loader2 className="h-9 w-9 animate-spin text-primary" />
+            </div>
+          ) : unifiedFeed.length === 0 ? (
+            <Card className="schmoopie-glass rounded-3xl border-dashed">
+              <CardContent className="py-14 text-center space-y-3">
+                <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+                  <Camera className="h-7 w-7" />
+                </div>
+                <h3 className="font-headline text-xl font-bold">Start your shared story</h3>
+                <p className="text-sm text-muted-foreground max-w-sm mx-auto">
+                  Post a photo above, log a favorite bottle or restaurant, or plan a date night—everything flows right here!
+                </p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-5">
+              {unifiedFeed.map((item) => {
+                if (item.kind === 'post') {
+                  const post = item.post;
+                  const myReaction = user?.uid ? post.reactions?.[user.uid] : undefined;
+                  const reactionCounts = Object.values(post.reactions || {}).reduce<
+                    Record<string, number>
+                  >((acc, emoji) => {
+                    acc[emoji] = (acc[emoji] || 0) + 1;
+                    return acc;
+                  }, {});
 
-      {/* Recent Shared Moments Photo Strip */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="font-headline text-2xl font-bold tracking-tight">
-              Recent Shared Moments
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              Your latest bottles, pours, and dining adventures together.
-            </p>
-          </div>
-          {recentMoments.length > 0 && (
-            <Button asChild variant="ghost" size="sm" className="rounded-full">
-              <Link href="/dashboard/food">
-                Explore All
-                <ArrowRight className="h-4 w-4 ml-1.5" />
-              </Link>
-            </Button>
+                  return (
+                    <Card key={item.id} className="schmoopie-glass rounded-3xl overflow-hidden">
+                      <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Avatar className="h-10 w-10 ring-1 ring-border">
+                            <AvatarImage src={post.authorPhotoUrl ?? undefined} />
+                            <AvatarFallback>
+                              {(post.authorName || '?').charAt(0).toUpperCase()}
+                            </AvatarFallback>
+                          </Avatar>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="font-semibold text-sm truncate">{post.authorName}</p>
+                              {post.tag && (
+                                <Badge variant="secondary" className="rounded-full text-[10px] py-0">
+                                  {post.tag}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-1.5">
+                              <span>
+                                {post.createdAt?.toDate
+                                  ? formatDistanceToNow(post.createdAt.toDate(), { addSuffix: true })
+                                  : 'Just now'}
+                              </span>
+                              {post.location && (
+                                <>
+                                  <span>·</span>
+                                  <span className="inline-flex items-center gap-0.5">
+                                    <MapPin className="h-3 w-3" />
+                                    {post.location}
+                                  </span>
+                                </>
+                              )}
+                              {post.albumId && post.albumTitle && (
+                                <>
+                                  <span>·</span>
+                                  <Link
+                                    href={`/dashboard/albums/${post.albumId}`}
+                                    className="text-primary hover:underline inline-flex items-center gap-0.5"
+                                  >
+                                    <FolderHeart className="h-3 w-3" />
+                                    {post.albumTitle}
+                                  </Link>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+
+                        {post.authorUid === user?.uid && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 rounded-full text-muted-foreground hover:text-destructive shrink-0"
+                            onClick={() => handleDeletePost(post.id)}
+                            title="Delete post"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </CardHeader>
+
+                      <CardContent className="space-y-4">
+                        {post.caption && (
+                          <p className="text-sm sm:text-base whitespace-pre-wrap leading-relaxed">
+                            {post.caption}
+                          </p>
+                        )}
+
+                        {post.photoUrls && post.photoUrls.length > 0 && (
+                          <div
+                            className={cn(
+                              'grid gap-2',
+                              post.photoUrls.length === 1
+                                ? 'grid-cols-1'
+                                : post.photoUrls.length === 2
+                                  ? 'grid-cols-2'
+                                  : 'grid-cols-2 sm:grid-cols-3'
+                            )}
+                          >
+                            {post.photoUrls.map((url, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() => setLightboxUrl(url)}
+                                className={cn(
+                                  'relative overflow-hidden rounded-2xl border border-border/60 bg-muted/40 group',
+                                  post.photoUrls.length === 1 ? 'aspect-[16/10]' : 'aspect-square'
+                                )}
+                              >
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={url}
+                                  alt="Moment photo"
+                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                                />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Reaction Bar */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {FEED_REACTIONS.map(({ emoji, label }) => {
+                              const count = reactionCounts[emoji] || 0;
+                              const active = myReaction === emoji;
+                              return (
+                                <button
+                                  key={emoji}
+                                  type="button"
+                                  title={label}
+                                  onClick={() => handleToggleReaction(post, emoji)}
+                                  className={cn(
+                                    'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs transition',
+                                    active
+                                      ? 'border-primary bg-primary/15 text-foreground font-semibold scale-105'
+                                      : 'border-border/70 bg-background/40 text-muted-foreground hover:border-primary/40 hover:text-foreground'
+                                  )}
+                                >
+                                  <span>{emoji}</span>
+                                  {count > 0 && <span className="tabular-nums">{count}</span>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            {post.commentCount ?? 0}
+                          </span>
+                        </div>
+
+                        {user?.uid && (
+                          <PostComments
+                            postId={post.id}
+                            userUid={user.uid}
+                            userName={user.name || 'Schmoopie'}
+                          />
+                        )}
+                      </CardContent>
+                    </Card>
+                  );
+                }
+
+                if (item.kind === 'moment') {
+                  const Icon =
+                    item.momentType === 'wine'
+                      ? Wine
+                      : item.momentType === 'cocktail'
+                        ? GlassWater
+                        : Utensils;
+
+                  return (
+                    <Link key={item.id} href={item.href} className="group block">
+                      <Card className="schmoopie-glass overflow-hidden rounded-3xl transition-all duration-300 hover:border-primary/50 hover:shadow-xl">
+                        <div className="flex flex-col sm:flex-row">
+                          <div className="relative aspect-[16/10] sm:aspect-auto sm:w-48 shrink-0 overflow-hidden bg-muted/40">
+                            {item.photoUrl ? (
+                              <Image
+                                src={item.photoUrl}
+                                alt={item.title}
+                                fill
+                                className="object-cover transition-transform duration-500 group-hover:scale-105"
+                              />
+                            ) : (
+                              <div className="flex h-full min-h-[140px] w-full items-center justify-center bg-gradient-to-br from-primary/20 via-muted/40 to-accent/15">
+                                <Icon className="h-10 w-10 text-primary/60" />
+                              </div>
+                            )}
+                          </div>
+                          <CardContent className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-2">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge
+                                  variant="secondary"
+                                  className="rounded-full text-[10px] py-0 capitalize gap-1"
+                                >
+                                  <Icon className="h-3 w-3" />
+                                  Logged {item.momentType}
+                                </Badge>
+                                {item.bothLoved && (
+                                  <span className="schmoopie-loved-badge text-[10px] py-0.5 px-2">
+                                    <Heart className="h-2.5 w-2.5 fill-current" />
+                                    Both Loved It
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="font-headline text-lg font-bold group-hover:text-primary transition-colors">
+                                {item.title}
+                              </h3>
+                              <p className="text-xs text-muted-foreground">
+                                {item.subtitle}
+                                {item.createdLabel ? ` · ${item.createdLabel}` : ''}
+                              </p>
+                            </div>
+                            {item.ratings.length > 0 && (
+                              <div className="flex items-center gap-1.5 text-xs font-semibold tabular-nums">
+                                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                                <span>
+                                  {item.ratings.map((r) => `${r.name.split(' ')[0]} ${r.rating.toFixed(1)}`).join(' · ')}
+                                </span>
+                              </div>
+                            )}
+                          </CardContent>
+                        </div>
+                      </Card>
+                    </Link>
+                  );
+                }
+
+                // Game Night highlight card
+                return (
+                  <Link key={item.id} href={item.href} className="group block">
+                    <Card className="schmoopie-glass rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-4 hover:border-primary/50 transition">
+                      <div className="flex items-center gap-3.5 min-w-0">
+                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-500/15 text-amber-400">
+                          <Trophy className="h-5 w-5" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary" className="rounded-full text-[10px] py-0 gap-1">
+                              <Gamepad2 className="h-3 w-3" />
+                              {item.gameLabel}
+                            </Badge>
+                            {item.createdAtMs > 0 && (
+                              <span className="text-[11px] text-muted-foreground">
+                                {formatDistanceToNow(new Date(item.createdAtMs), { addSuffix: true })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-headline text-base font-bold mt-0.5 truncate">
+                            {item.winnerName ? `${item.winnerName} won!` : 'Match Completed'} · {item.summary}
+                          </p>
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition shrink-0" />
+                    </Card>
+                  </Link>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {recentMoments.length === 0 ? (
-          <Card className="schmoopie-glass rounded-2xl border-dashed">
-            <CardContent className="flex flex-col items-center justify-center py-12 text-center space-y-4">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
-                <Sparkles className="h-7 w-7" />
+        {/* RIGHT RAIL (Desktop xl+ only): Digital Picture Frame + Upcoming Dates */}
+        <aside className="hidden xl:block sticky top-24 space-y-6">
+          <DeskPhotoFrame
+            photos={deskPhotos}
+            onExpandPhoto={(url) => setLightboxUrl(url)}
+          />
+
+          <Card className="schmoopie-glass rounded-3xl">
+            <CardHeader className="pb-2.5 flex flex-row items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                <h2 className="font-headline text-base font-bold">Coming Up</h2>
               </div>
-              <div className="space-y-1 max-w-md">
-                <h3 className="font-headline text-xl font-bold">Start your shared story</h3>
-                <p className="text-sm text-muted-foreground">
-                  Log your first wine, cocktail, or favorite restaurant—complete with AI label scanning and automatic web photos.
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2 pt-1">
-                <Button asChild size="sm" className="rounded-full">
-                  <Link href="/dashboard/wines/add">
-                    <Wine className="h-4 w-4 mr-1.5" />
-                    Log a Wine
-                  </Link>
-                </Button>
-                <Button asChild size="sm" variant="outline" className="rounded-full">
-                  <Link href="/dashboard/cocktails/add">
-                    <GlassWater className="h-4 w-4 mr-1.5" />
-                    Log a Cocktail
-                  </Link>
-                </Button>
-                <Button asChild size="sm" variant="outline" className="rounded-full">
-                  <Link href="/dashboard/food/add">
-                    <Utensils className="h-4 w-4 mr-1.5" />
-                    Log a Restaurant
-                  </Link>
-                </Button>
-              </div>
+              <Link
+                href="/dashboard/calendar"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Open
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-2.5">
+              {upcomingItems.length === 0 ? (
+                <div className="space-y-2.5 py-2 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    No dates planned yet. Schedule a date night or anniversary!
+                  </p>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="rounded-full text-xs w-full"
+                    onClick={() => setIsEventDialogOpen(true)}
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                    Add Event
+                  </Button>
+                </div>
+              ) : (
+                <>
+                  {upcomingItems.map((item) => (
+                    <Link
+                      key={item.id}
+                      href="/dashboard/calendar"
+                      className="flex items-center justify-between gap-2.5 rounded-2xl border border-border/60 bg-background/40 p-2.5 hover:border-primary/40 transition"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="text-lg shrink-0">{item.emoji}</span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold truncate">{item.title}</p>
+                          <p className="text-[11px] text-muted-foreground truncate">
+                            {format(item.date, 'MMM d')}
+                            {item.subtitle ? ` · ${item.subtitle}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <Badge variant="secondary" className="rounded-full text-[10px] shrink-0 tabular-nums">
+                        {item.daysUntil === 0 ? 'Today' : `${item.daysUntil}d`}
+                      </Badge>
+                    </Link>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="rounded-full text-xs w-full text-primary"
+                    onClick={() => setIsEventDialogOpen(true)}
+                  >
+                    <CalendarPlus className="h-3.5 w-3.5 mr-1.5" />
+                    Plan Another Date
+                  </Button>
+                </>
+              )}
             </CardContent>
           </Card>
-        ) : (
-          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {recentMoments.map((moment) => {
-              const Icon =
-                moment.type === 'wine' ? Wine : moment.type === 'cocktail' ? GlassWater : Utensils;
-              return (
-                <Link key={`${moment.type}-${moment.id}`} href={moment.href} className="group block">
-                  <Card className="schmoopie-glass overflow-hidden rounded-2xl transition-all duration-300 hover:-translate-y-1 hover:border-primary/50 hover:shadow-2xl h-full flex flex-col">
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted/40">
-                      {moment.photoUrl ? (
-                        <Image
-                          src={moment.photoUrl}
-                          alt={moment.title}
-                          fill
-                          className="object-cover transition-transform duration-500 group-hover:scale-105"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary/20 via-muted/40 to-accent/15">
-                          <Icon className="h-12 w-12 text-primary/60" />
-                        </div>
-                      )}
-                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent" />
+        </aside>
+      </div>
 
-                      <div className="absolute top-3 left-3 flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-0.5 text-[11px] font-medium text-white backdrop-blur-md capitalize">
-                          <Icon className="h-3 w-3" />
-                          {moment.type}
-                        </span>
-                      </div>
+      {/* Fullscreen Lightbox */}
+      <Dialog open={Boolean(lightboxUrl)} onOpenChange={(open) => !open && setLightboxUrl(null)}>
+        <DialogContent className="max-w-4xl bg-card border-primary/25 p-2 shadow-2xl">
+          <DialogTitle className="sr-only">Photo Preview</DialogTitle>
+          {lightboxUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={lightboxUrl}
+              alt="Full size moment"
+              className="max-h-[82vh] w-full object-contain rounded-xl"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
-                      {moment.bothLoved && (
-                        <div className="absolute top-3 right-3">
-                          <span className="schmoopie-loved-badge shadow-md">
-                            <Heart className="h-3 w-3 fill-current" />
-                            Both Loved It
-                          </span>
-                        </div>
-                      )}
-
-                      {moment.ratings.length > 0 && (
-                        <div className="absolute bottom-3 left-3 flex items-center gap-1.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-semibold text-white backdrop-blur-md tabular-nums">
-                          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                          <span>
-                            {moment.ratings.map((r) => r.rating.toFixed(1)).join(' · ')}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <CardContent className="p-4 flex-1 flex flex-col justify-between">
-                      <div>
-                        <h3 className="font-headline text-lg font-bold leading-snug group-hover:text-primary transition-colors line-clamp-1">
-                          {moment.title}
-                        </h3>
-                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
-                          {moment.subtitle}
-                          {moment.createdLabel ? ` · ${moment.createdLabel}` : ''}
-                        </p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Bento Category Overview */}
-      <section className="space-y-4">
-        <h2 className="font-headline text-2xl font-bold tracking-tight">Your Shared World</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {bentoTiles.map((tile) => (
-            <Card
-              key={tile.href}
-              className="schmoopie-glass group rounded-2xl transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/50 flex flex-col justify-between"
-            >
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <CardTitle className="font-headline text-lg">
-                      <Link href={tile.href} className="hover:text-primary transition-colors">
-                        {tile.title}
-                      </Link>
-                    </CardTitle>
-                    <CardDescription className="text-xs mt-0.5">{tile.description}</CardDescription>
-                  </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                    <tile.icon className="h-5 w-5" />
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent className="flex items-center justify-between pt-0">
-                <div className="flex items-center gap-2.5">
-                  <Badge variant="secondary" className="rounded-full font-semibold tabular-nums">
-                    {tile.stat}
-                  </Badge>
-                  <Link
-                    href={tile.href}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
-                  >
-                    Open
-                    <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                  </Link>
-                </div>
-                {tile.addHref && (
-                  <Button asChild variant="ghost" size="sm" className="h-7 rounded-full px-2.5 text-xs">
-                    <Link href={tile.addHref}>
-                      <Plus className="h-3.5 w-3.5 mr-1" />
-                      Add
-                    </Link>
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </section>
+      <EventEditorDialog open={isEventDialogOpen} onOpenChange={setIsEventDialogOpen} />
     </main>
   );
 }

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Lock, MessageCircleHeart, Plus, Sparkles, Gamepad2 } from 'lucide-react';
+import { CalendarDays, Home, Lock, MessageCircleHeart, Plus, Gamepad2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
 import { useScrollDirection } from '@/hooks/use-scroll-direction';
@@ -19,9 +19,8 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
   const isNavVisible = useScrollDirection();
   const isPaired = Boolean(user?.partnerUid);
 
-  const isHome = pathname === '/dashboard';
-  const isFeed =
-    pathname.startsWith('/dashboard/feed') || pathname.startsWith('/dashboard/albums');
+  const isHome = pathname === '/dashboard' || pathname.startsWith('/dashboard/feed');
+  const isCalendar = pathname.startsWith('/dashboard/calendar');
   const isGames =
     pathname.startsWith('/dashboard/games') || pathname.startsWith('/dashboard/rummy');
   const isMessages = pathname.startsWith('/dashboard/messages');
@@ -49,14 +48,14 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
         </Link>
 
         <Link
-          href="/dashboard/feed"
+          href="/dashboard/calendar"
           className={cn(
             'flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition-colors',
-            isFeed ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+            isCalendar ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          <Sparkles className="h-5 w-5" />
-          <span>Feed</span>
+          <CalendarDays className="h-5 w-5" />
+          <span>Calendar</span>
         </Link>
 
         <button

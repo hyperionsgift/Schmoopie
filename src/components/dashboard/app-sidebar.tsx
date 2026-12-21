@@ -13,7 +13,7 @@ import {
   MessageCircleHeart,
   Gamepad2,
   FolderHeart,
-  Sparkles,
+  CalendarDays,
   Lock,
   Shield,
 } from 'lucide-react';
@@ -27,8 +27,8 @@ import { collection, query, onSnapshot, limit } from 'firebase/firestore';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
 
 const navItems = [
-  { href: '/dashboard', icon: Home, label: 'Home', exact: true },
-  { href: '/dashboard/feed', icon: Sparkles, label: 'Feed' },
+  { href: '/dashboard', icon: Home, label: 'Home Feed', exact: true },
+  { href: '/dashboard/calendar', icon: CalendarDays, label: 'Calendar' },
   { href: '/dashboard/albums', icon: FolderHeart, label: 'Albums' },
   { href: '/dashboard/games', icon: Gamepad2, label: 'Games' },
   { href: '/dashboard/wines', icon: Wine, label: 'Wines' },

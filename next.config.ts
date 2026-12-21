@@ -23,6 +23,16 @@ const nextConfig: NextConfig = {
       './node_modules/lru-cache/**/*',
       './node_modules/jwks-rsa/**/*',
     ],
+    '/api/places/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
+    '/api/notifications/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
   },
   experimental: {
     serverActions: {

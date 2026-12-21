@@ -1,8 +1,9 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Fraunces, Plus_Jakarta_Sans } from 'next/font/google';
 import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { ThemeProvider } from '@/context/theme-context';
+import { GoogleAnalytics } from '@/components/shared/google-analytics';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -16,10 +17,73 @@ const fraunces = Fraunces({
   display: 'swap',
 });
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#0A0A12' },
+    { media: '(prefers-color-scheme: light)', color: '#F9F5F0' },
+  ],
+  width: 'device-width',
+  initialScale: 1,
+};
+
 export const metadata: Metadata = {
-  title: 'Schmoopie: Shared Moments',
+  metadataBase: new URL('https://schmoopie.app'),
+  title: {
+    default: 'Schmoopie: Shared Moments — Private Journal & App for Couples',
+    template: '%s | Schmoopie',
+  },
   description:
-    'Your private space to catalog every shared sip, bite, and experience.',
+    'Your private couples space to share daily moments, photo albums, date-night calendars, wine & dining journals, game night scoreboards, and private chat.',
+  keywords: [
+    'couples app',
+    'shared journal for couples',
+    'private couples feed',
+    'couple photo albums',
+    'date night calendar',
+    'wine journal',
+    'restaurant log',
+    'gin rummy scoreboard',
+  ],
+  applicationName: 'Schmoopie',
+  openGraph: {
+    type: 'website',
+    locale: 'en_US',
+    url: 'https://schmoopie.app',
+    siteName: 'Schmoopie: Shared Moments',
+    title: 'Schmoopie: Shared Moments — Private App for Couples',
+    description:
+      'Capture shared moments, photo albums, date-night plans, wines, restaurants, movie nights, and game night standings in one private space for two.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Schmoopie: Shared Moments',
+    description:
+      'Your private couples space for shared moments, photo albums, calendars, wine & dining logs, and game nights.',
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: 'black-translucent',
+    title: 'Schmoopie',
+  },
+  alternates: {
+    canonical: 'https://schmoopie.app',
+  },
+};
+
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'Schmoopie: Shared Moments',
+  url: 'https://schmoopie.app',
+  applicationCategory: 'LifestyleApplication',
+  operatingSystem: 'Web, Android, iOS',
+  description:
+    'A private couples app for shared moments, photo albums, date-night calendars, wine and dining logs, movie nights, game scoreboards, and private chat.',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
 };
 
 const themeInitScript = `
@@ -54,8 +118,13 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
       </head>
       <body className="font-body antialiased">
+        <GoogleAnalytics />
         <ThemeProvider>
           {children}
           <Toaster />

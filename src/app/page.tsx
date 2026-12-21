@@ -45,7 +45,24 @@ export default function Home() {
           </div>
         </div>
       </main>
-      <footer className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-muted-foreground">
+      <footer className="container mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-muted-foreground space-y-2">
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <Link href="/privacy" className="hover:text-foreground transition-colors">
+            Privacy Policy
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="hover:text-foreground transition-colors">
+            Terms of Service
+          </Link>
+          <span>·</span>
+          <Link href="/support" className="hover:text-foreground transition-colors">
+            Support
+          </Link>
+          <span>·</span>
+          <Link href="/delete-account" className="hover:text-foreground transition-colors">
+            Delete Account
+          </Link>
+        </div>
         <p>&copy; {new Date().getFullYear()} Schmoopie. All rights reserved.</p>
       </footer>
     </div>

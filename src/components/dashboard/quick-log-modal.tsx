@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  CalendarDays,
   Film,
   FolderHeart,
   Gamepad2,
@@ -26,10 +27,10 @@ interface QuickLogModalProps {
 
 const quickActions = [
   {
-    href: '/dashboard/feed',
-    icon: Sparkles,
-    title: 'Post a Moment',
-    subtitle: 'Photos, updates & reactions',
+    href: '/dashboard/calendar',
+    icon: CalendarDays,
+    title: 'Plan a Date',
+    subtitle: 'Shared calendar & Google sync',
     accent: 'from-fuchsia-500/20 to-pink-500/20 text-fuchsia-400',
   },
   {

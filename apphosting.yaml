@@ -52,3 +52,13 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  - variable: NEXT_PUBLIC_GA_MEASUREMENT_ID
+    value: G-7E2X0TNX90
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_VAPID_KEY
+    value: BH5uqrQATQAJ40SBZkNQkXU-EhzQTWdtSPul-hpv-uzMCLMlkK2qj_XvzH3ZjZw-2F2J6HtXfkSVC7bFtoBZg9c
+    availability:
+      - BUILD
+      - RUNTIME
