@@ -33,6 +33,8 @@ import { DishReviewSchema, RestaurantReviewSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { extractMenuItems } from '@/ai/flows/extract-menu-items';
+import { compressImageFileForAi } from '@/lib/image-resize';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { RatingPicker } from '@/components/shared/rating-picker';
@@ -101,6 +103,7 @@ export default function RestaurantDetailPage() {
     const [isDeleting, setIsDeleting] = useState(false);
     const isDeletingRef = useRef(false);
     const [isAiLoading, setIsAiLoading] = useState(false);
+    const [isMenuCameraOpen, setIsMenuCameraOpen] = useState(false);
     const [suggestions, setSuggestions] = useState<{name: string, description?: string}[]>([]);
     const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
     const [reviewingDish, setReviewingDish] = useState<Dish | null>(null);
@@ -201,35 +204,30 @@ export default function RestaurantDetailPage() {
         }
     }
     
+    const processMenuPhotoFile = async (file: File) => {
+        setIsAiLoading(true);
+        try {
+            const dataUri = await compressImageFileForAi(file, 1280, 0.82);
+            toast({ title: "Scanning menu...", description: "AI is looking for dishes. This might take a moment." });
+            const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'dish' });
+            if (result && result.items.length > 0) {
+                setSuggestions(result.items);
+                setIsSuggestionModalOpen(true);
+                toast({ title: "Suggestions found!", description: "Select dishes from the menu to add." });
+            } else {
+                toast({ title: "No dishes found", variant: "destructive", description: "We couldn't find any dishes on the menu." });
+            }
+        } catch (error) {
+            logAndToastError(error, "handleMenuUpload:extractMenuItems", { title: "AI Scan Failed" });
+        } finally {
+            setIsAiLoading(false);
+        }
+    };
+
     const handleMenuUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         if (!file) return;
-
-        setIsAiLoading(true);
-        const reader = new FileReader();
-        reader.readAsDataURL(file);
-        reader.onload = async () => {
-            const dataUri = reader.result as string;
-            try {
-                toast({ title: "Scanning menu...", description: "AI is looking for dishes. This might take a moment." });
-                const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'dish' });
-                if (result && result.items.length > 0) {
-                    setSuggestions(result.items);
-                    setIsSuggestionModalOpen(true);
-                    toast({ title: "Suggestions found!", description: "Select dishes from the menu to add." });
-                } else {
-                    toast({ title: "No dishes found", variant: "destructive", description: "We couldn't find any dishes on the menu." });
-                }
-            } catch (error) {
-                logAndToastError(error, "handleMenuUpload:extractMenuItems", { title: "AI Scan Failed" });
-            } finally {
-                setIsAiLoading(false);
-            }
-        };
-        reader.onerror = (error) => {
-            logAndToastError(error, 'handleMenuUpload:readFile', { title: "File Error" });
-            setIsAiLoading(false);
-        };
+        await processMenuPhotoFile(file);
     };
 
     const handleAddDish = async (dish: { name: string; description?: string }) => {
@@ -632,13 +630,18 @@ export default function RestaurantDetailPage() {
                         </CardHeader>
                         <CardContent>
                             <div className="flex flex-col items-center gap-4">
-                                <Button asChild variant="outline" className="relative w-full sm:w-auto">
-                                    <label htmlFor="menu-upload">
+                                <div className="flex flex-wrap items-center justify-center gap-2.5 w-full sm:w-auto">
+                                    <Button type="button" className="schmoopie-cta" disabled={isAiLoading} onClick={() => setIsMenuCameraOpen(true)}>
                                         <Camera className="mr-2 h-4 w-4" />
-                                        Upload Menu Photo
-                                        <input id="menu-upload" type="file" accept="image/*" className="sr-only" onChange={handleMenuUpload} disabled={isAiLoading} />
-                                    </label>
-                                </Button>
+                                        Take Menu Photo
+                                    </Button>
+                                    <Button asChild variant="outline" className="relative">
+                                        <label htmlFor="menu-upload" className="cursor-pointer">
+                                            Upload Menu Photo
+                                            <input id="menu-upload" type="file" accept="image/*" className="sr-only" onChange={handleMenuUpload} disabled={isAiLoading} />
+                                        </label>
+                                    </Button>
+                                </div>
                                 {isAiLoading && <div className="flex items-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Analyzing...</div>}
                             </div>
                         </CardContent>
@@ -782,6 +785,13 @@ export default function RestaurantDetailPage() {
                     />
                 </DialogContent>
             </Dialog>
+            <CameraCaptureModal
+                open={isMenuCameraOpen}
+                onOpenChange={setIsMenuCameraOpen}
+                onCapture={processMenuPhotoFile}
+                title="Scan Restaurant Menu"
+                description="Take a clear shot of the menu to extract dishes with AI."
+            />
         </main>
     )
 }

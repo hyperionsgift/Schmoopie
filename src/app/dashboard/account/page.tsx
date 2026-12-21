@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, Phone, MessageSquare, Copy, Contact, Share2, Palette, Check, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson, ShieldCheck, ArchiveRestore, Flame } from 'lucide-react';
+import { Mail, Phone, MessageSquare, Copy, Contact, Share2, Palette, Check, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson, ShieldCheck, ArchiveRestore, Flame, Camera } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -83,6 +83,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { ConnectedSignInCard } from '@/components/account/connected-sign-in-card';
 import { NotificationsSettingsCard } from '@/components/account/notifications-card';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 
 
 type Invitation = {
@@ -108,6 +109,7 @@ export default function AccountPage() {
   const [isInviteLoading, setIsInviteLoading] = useState(false);
   const [isProfileLoading, setIsProfileLoading] = useState(false);
   const [isPhotoUploading, setIsPhotoUploading] = useState(false);
+  const [isProfileCameraOpen, setIsProfileCameraOpen] = useState(false);
   const [isAccepting, setIsAccepting] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [partner, setPartner] = useState<User | null>(null);
@@ -427,14 +429,11 @@ export default function AccountPage() {
     }
   }
   
-  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    if (!event.target.files || !user || !auth.currentUser) return;
-    const file = event.target.files[0];
-    if (!file) return;
-
+  const uploadProfilePhotoFile = async (file: File) => {
+    if (!user || !auth.currentUser) return;
     setIsPhotoUploading(true);
     try {
-        const filePath = `profile-pictures/${user.uid}/${file.name}`;
+        const filePath = `profile-pictures/${user.uid}/${Date.now()}-${file.name}`;
         const fileRef = storageRef(storage, filePath);
         await uploadBytes(fileRef, file);
         const photoURL = await getDownloadURL(fileRef);
@@ -458,6 +457,13 @@ export default function AccountPage() {
     } finally {
         setIsPhotoUploading(false);
     }
+  };
+
+  const handlePhotoChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!event.target.files) return;
+    const file = event.target.files[0];
+    if (!file) return;
+    await uploadProfilePhotoFile(file);
   };
   
   const handleAcceptInvitation = async () => {
@@ -1270,11 +1276,17 @@ export default function AccountPage() {
                     />
                     <AvatarFallback>{userInitial}</AvatarFallback>
                   </Avatar>
-                  <div>
-                    <Button type="button" variant="outline" size="sm" onClick={triggerFileInput} disabled={isPhotoUploading}>
-                        {isPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Change Photo'}
-                    </Button>
-                    <p className="text-xs text-muted-foreground mt-2">
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="outline" size="sm" onClick={() => setIsProfileCameraOpen(true)} disabled={isPhotoUploading}>
+                        <Camera className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                        Take Selfie
+                      </Button>
+                      <Button type="button" variant="outline" size="sm" onClick={triggerFileInput} disabled={isPhotoUploading}>
+                          {isPhotoUploading ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Upload Photo'}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
                       JPG, GIF or PNG. 1MB max.
                     </p>
                   </div>
@@ -1739,6 +1751,14 @@ export default function AccountPage() {
             </AlertDialogFooter>
         </AlertDialogContent>
     </AlertDialog>
+      <CameraCaptureModal
+        open={isProfileCameraOpen}
+        onOpenChange={setIsProfileCameraOpen}
+        onCapture={uploadProfilePhotoFile}
+        defaultFacingMode="user"
+        title="Take Profile Photo"
+        description="Snap a fresh profile photo right from your camera."
+      />
     </main>
   );
 }

@@ -7,13 +7,14 @@ import { useForm } from "react-hook-form";
 import type { z } from "zod";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Camera, Globe, Loader2, Sparkles, X } from "lucide-react";
+import { Camera, Globe, ImagePlus, Loader2, Sparkles, X } from "lucide-react";
 import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, setDoc, doc, serverTimestamp } from "firebase/firestore";
 import { uploadItemPhoto } from "@/lib/photo-upload";
 import { compressImageFileForAi } from "@/lib/image-resize";
 import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
+import { CameraCaptureModal } from "@/components/shared/camera-capture-modal";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -41,6 +42,7 @@ export function AddWineForm() {
   const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
   const [pendingValues, setPendingValues] = useState<z.infer<typeof WineSchema> | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const { user } = useUser();
   const router = useRouter();
   const { toast } = useToast();
@@ -58,10 +60,7 @@ export function AddWineForm() {
     },
   });
 
-  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  const processWinePhotoFile = async (file: File) => {
     setPhotoFile(file);
     setWebPhotoUrl(null);
 
@@ -92,6 +91,12 @@ export function AddWineForm() {
     } finally {
       setIsAiLoading(false);
     }
+  };
+
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    await processWinePhotoFile(file);
   };
 
   async function saveWine(values: z.infer<typeof WineSchema>, chosenWebUrl: string | null) {
@@ -238,11 +243,16 @@ export function AddWineForm() {
                   </>
                 )}
               </div>
-              <div className="flex flex-col justify-center gap-4">
+              <div className="flex flex-col justify-center gap-3">
+                 <Button type="button" className="schmoopie-cta" disabled={isAiLoading} onClick={() => setIsCameraOpen(true)}>
+                    <Camera className="mr-2 h-4 w-4" />
+                    Take Photo of Label
+                 </Button>
+
                  <Button asChild variant="outline" className="relative">
-                    <label htmlFor="photo-upload">
-                        <Camera className="mr-2 h-4 w-4" />
-                        Upload Photo
+                    <label htmlFor="photo-upload" className="cursor-pointer">
+                        <ImagePlus className="mr-2 h-4 w-4" />
+                        Upload from Library
                         <input id="photo-upload" type="file" accept="image/*" className="sr-only" onChange={handlePhotoUpload} disabled={isAiLoading} />
                     </label>
                  </Button>
@@ -252,7 +262,7 @@ export function AddWineForm() {
                     Find Photo on Web
                  </Button>
 
-                 <Button type="button" disabled={!photoPreview || isAiLoading} onClick={() => document.getElementById('photo-upload')?.click()}>
+                 <Button type="button" variant="secondary" disabled={!photoFile || isAiLoading} onClick={() => photoFile && processWinePhotoFile(photoFile)}>
                     {isAiLoading ? (
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
@@ -260,7 +270,7 @@ export function AddWineForm() {
                     )}
                     {isAiLoading ? "Analyzing..." : "Re-analyze Photo"}
                  </Button>
-                 <p className="text-xs text-muted-foreground">The better the photo, the better the AI results. Try to get a clear, front-facing shot of the label.</p>
+                 <p className="text-xs text-muted-foreground">Snap a clear, front-facing photo of the label for automatic AI wine extraction.</p>
               </div>
             </div>
           </CardContent>
@@ -364,6 +374,13 @@ export function AddWineForm() {
             await saveWine(pendingValues, null);
           }
         }}
+      />
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={processWinePhotoFile}
+        title="Scan Wine Label"
+        description="Snap a clear photo of the bottle label to auto-fill wine details."
       />
     </Form>
   );

@@ -12,7 +12,9 @@ import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp, doc, setDoc } from "firebase/firestore";
 import { uploadItemPhoto } from "@/lib/photo-upload";
+import { compressImageFileForAi } from "@/lib/image-resize";
 import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
+import { CameraCaptureModal } from "@/components/shared/camera-capture-modal";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -43,6 +45,7 @@ export function AddCocktailForm() {
   const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
   const [pendingValues, setPendingValues] = useState<z.infer<typeof CocktailSchema> | null>(null);
+  const [cameraTarget, setCameraTarget] = useState<'menu' | 'photo' | null>(null);
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [isSuggestionModalOpen, setIsSuggestionModalOpen] = useState(false);
   const { user } = useUser();
@@ -72,10 +75,7 @@ export function AddCocktailForm() {
     }
   }
 
-  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  const applyPhotoFile = (file: File) => {
     setPhotoFile(file);
     setWebPhotoUrl(null);
     const reader = new FileReader();
@@ -92,51 +92,49 @@ export function AddCocktailForm() {
     };
   };
 
+  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    applyPhotoFile(file);
+  };
+
+  const processMenuFile = async (file: File) => {
+    setIsAiLoading(true);
+    try {
+      const dataUri = await compressImageFileForAi(file, 1280, 0.82);
+      toast({
+        title: "Scanning menu...",
+        description: "AI is looking for cocktails. This might take a moment.",
+      });
+      const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'cocktail' });
+      if (result && result.items.length > 0) {
+        setSuggestions(result.items.map(item => item.name));
+        setIsSuggestionModalOpen(true);
+        toast({
+          title: "Suggestions found!",
+          description: "We found some items on the menu. Select one to add.",
+        });
+      } else {
+        toast({
+          title: "No cocktails found",
+          description: "We couldn't find any cocktail names on the menu. Please enter it manually.",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      logAndToastError(error, "handleMenuUpload:extractMenuItems", {
+        title: "Uh oh! Something went wrong.",
+        description: "We couldn't extract details from the menu photo. Please enter them manually.",
+      });
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
   const handleMenuUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-
-    setIsAiLoading(true);
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = async () => {
-      const dataUri = reader.result as string;
-      try {
-        toast({
-          title: "Scanning menu...",
-          description: "AI is looking for cocktails. This might take a moment.",
-        });
-        const result = await extractMenuItems({ photoDataUri: dataUri, itemType: 'cocktail' });
-        if (result && result.items.length > 0) {
-          setSuggestions(result.items.map(item => item.name));
-          setIsSuggestionModalOpen(true);
-          toast({
-            title: "Suggestions found!",
-            description: "We found some items on the menu. Select one to add.",
-          });
-        } else {
-           toast({
-            title: "No cocktails found",
-            description: "We couldn't find any cocktail names on the menu. Please enter it manually.",
-            variant: "destructive"
-          });
-        }
-      } catch (error) {
-        logAndToastError(error, "handleMenuUpload:extractMenuItems", {
-            title: "Uh oh! Something went wrong.",
-            description: "We couldn't extract details from the menu photo. Please enter them manually.",
-        });
-      } finally {
-        setIsAiLoading(false);
-      }
-    };
-    reader.onerror = (error) => {
-      logAndToastError(error, 'handleMenuUpload:readFile', {
-        title: "File Error",
-        description: "Could not read the selected file.",
-      });
-      setIsAiLoading(false);
-    };
+    await processMenuFile(file);
   };
 
   const handleSuggestionSelect = (name: string) => {
@@ -256,13 +254,18 @@ export function AddCocktailForm() {
           </CardHeader>
           <CardContent>
              <div className="flex flex-col items-center gap-4">
-                 <Button asChild variant="outline" className="relative w-full sm:w-auto">
-                    <label htmlFor="menu-upload">
-                        <Camera className="mr-2 h-4 w-4" />
-                        Upload Menu Photo
-                        <input id="menu-upload" type="file" accept="image/*" className="sr-only" onChange={handleMenuUpload} disabled={isAiLoading} />
-                    </label>
-                 </Button>
+                 <div className="flex flex-wrap items-center justify-center gap-2.5 w-full sm:w-auto">
+                   <Button type="button" className="schmoopie-cta" disabled={isAiLoading} onClick={() => setCameraTarget('menu')}>
+                      <Camera className="mr-2 h-4 w-4" />
+                      Take Menu Photo
+                   </Button>
+                   <Button asChild variant="outline" className="relative">
+                      <label htmlFor="menu-upload" className="cursor-pointer">
+                          Upload Menu Photo
+                          <input id="menu-upload" type="file" accept="image/*" className="sr-only" onChange={handleMenuUpload} disabled={isAiLoading} />
+                      </label>
+                   </Button>
+                 </div>
                  {isAiLoading && (
                     <div className="flex items-center text-sm text-muted-foreground">
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -344,6 +347,10 @@ export function AddCocktailForm() {
                         <div className="text-center space-y-2">
                           <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
                            <div className="flex flex-wrap items-center justify-center gap-2">
+                             <Button type="button" size="sm" className="schmoopie-cta" onClick={() => setCameraTarget('photo')}>
+                                <Camera className="mr-1.5 h-4 w-4" />
+                                Take Photo
+                             </Button>
                              <Button asChild variant="outline" size="sm">
                               <label htmlFor="photo-upload" className="cursor-pointer">
                                   Upload Photo
@@ -426,6 +433,23 @@ export function AddCocktailForm() {
             await saveCocktail(pendingValues, null);
           }
         }}
+      />
+      <CameraCaptureModal
+        open={cameraTarget !== null}
+        onOpenChange={(open) => !open && setCameraTarget(null)}
+        onCapture={(file) => {
+          if (cameraTarget === 'menu') {
+            processMenuFile(file);
+          } else {
+            applyPhotoFile(file);
+          }
+        }}
+        title={cameraTarget === 'menu' ? 'Scan Cocktail Menu' : 'Take Cocktail Photo'}
+        description={
+          cameraTarget === 'menu'
+            ? 'Snap a clear photo of the drink menu for AI suggestions.'
+            : 'Take a photo of your drink.'
+        }
       />
     </>
   );

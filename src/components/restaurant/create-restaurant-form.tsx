@@ -12,6 +12,7 @@ import { db } from "@/lib/firebase";
 import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { uploadItemPhoto } from "@/lib/photo-upload";
 import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
+import { CameraCaptureModal } from "@/components/shared/camera-capture-modal";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -51,6 +52,7 @@ export function AddRestaurantForm() {
   const [webPhotoUrl, setWebPhotoUrl] = useState<string | null>(null);
   const [pickerMode, setPickerMode] = useState<'prompt-on-save' | 'pick' | null>(null);
   const [pendingValues, setPendingValues] = useState<z.infer<typeof RestaurantSchema> | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   const router = useRouter();
   const { toast } = useToast();
@@ -215,16 +217,19 @@ export function AddRestaurantForm() {
     }
   };
 
-  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-
+  const applyPhotoFile = (file: File) => {
     setPhotoFile(file);
     setWebPhotoUrl(null);
     const reader = new FileReader();
     reader.readAsDataURL(file);
     reader.onload = () => setPhotoPreview(reader.result as string);
     reader.onerror = (error) => logAndToastError(error, "handlePhotoUpload", { title: "File Error" });
+  };
+
+  const handlePhotoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    applyPhotoFile(file);
   };
   
   const clearPhoto = () => {
@@ -470,6 +475,10 @@ export function AddRestaurantForm() {
                     <div className="text-center space-y-2">
                       <Camera className="mx-auto h-12 w-12 text-muted-foreground" />
                       <div className="flex flex-wrap items-center justify-center gap-2">
+                        <Button type="button" size="sm" className="schmoopie-cta" onClick={() => setIsCameraOpen(true)}>
+                          <Camera className="mr-1.5 h-4 w-4" />
+                          Take Photo
+                        </Button>
                         <Button asChild variant="outline" size="sm">
                           <label htmlFor="photo-upload" className="cursor-pointer">
                               Upload Photo
@@ -530,6 +539,13 @@ export function AddRestaurantForm() {
             await saveRestaurant(pendingValues, null);
           }
         }}
+      />
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={applyPhotoFile}
+        title="Take Restaurant Photo"
+        description="Snap a photo of the restaurant, ambiance, or patio."
       />
     </Form>
   );

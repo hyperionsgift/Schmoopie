@@ -38,6 +38,7 @@ import {
   CheckCheck,
   GlassWater,
   Heart,
+  ImagePlus,
   Loader2,
   Lock,
   MessageCircleHeart,
@@ -53,6 +54,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { detectPlanInMessage, type EventDraft } from '@/lib/calendar-sync';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { sendPartnerPushNotification } from '@/lib/notifications';
 import { trackEvent } from '@/lib/analytics';
 
@@ -92,6 +94,7 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [selectedMoment, setSelectedMoment] = useState<LinkedMoment | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -234,13 +237,17 @@ export default function MessagesPage() {
     }
   };
 
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const attachPhotoFile = (file: File) => {
     setPhotoFile(file);
     const reader = new FileReader();
     reader.onload = () => setPhotoPreview(reader.result as string);
     reader.readAsDataURL(file);
+  };
+
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    attachPhotoFile(file);
   };
 
   const clearAttachments = () => {
@@ -623,11 +630,22 @@ export default function MessagesPage() {
             variant="ghost"
             size="icon"
             className="rounded-full shrink-0"
+            onClick={() => setIsCameraOpen(true)}
+            disabled={isSending}
+            title="Take photo with camera"
+          >
+            <Camera className="h-5 w-5 text-primary" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full shrink-0"
             onClick={() => photoInputRef.current?.click()}
             disabled={isSending}
-            title="Attach photo"
+            title="Attach photo from library"
           >
-            <Camera className="h-5 w-5 text-muted-foreground" />
+            <ImagePlus className="h-5 w-5 text-muted-foreground" />
           </Button>
           <Button
             type="button"
@@ -755,6 +773,13 @@ export default function MessagesPage() {
             createdAt: serverTimestamp(),
           }).catch(() => {});
         }}
+      />
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={attachPhotoFile}
+        title="Snap a Photo for Chat"
+        description="Take a photo to send right into your private chat."
       />
     </main>
   );

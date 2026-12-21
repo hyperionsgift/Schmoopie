@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -74,6 +75,9 @@ class MainActivity : ComponentActivity() {
   private var pendingCameraUri: Uri? = null
   private var pendingGeoOrigin: String? = null
   private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+  private var pendingWebPermissionRequest: PermissionRequest? = null
+  private var pendingFileChooserCallback: ValueCallback<Array<Uri>>? = null
+  private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
 
   private var isPageLoading by mutableStateOf(true)
   private var hasInitialLoadCompleted by mutableStateOf(false)
@@ -128,6 +132,35 @@ class MainActivity : ComponentActivity() {
       pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
       pendingGeoOrigin = null
       pendingGeoCallback = null
+    }
+
+  private val cameraPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      val webReq = pendingWebPermissionRequest
+      pendingWebPermissionRequest = null
+      if (webReq != null) {
+        if (granted) {
+          val allowedResources = webReq.resources.filter {
+            it == PermissionRequest.RESOURCE_VIDEO_CAPTURE ||
+              it == PermissionRequest.RESOURCE_AUDIO_CAPTURE
+          }.toTypedArray()
+          if (allowedResources.isNotEmpty()) {
+            webReq.grant(allowedResources)
+          } else {
+            webReq.deny()
+          }
+        } else {
+          webReq.deny()
+        }
+      }
+
+      val fcCallback = pendingFileChooserCallback
+      val fcParams = pendingFileChooserParams
+      pendingFileChooserCallback = null
+      pendingFileChooserParams = null
+      if (fcCallback != null && fcParams != null) {
+        launchFileChooserInternal(fcCallback, fcParams, allowCamera = granted)
+      }
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -258,8 +291,44 @@ class MainActivity : ComponentActivity() {
     callback: ValueCallback<Array<Uri>>,
     params: WebChromeClient.FileChooserParams
   ): Boolean {
+    val hasCameraPermission =
+      ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+    val wantsImage = params.acceptTypes.isNullOrEmpty() ||
+      params.acceptTypes.any { it.isBlank() || it.startsWith("image") || it == "*/*" }
+
+    if (wantsImage && !hasCameraPermission) {
+      pendingFileChooserCallback?.onReceiveValue(null)
+      pendingFileChooserCallback = callback
+      pendingFileChooserParams = params
+      cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+      return true
+    }
+
+    return launchFileChooserInternal(callback, params, allowCamera = hasCameraPermission)
+  }
+
+  private fun launchFileChooserInternal(
+    callback: ValueCallback<Array<Uri>>,
+    params: WebChromeClient.FileChooserParams,
+    allowCamera: Boolean
+  ): Boolean {
     filePathCallback?.onReceiveValue(null)
     filePathCallback = callback
+
+    // If HTML input requested capture="environment" / capture="user" directly, open Camera right away
+    if (allowCamera && params.isCaptureEnabled) {
+      val directCamera = createCameraIntent()
+      if (directCamera != null) {
+        return try {
+          fileChooserLauncher.launch(directCamera)
+          true
+        } catch (_: Exception) {
+          filePathCallback = null
+          false
+        }
+      }
+    }
 
     val allowMultiple = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
     val acceptTypes = params.acceptTypes?.filter { it.isNotBlank() }.orEmpty()
@@ -274,14 +343,11 @@ class MainActivity : ComponentActivity() {
     }
 
     val extraIntents = mutableListOf<Intent>()
-    if (
-      ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
-        PackageManager.PERMISSION_GRANTED
-    ) {
+    if (allowCamera) {
       createCameraIntent()?.let { extraIntents.add(it) }
     }
 
-    val chooser = Intent.createChooser(galleryIntent, "Choose photo or file").apply {
+    val chooser = Intent.createChooser(galleryIntent, "Take or choose a photo").apply {
       if (extraIntents.isNotEmpty()) {
         putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toTypedArray())
       }
@@ -438,6 +504,34 @@ class MainActivity : ComponentActivity() {
             }
 
             webChromeClient = object : WebChromeClient() {
+              override fun onPermissionRequest(request: PermissionRequest?) {
+                if (request == null) return
+                val host = request.origin?.host?.lowercase().orEmpty()
+                val isAllowedOrigin = allowedInAppHosts.any { allowed ->
+                  host == allowed || host.endsWith(".$allowed")
+                }
+                val wantsCamera = request.resources.contains(PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                if (!isAllowedOrigin || !wantsCamera) {
+                  request.deny()
+                  return
+                }
+
+                runOnUiThread {
+                  val hasCamera =
+                    ContextCompat.checkSelfPermission(
+                      this@MainActivity,
+                      Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                  if (hasCamera) {
+                    request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                  } else {
+                    pendingWebPermissionRequest?.deny()
+                    pendingWebPermissionRequest = request
+                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                  }
+                }
+              }
+
               override fun onShowFileChooser(
                 webView: WebView?,
                 filePathCallback: ValueCallback<Array<Uri>>?,

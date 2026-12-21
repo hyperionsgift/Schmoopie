@@ -35,6 +35,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  Camera,
   ImagePlus,
   Loader2,
   LocateFixed,
@@ -47,6 +48,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 
 export const CHECKIN_VIBES = [
   'Foodie',
@@ -115,6 +117,7 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
 
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const [visitedVenues, setVisitedVenues] = useState<VisitedVenueOption[]>([]);
@@ -242,13 +245,17 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
     }
   };
 
-  const handleSelectPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const applySelectedPhotoFile = (file: File) => {
     setPhotoFile(file);
     const reader = new FileReader();
     reader.onload = () => setPhotoPreview(reader.result as string);
     reader.readAsDataURL(file);
+  };
+
+  const handleSelectPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    applySelectedPhotoFile(file);
     if (photoInputRef.current) photoInputRef.current.value = '';
   };
 
@@ -526,7 +533,7 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <input
               ref={photoInputRef}
               type="file"
@@ -534,17 +541,30 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
               className="hidden"
               onChange={handleSelectPhoto}
             />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="rounded-full text-xs"
-              onClick={() => photoInputRef.current?.click()}
-              disabled={isSaving}
-            >
-              <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
-              {photoFile ? 'Change Photo' : 'Add Photo'}
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full text-xs"
+                onClick={() => setIsCameraOpen(true)}
+                disabled={isSaving}
+              >
+                <Camera className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                Take Photo
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="rounded-full text-xs"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={isSaving}
+              >
+                <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                {photoFile ? 'Change Photo' : 'Library'}
+              </Button>
+            </div>
 
             {photoPreview && (
               <div className="relative h-12 w-12 rounded-xl overflow-hidden border border-border">
@@ -612,6 +632,13 @@ export function CheckInDialog({ open, onOpenChange, onCheckedIn }: CheckInDialog
           </DialogFooter>
         </form>
       </DialogContent>
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={applySelectedPhotoFile}
+        title="Check-In Photo"
+        description="Snap a quick shot of the spot."
+      />
     </Dialog>
   );
 }

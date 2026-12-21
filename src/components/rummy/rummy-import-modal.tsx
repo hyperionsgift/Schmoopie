@@ -37,6 +37,7 @@ import {
 } from '@/lib/rummy';
 import { extractRummyScoresFromPages } from '@/ai/flows/extract-rummy-scores';
 import { useToast } from '@/hooks/use-toast';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 
 export interface ReviewedImportGame {
   tempId: string;
@@ -79,6 +80,7 @@ export function RummyImportModal({
 
   // Multi-page AI photo import state
   const [pages, setPages] = useState<PageUpload[]>([]);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isScanning, setIsScanning] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [scanSummary, setScanSummary] = useState<string | null>(null);
@@ -101,8 +103,7 @@ export function RummyImportModal({
     setDetectedFormat(null);
   };
 
-  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  const appendScoreSheetFiles = async (files: File[]) => {
     if (files.length === 0) return;
 
     const remaining = 10 - pages.length;
@@ -132,6 +133,10 @@ export function RummyImportModal({
     } finally {
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleFilesSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    await appendScoreSheetFiles(Array.from(e.target.files || []));
   };
 
   const movePage = (index: number, direction: -1 | 1) => {
@@ -378,16 +383,27 @@ export function RummyImportModal({
                       Games that continue from Page 1 onto Page 2+ are automatically stitched together!
                     </p>
                   </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="rounded-full"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isScanning || pages.length >= 10}
-                  >
-                    <Plus className="h-4 w-4 mr-1.5" />
-                    {pages.length === 0 ? 'Select Score Sheet Photos' : 'Add More Pages'}
-                  </Button>
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button
+                      type="button"
+                      className="schmoopie-cta rounded-full"
+                      onClick={() => setIsCameraOpen(true)}
+                      disabled={isScanning || pages.length >= 10}
+                    >
+                      <Camera className="h-4 w-4 mr-1.5" />
+                      {pages.length === 0 ? 'Snap Score Sheet' : 'Snap Next Page'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="rounded-full"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={isScanning || pages.length >= 10}
+                    >
+                      <Plus className="h-4 w-4 mr-1.5" />
+                      {pages.length === 0 ? 'Upload Photos' : 'Add from Library'}
+                    </Button>
+                  </div>
                 </div>
 
                 {pages.length > 0 && (
@@ -761,6 +777,13 @@ export function RummyImportModal({
           </TabsContent>
         </Tabs>
       </DialogContent>
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={(file) => appendScoreSheetFiles([file])}
+        title="Snap Score Sheet Page"
+        description="Hold steady above the paper score sheet for clearest AI reading."
+      />
     </Dialog>
   );
 }

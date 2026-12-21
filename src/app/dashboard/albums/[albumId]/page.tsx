@@ -22,6 +22,7 @@ import {
 import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
 import {
   ArrowLeft,
+  Camera,
   ChevronLeft,
   ChevronRight,
   ImagePlus,
@@ -48,6 +49,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 
 interface AlbumDoc {
   id: string;
@@ -82,6 +84,7 @@ export default function AlbumDetailPage() {
   const [photos, setPhotos] = useState<AlbumPhoto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const [captionDraft, setCaptionDraft] = useState('');
@@ -133,8 +136,7 @@ export default function AlbumDetailPage() {
     }
   }, [activePhoto]);
 
-  const handleUploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+  const uploadAlbumFiles = async (files: File[]) => {
     if (files.length === 0 || !user?.uid || !album) return;
 
     setIsUploading(true);
@@ -174,6 +176,11 @@ export default function AlbumDetailPage() {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const handleUploadPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    await uploadAlbumFiles(files);
   };
 
   const handleSaveCaption = async () => {
@@ -309,6 +316,17 @@ export default function AlbumDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="rounded-full px-4"
+            onClick={() => setIsCameraOpen(true)}
+            disabled={isUploading}
+          >
+            <Camera className="h-4 w-4 mr-1.5 text-primary" />
+            Take Photo
+          </Button>
           <Button
             type="button"
             size="sm"
@@ -479,6 +497,13 @@ export default function AlbumDetailPage() {
           )}
         </DialogContent>
       </Dialog>
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={(file) => uploadAlbumFiles([file])}
+        title="Add Photo to Album"
+        description={`Snap a photo straight into "${album?.title || 'your album'}".`}
+      />
     </main>
   );
 }

@@ -71,6 +71,7 @@ import { DeskPhotoFrame, type DeskFramePhoto } from '@/components/dashboard/desk
 import { TasteDnaCard, type TasteDnaSummary } from '@/components/dashboard/taste-dna-card';
 import { CheckInDialog } from '@/components/checkins/check-in-dialog';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
+import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
 import { cn } from '@/lib/utils';
@@ -386,6 +387,7 @@ export default function DashboardHomeFeedPage() {
   const [feedFilter, setFeedFilter] = useState<'all' | 'posts' | 'checkins' | 'tastes' | 'games'>('all');
   const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
   const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
+  const [isCameraOpen, setIsCameraOpen] = useState(false);
 
   // Solo Date Mode inline suggestion (strictly disabled & cleared when paired)
   const [feedMatch, setFeedMatch] = useState<FeedMatchSuggestion | null>(null);
@@ -954,6 +956,14 @@ export default function DashboardHomeFeedPage() {
     if (photoInputRef.current) photoInputRef.current.value = '';
   };
 
+  const addCapturedPhotoFile = (file: File) => {
+    if (photoFiles.length >= 6) return;
+    setPhotoFiles((prev) => [...prev, file]);
+    const reader = new FileReader();
+    reader.onload = () => setPhotoPreviews((prev) => [...prev, reader.result as string]);
+    reader.readAsDataURL(file);
+  };
+
   const removeSelectedPhoto = (idx: number) => {
     setPhotoFiles((prev) => prev.filter((_, i) => i !== idx));
     setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
@@ -1431,17 +1441,30 @@ export default function DashboardHomeFeedPage() {
                     className="hidden"
                     onChange={handleSelectPhotos}
                   />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="rounded-full h-8 text-xs"
-                    onClick={() => photoInputRef.current?.click()}
-                    disabled={isPosting || photoFiles.length >= 6}
-                  >
-                    <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
-                    Photos {photoFiles.length > 0 ? `(${photoFiles.length}/6)` : ''}
-                  </Button>
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full h-8 text-xs"
+                      onClick={() => setIsCameraOpen(true)}
+                      disabled={isPosting || photoFiles.length >= 6}
+                    >
+                      <Camera className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                      Camera
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full h-8 text-xs"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={isPosting || photoFiles.length >= 6}
+                    >
+                      <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                      Photos {photoFiles.length > 0 ? `(${photoFiles.length}/6)` : ''}
+                    </Button>
+                  </div>
 
                   <Button
                     type="submit"
@@ -1947,6 +1970,13 @@ export default function DashboardHomeFeedPage() {
 
       <EventEditorDialog open={isEventDialogOpen} onOpenChange={setIsEventDialogOpen} />
       <CheckInDialog open={isCheckInDialogOpen} onOpenChange={setIsCheckInDialogOpen} />
+      <CameraCaptureModal
+        open={isCameraOpen}
+        onOpenChange={setIsCameraOpen}
+        onCapture={addCapturedPhotoFile}
+        title="Snap a Moment"
+        description="Take a photo right into your Schmoopie feed."
+      />
     </main>
   );
 }
