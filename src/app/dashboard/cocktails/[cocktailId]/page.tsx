@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Textarea } from '@/components/ui/textarea';
-import { Slider } from '@/components/ui/slider';
+import { RatingPicker } from '@/components/shared/rating-picker';
 import { CocktailExperienceSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
@@ -270,6 +270,7 @@ export default function CocktailDetailPage() {
                                                 {Array.from({ length: 5 }, (_, i) => (
                                                     <Star key={i} className={`h-5 w-5 ${i < exp.rating ? "text-amber-400 fill-amber-400" : "text-gray-300"}`} />
                                                 ))}
+                                                <span className="ml-1 text-sm font-bold text-muted-foreground">({exp.rating.toFixed(1)})</span>
                                             </div>
                                             {exp.notes && <p className="text-sm text-muted-foreground mt-4 whitespace-pre-wrap">{exp.notes}</p>}
                                             <p className="text-xs text-muted-foreground/80 mt-2">Last updated: {exp.updatedAt ? exp.updatedAt.toDate().toLocaleDateString() : '...'}</p>
@@ -297,14 +298,13 @@ export default function CocktailDetailPage() {
                                 <form onSubmit={form.handleSubmit(onExperienceSubmit)} className="space-y-6">
                                     <FormField control={form.control} name="rating" render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Your Rating: {field.value || 0} / 5 🍹</FormLabel>
+                                            <FormLabel>Your Rating</FormLabel>
                                             <FormControl>
-                                                <Slider
-                                                    min={0}
-                                                    max={5}
-                                                    step={0.5}
-                                                    value={[field.value]}
-                                                    onValueChange={(vals) => field.onChange(vals[0])}
+                                                <RatingPicker
+                                                    variant="cocktail"
+                                                    value={field.value || 0}
+                                                    onChange={field.onChange}
+                                                    disabled={isSubmitting}
                                                 />
                                             </FormControl>
                                             <FormMessage />

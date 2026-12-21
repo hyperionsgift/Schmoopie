@@ -150,11 +150,17 @@ export default function DashboardPage() {
               : [];
             const bothLoved = summary.length >= 2 && summary.every((r) => r.rating >= 4.5);
             const createdDate = data.createdAt?.toDate?.();
+            const rawWineName = String(data.wineName || 'Untitled Wine');
+            const rawVintage = data.vintage ? String(data.vintage) : '';
+            const displayWineTitle =
+              rawVintage && !rawWineName.includes(rawVintage)
+                ? `${rawWineName} ${rawVintage}`
+                : rawWineName;
             return {
               id: d.id,
               type: 'wine',
               href: `/dashboard/wines/${d.id}`,
-              title: `${data.wineName || 'Untitled Wine'}${data.vintage ? ` ${data.vintage}` : ''}`,
+              title: displayWineTitle,
               subtitle: data.winery || 'Wine Cellar',
               photoUrl: data.photoUrl || null,
               createdAtMs: data.createdAt?.toMillis?.() ?? 0,

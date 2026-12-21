@@ -809,8 +809,8 @@ export default function AccountPage() {
           <CardContent>
             {user?.partnerUid ? (
                 partner ? (
-                    <div className="flex items-center gap-4">
-                        <Avatar className="h-16 w-16">
+                    <div className="flex items-center gap-4 min-w-0">
+                        <Avatar className="h-16 w-16 shrink-0">
                         <AvatarImage
                             src={partner.profilePictureUrl ?? undefined}
                             alt="Partner's profile picture"
@@ -819,10 +819,10 @@ export default function AccountPage() {
                             {(partner.name || partner.email || '?').charAt(0).toUpperCase()}
                         </AvatarFallback>
                         </Avatar>
-                        <div>
-                        <p className="font-bold text-lg">{partner.name}</p>
+                        <div className="min-w-0 flex-1">
+                        <p className="font-bold text-lg truncate">{partner.name}</p>
                         {partner.email && (
-                          <p className="text-sm text-muted-foreground">
+                          <p className="text-sm text-muted-foreground break-all">
                               {partner.email}
                           </p>
                         )}
@@ -1080,7 +1080,7 @@ export default function AccountPage() {
               </CardContent>
             </form>
           </Form>
-          <CardFooter className="border-t pt-6 flex justify-between items-center">
+          <CardFooter className="border-t pt-6 flex flex-wrap justify-between items-center gap-3">
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button

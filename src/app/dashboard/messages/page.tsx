@@ -179,10 +179,15 @@ export default function MessagesPage() {
       const items: LinkedMoment[] = [
         ...winesSnap.docs.map((d) => {
           const data = d.data();
+          const rawWineName = String(data.wineName || 'Wine');
+          const rawVintage = data.vintage ? String(data.vintage) : '';
           return {
             type: 'wine' as const,
             id: d.id,
-            title: `${data.wineName || 'Wine'}${data.vintage ? ` ${data.vintage}` : ''}`,
+            title:
+              rawVintage && !rawWineName.includes(rawVintage)
+                ? `${rawWineName} ${rawVintage}`
+                : rawWineName,
             subtitle: data.winery || '',
             photoUrl: data.photoUrl || null,
             href: `/dashboard/wines/${d.id}`,

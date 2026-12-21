@@ -22,21 +22,25 @@ const MAX_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
 function buildSmartQuery(rawQuery: string, category: ImageSearchCategory): string {
   const cleaned = rawQuery.trim().replace(/\s+/g, ' ');
   if (!cleaned) return '';
-  const lower = cleaned.toLowerCase();
+  const withoutYear =
+    category === 'wine'
+      ? cleaned.replace(/\b(19|20)\d{2}\b/g, '').replace(/\s+/g, ' ').trim() || cleaned
+      : cleaned;
+  const lower = withoutYear.toLowerCase();
 
   switch (category) {
     case 'wine':
-      return lower.includes('wine') ? cleaned : `${cleaned} wine`;
+      return lower.includes('wine') ? withoutYear : `${withoutYear} wine`;
     case 'cocktail':
       return lower.includes('cocktail') || lower.includes('drink')
-        ? cleaned
-        : `${cleaned} cocktail`;
+        ? withoutYear
+        : `${withoutYear} cocktail`;
     case 'restaurant':
-      return lower.includes('restaurant') ? cleaned : `${cleaned} restaurant`;
+      return lower.includes('restaurant') ? withoutYear : `${withoutYear} restaurant`;
     case 'dish':
       return lower.includes('dish') || lower.includes('food')
-        ? cleaned
-        : `${cleaned} dish`;
+        ? withoutYear
+        : `${withoutYear} dish`;
   }
 }
 
@@ -227,18 +231,23 @@ export async function searchWebImages(input: {
     };
   }
 
-  // 2. Built-in free fallback: Openverse + Wikipedia (+ Wikimedia Commons if needed)
-  const [wikiExact, openverseSmart, openverseRaw] = await Promise.all([
-    searchWikipedia(rawQuery),
+  // 2. Built-in free fallback: prioritize category-aware Wikipedia + Openverse queries
+  const [wikiSmart, wikiExact, openverseSmart] = await Promise.all([
+    searchWikipedia(smartQuery),
+    smartQuery.toLowerCase() !== rawQuery.toLowerCase() ? searchWikipedia(rawQuery) : Promise.resolve([]),
     searchOpenverse(smartQuery),
-    rawQuery !== smartQuery ? searchOpenverse(rawQuery) : Promise.resolve([]),
   ]);
 
-  let combined = [...openverseRaw, ...wikiExact, ...openverseSmart];
+  let combined = [...wikiSmart, ...openverseSmart, ...wikiExact];
 
-  if (combined.length < 3) {
+  if (combined.length < 4) {
     const commons = await searchWikimediaCommons(smartQuery);
     combined = [...combined, ...commons];
+  }
+
+  if (combined.length < 3 && rawQuery.toLowerCase() !== smartQuery.toLowerCase()) {
+    const openverseRaw = await searchOpenverse(rawQuery);
+    combined = [...combined, ...openverseRaw];
   }
 
   // If the full query was too specific (e.g., included vintage year or extra words), broaden automatically.

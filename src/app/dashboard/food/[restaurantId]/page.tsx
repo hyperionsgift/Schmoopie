@@ -35,7 +35,7 @@ import { useErrorLogger } from '@/hooks/use-error-logger';
 import { extractMenuItems } from '@/ai/flows/extract-menu-items';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Slider } from '@/components/ui/slider';
+import { RatingPicker } from '@/components/shared/rating-picker';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { EditDishForm } from '@/components/restaurant/edit-dish-form';
 import { AddDishForm } from '@/components/restaurant/add-dish-form';
@@ -525,14 +525,12 @@ export default function RestaurantDetailPage() {
                         <form onSubmit={restaurantReviewForm.handleSubmit(onRestaurantReviewSubmit)} className="space-y-4 py-4">
                             <FormField control={restaurantReviewForm.control} name="rating" render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Rating: {field.value?.toFixed(1) ?? '0.0'} / 5 ⭐</FormLabel>
+                                    <FormLabel>Your Rating</FormLabel>
                                     <FormControl>
-                                        <Slider
-                                            min={0.5}
-                                            max={5}
-                                            step={0.5}
-                                            value={[field.value || 0]}
-                                            onValueChange={(vals) => field.onChange(vals[0])}
+                                        <RatingPicker
+                                            variant="star"
+                                            value={field.value || 0}
+                                            onChange={field.onChange}
                                         />
                                     </FormControl>
                                     <FormMessage />
@@ -564,14 +562,12 @@ export default function RestaurantDetailPage() {
                         <form onSubmit={reviewForm.handleSubmit(onDishReviewSubmit)} className="space-y-4 py-4">
                             <FormField control={reviewForm.control} name="rating" render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Rating: {field.value?.toFixed(1) ?? '0.0'} / 5 ⭐</FormLabel>
+                                    <FormLabel>Your Rating</FormLabel>
                                     <FormControl>
-                                        <Slider
-                                            min={0.5}
-                                            max={5}
-                                            step={0.5}
-                                            value={[field.value || 0]}
-                                            onValueChange={(vals) => field.onChange(vals[0])}
+                                        <RatingPicker
+                                            variant="star"
+                                            value={field.value || 0}
+                                            onChange={field.onChange}
                                         />
                                     </FormControl>
                                     <FormMessage />

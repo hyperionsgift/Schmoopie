@@ -164,7 +164,13 @@ export async function acceptPartnerInvitation(
   try {
     await syncSoloItemsWithPartner(currentUser.uid, senderUid, coupleId);
   } catch (err) {
-    console.warn('Could not backfill solo items after pairing:', err);
+    console.warn('Could not backfill accepting user solo items after pairing:', err);
+  }
+
+  try {
+    await syncSoloItemsWithPartner(senderUid, currentUser.uid, coupleId);
+  } catch (err) {
+    console.warn('Could not backfill inviter solo items after pairing:', err);
   }
 
   return {

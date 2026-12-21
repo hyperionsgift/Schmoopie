@@ -30,9 +30,33 @@ service cloud.firestore {
       return isSignedIn() && userEmailLower() == "hyperions.gift@gmail.com";
     }
 
+    function currentUserDoc() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function myPartnerUid() {
+      return exists(currentUserDoc())
+        ? get(currentUserDoc()).data.get('partnerUid', null)
+        : null;
+    }
+
+    function isMutuallyPairedWith(otherUid) {
+      let mePath = currentUserDoc();
+      let otherPath = /databases/$(database)/documents/users/$(otherUid);
+      return otherUid != null
+        && exists(mePath)
+        && exists(otherPath)
+        && get(mePath).data.get('partnerUid', null) == otherUid
+        && get(otherPath).data.get('partnerUid', null) == request.auth.uid
+        && get(mePath).data.get('coupleId', null) != null
+        && get(mePath).data.get('coupleId', null) == get(otherPath).data.get('coupleId', null);
+    }
+
     function canAccessShared(doc) {
       let visibleToList = doc.data.get('visibleTo', []);
-      return request.auth.uid in visibleToList;
+      let partner = myPartnerUid();
+      return (request.auth.uid in visibleToList)
+        || (partner != null && (partner in visibleToList) && isMutuallyPairedWith(partner));
     }
 
     function isNewDocSharedCorrectly() {
@@ -80,10 +104,10 @@ service cloud.firestore {
 
     // User profile rules
     match /users/{userId} {
-      // Users can read their own profile and their partner's profile.
+      // Users can read their own profile and their mutually paired partner's profile.
       allow read: if isSignedIn() && (
         isOwner(userId)
-        || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('partnerUid', null) == userId
+        || isMutuallyPairedWith(userId)
       );
 
       allow create: if isOwner(userId);
