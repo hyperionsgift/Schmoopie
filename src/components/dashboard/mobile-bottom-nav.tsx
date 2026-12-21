@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, Lock, MessageCircleHeart, Plus, Utensils, Wine } from 'lucide-react';
+import { Home, Lock, MessageCircleHeart, Plus, Sparkles, Gamepad2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
 import { useScrollDirection } from '@/hooks/use-scroll-direction';
@@ -20,9 +20,10 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
   const isPaired = Boolean(user?.partnerUid);
 
   const isHome = pathname === '/dashboard';
-  const isDrinks =
-    pathname.startsWith('/dashboard/wines') || pathname.startsWith('/dashboard/cocktails');
-  const isFood = pathname.startsWith('/dashboard/food');
+  const isFeed =
+    pathname.startsWith('/dashboard/feed') || pathname.startsWith('/dashboard/albums');
+  const isGames =
+    pathname.startsWith('/dashboard/games') || pathname.startsWith('/dashboard/rummy');
   const isMessages = pathname.startsWith('/dashboard/messages');
 
   return (
@@ -48,14 +49,14 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
         </Link>
 
         <Link
-          href="/dashboard/wines"
+          href="/dashboard/feed"
           className={cn(
             'flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition-colors',
-            isDrinks ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+            isFeed ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          <Wine className="h-5 w-5" />
-          <span>Drinks</span>
+          <Sparkles className="h-5 w-5" />
+          <span>Feed</span>
         </Link>
 
         <button
@@ -68,14 +69,14 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
         </button>
 
         <Link
-          href="/dashboard/food"
+          href="/dashboard/games"
           className={cn(
             'flex flex-col items-center gap-0.5 rounded-xl px-3 py-1.5 text-[11px] font-medium transition-colors',
-            isFood ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
+            isGames ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
           )}
         >
-          <Utensils className="h-5 w-5" />
-          <span>Food</span>
+          <Gamepad2 className="h-5 w-5" />
+          <span>Games</span>
         </Link>
 
         <Link

@@ -10,9 +10,10 @@ import {
 } from '@/components/ui/dialog';
 import {
   Film,
+  FolderHeart,
+  Gamepad2,
   GlassWater,
   ListTodo,
-  Spade,
   Sparkles,
   Utensils,
   Wine,
@@ -25,6 +26,27 @@ interface QuickLogModalProps {
 
 const quickActions = [
   {
+    href: '/dashboard/feed',
+    icon: Sparkles,
+    title: 'Post a Moment',
+    subtitle: 'Photos, updates & reactions',
+    accent: 'from-fuchsia-500/20 to-pink-500/20 text-fuchsia-400',
+  },
+  {
+    href: '/dashboard/albums',
+    icon: FolderHeart,
+    title: 'Photo Albums',
+    subtitle: 'Organize shared memories',
+    accent: 'from-rose-500/20 to-amber-500/20 text-rose-400',
+  },
+  {
+    href: '/dashboard/games',
+    icon: Gamepad2,
+    title: 'Game Night',
+    subtitle: 'Gin Rummy, Cribbage, Yahtzee & more',
+    accent: 'from-amber-500/20 to-orange-500/20 text-amber-400',
+  },
+  {
     href: '/dashboard/wines/add',
     icon: Wine,
     title: 'Log a Wine',
@@ -36,7 +58,7 @@ const quickActions = [
     icon: GlassWater,
     title: 'Log a Cocktail',
     subtitle: 'Scan menu or rate a drink',
-    accent: 'from-amber-500/20 to-orange-500/20 text-amber-400',
+    accent: 'from-amber-500/20 to-yellow-500/20 text-amber-400',
   },
   {
     href: '/dashboard/food/add',
@@ -49,7 +71,7 @@ const quickActions = [
     href: '/dashboard/movies',
     icon: Film,
     title: 'Add a Movie',
-    subtitle: 'Queue for movie night',
+    subtitle: 'Queue & theater showtimes',
     accent: 'from-sky-500/20 to-indigo-500/20 text-sky-400',
   },
   {
@@ -58,13 +80,6 @@ const quickActions = [
     title: 'Add a To-Do',
     subtitle: 'Shared couple checklist',
     accent: 'from-violet-500/20 to-fuchsia-500/20 text-violet-400',
-  },
-  {
-    href: '/dashboard/rummy',
-    icon: Spade,
-    title: 'Play Rummy',
-    subtitle: 'Live scoreboard & sheet scan',
-    accent: 'from-amber-500/20 to-rose-500/20 text-amber-400',
   },
 ];
 

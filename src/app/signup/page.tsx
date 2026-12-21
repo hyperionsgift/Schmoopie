@@ -4,7 +4,8 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import AuthForm from "@/components/auth/auth-form";
 import { BrandHero } from "@/components/shared/brand-hero";
-import { Heart, Wine } from "lucide-react";
+import { SchmoopieLogo } from "@/components/shared/schmoopie-logo";
+import { Heart } from "lucide-react";
 import Link from "next/link";
 import {
   Card,
@@ -37,9 +38,9 @@ export default function SignUpPage() {
         <CardHeader className="text-center pt-6">
           <Link
             href="/"
-            className="flex items-center justify-center gap-2 font-bold text-3xl text-primary mb-2"
+            className="flex items-center justify-center gap-2.5 font-bold text-3xl text-primary mb-2"
           >
-            <Wine className="h-9 w-9" />
+            <SchmoopieLogo className="h-9 w-9 shrink-0 shadow-sm" />
             <span className="font-headline">Schmoopie</span>
           </Link>
           <CardTitle className="font-headline text-2xl">

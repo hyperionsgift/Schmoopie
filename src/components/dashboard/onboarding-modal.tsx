@@ -261,7 +261,7 @@ export function OnboardingModal() {
               <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 id="onboarding-name"
-                placeholder="e.g., Marc Powell"
+                placeholder="e.g., Alex Taylor"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="pl-9"

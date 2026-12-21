@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="schmoopieBgApple" x1="16" y1="16" x2="164" y2="164" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#8B5CF6" />
+      <stop offset="55%" stop-color="#A855F7" />
+      <stop offset="100%" stop-color="#F5C396" />
+    </linearGradient>
+  </defs>
+  <rect width="180" height="180" rx="40" fill="url(#schmoopieBgApple)" />
+  <path
+    d="M120.5 60.2C116 49.2 103.5 42.8 89 42.8C69.8 42.8 56.2 53 56.2 67.5C56.2 82.6 69.8 88.2 88.3 92.2C105.8 96 113 100.2 113 110.3C113 119.8 103.5 127.2 89 127.2C74.2 127.2 64.2 120.1 59.6 110"
+    stroke="#FFFFFF"
+    stroke-width="18"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <circle cx="126" cy="51" r="7.2" fill="#FFFFFF" fill-opacity="0.92" />
+</svg>

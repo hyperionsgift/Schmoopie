@@ -17,11 +17,12 @@ import {
   ArrowRight,
   CalendarDays,
   Film,
+  FolderHeart,
+  Gamepad2,
   GlassWater,
   Heart,
   ListTodo,
   Plus,
-  Spade,
   Sparkles,
   Star,
   Utensils,
@@ -45,7 +46,12 @@ interface Counts {
   restaurants: number;
   moviesToWatch: number;
   todosOpen: number;
-  rummyStat: string;
+  posts: number;
+  albums: number;
+  rummyPlayed: number;
+  rummyActiveScore: string | null;
+  coupleGamesPlayed: number;
+  coupleGamesActiveCount: number;
 }
 
 interface SignificantDateItem {
@@ -106,7 +112,12 @@ export default function DashboardPage() {
     restaurants: 0,
     moviesToWatch: 0,
     todosOpen: 0,
-    rummyStat: 'Play to 500',
+    posts: 0,
+    albums: 0,
+    rummyPlayed: 0,
+    rummyActiveScore: null,
+    coupleGamesPlayed: 0,
+    coupleGamesActiveCount: 0,
   });
   const [wineMoments, setWineMoments] = useState<MomentPreview[]>([]);
   const [cocktailMoments, setCocktailMoments] = useState<MomentPreview[]>([]);
@@ -267,12 +278,50 @@ export default function DashboardPage() {
           const docs = snap.docs.map((d) => d.data());
           const active = docs.find((g) => g.status === 'active');
           const completedCount = docs.filter((g) => g.status === 'completed').length;
-          const label = active
-            ? `Live · ${active.player1Total ?? 0}–${active.player2Total ?? 0}`
-            : completedCount > 0
-              ? `${completedCount} ${completedCount === 1 ? 'game' : 'games'} played`
-              : 'Play to 500';
-          setCounts((prev) => ({ ...prev, rummyStat: label }));
+          setCounts((prev) => ({
+            ...prev,
+            rummyPlayed: completedCount,
+            rummyActiveScore: active
+              ? `${active.player1Total ?? 0}–${active.player2Total ?? 0}`
+              : null,
+          }));
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'couple_games'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          const docs = snap.docs.map((d) => d.data());
+          const completedCount = docs.filter((g) => g.status === 'completed').length;
+          const activeCount = docs.filter((g) => g.status === 'active').length;
+          setCounts((prev) => ({
+            ...prev,
+            coupleGamesPlayed: completedCount,
+            coupleGamesActiveCount: activeCount,
+          }));
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'posts'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          setCounts((prev) => ({ ...prev, posts: snap.size }));
+        },
+        () => {}
+      )
+    );
+
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'albums'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          setCounts((prev) => ({ ...prev, albums: snap.size }));
         },
         () => {}
       )
@@ -317,7 +366,38 @@ export default function DashboardPage() {
   const userInitial = (trimmedName || user?.email || user?.phoneNumber || '?').charAt(0).toUpperCase();
   const partnerInitial = (partner?.name || partner?.email || '?').charAt(0).toUpperCase();
 
+  const totalGamesPlayed = counts.rummyPlayed + counts.coupleGamesPlayed;
+  const activeGamesCount = (counts.rummyActiveScore ? 1 : 0) + counts.coupleGamesActiveCount;
+  const gamesStat = counts.rummyActiveScore
+    ? `Live · ${counts.rummyActiveScore}`
+    : activeGamesCount > 0
+      ? `${activeGamesCount} live`
+      : totalGamesPlayed > 0
+        ? `${totalGamesPlayed} ${totalGamesPlayed === 1 ? 'game' : 'games'}`
+        : '6 games';
+
   const bentoTiles = [
+    {
+      href: '/dashboard/feed',
+      icon: Sparkles,
+      title: 'Moments Feed',
+      stat: `${counts.posts} ${counts.posts === 1 ? 'post' : 'posts'}`,
+      description: 'Photos, updates & reactions',
+    },
+    {
+      href: '/dashboard/albums',
+      icon: FolderHeart,
+      title: 'Photo Albums',
+      stat: `${counts.albums} ${counts.albums === 1 ? 'album' : 'albums'}`,
+      description: 'Curated shared galleries',
+    },
+    {
+      href: '/dashboard/games',
+      icon: Gamepad2,
+      title: 'Games',
+      stat: gamesStat,
+      description: 'Gin Rummy, Cribbage, Yahtzee & more',
+    },
     {
       href: '/dashboard/wines',
       addHref: '/dashboard/wines/add',
@@ -347,14 +427,7 @@ export default function DashboardPage() {
       icon: Film,
       title: 'Movie Night',
       stat: `${counts.moviesToWatch} to watch`,
-      description: 'Shared watchlist',
-    },
-    {
-      href: '/dashboard/rummy',
-      icon: Spade,
-      title: 'Rummy',
-      stat: counts.rummyStat,
-      description: 'Live scoring & series wins',
+      description: 'Watchlist & showtimes',
     },
     {
       href: '/dashboard/todos',
@@ -365,7 +438,7 @@ export default function DashboardPage() {
     },
   ];
 
-  const totalCataloged = counts.wines + counts.cocktails + counts.restaurants;
+  const totalCataloged = counts.wines + counts.cocktails + counts.restaurants + counts.posts;
 
   return (
     <main className="flex-1 p-4 md:p-8 space-y-6 md:space-y-8 max-w-7xl w-full mx-auto">
@@ -376,7 +449,7 @@ export default function DashboardPage() {
           aria-hidden="true"
         />
         <div className="relative z-10 flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 min-w-0">
             {/* Overlapping couple avatar rings */}
             <div className="flex items-center shrink-0">
               <Avatar className="h-14 w-14 md:h-16 md:w-16 ring-2 ring-primary/60 shadow-lg">
@@ -448,33 +521,33 @@ export default function DashboardPage() {
           </div>
 
           {/* Compact Couple Snapshot Stats */}
-          <div className="grid grid-cols-3 gap-2 sm:gap-3 md:w-auto">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 shrink-0 md:w-auto">
             <Link
-              href="/dashboard/wines"
-              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
+              href="/dashboard/feed"
+              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
             >
               <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
                 {totalCataloged}
               </p>
-              <p className="text-[11px] text-muted-foreground">Moments</p>
+              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Moments</p>
             </Link>
             <Link
-              href="/dashboard/movies"
-              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
+              href="/dashboard/albums"
+              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
             >
               <p className="font-headline text-lg md:text-xl font-bold tabular-nums leading-tight">
-                {counts.moviesToWatch}
+                {counts.albums}
               </p>
-              <p className="text-[11px] text-muted-foreground">Watchlist</p>
+              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Albums</p>
             </Link>
             <Link
-              href="/dashboard/rummy"
-              className="rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
+              href="/dashboard/games"
+              className="min-w-[82px] rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-center transition hover:border-primary/40"
             >
               <p className="font-headline text-sm md:text-base font-bold tabular-nums leading-tight truncate pt-0.5">
-                {counts.rummyStat.replace(/^Live · /, '')}
+                {gamesStat.replace(/^Live · /, '')}
               </p>
-              <p className="text-[11px] text-muted-foreground">Rummy</p>
+              <p className="text-[11px] text-muted-foreground whitespace-nowrap">Games</p>
             </Link>
           </div>
         </div>
@@ -606,7 +679,7 @@ export default function DashboardPage() {
       {/* Bento Category Overview */}
       <section className="space-y-4">
         <h2 className="font-headline text-2xl font-bold tracking-tight">Your Shared World</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {bentoTiles.map((tile) => (
             <Card
               key={tile.href}

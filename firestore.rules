@@ -189,6 +189,30 @@ service cloud.firestore {
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
 
+    // Multi-Game Couple Scoreboards (Cribbage, Yahtzee, Euchre, Spades, Custom Matches)
+    match /couple_games/{gameId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+
+    // Private Couples' Activity Feed Posts & Comments
+    match /posts/{postId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+    match /posts/{postId}/comments/{commentId} {
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/posts/$(postId)));
+    }
+
+    // Shared Photo Albums & Photos
+    match /albums/{albumId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+    match /albums/{albumId}/photos/{photoId} {
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/albums/$(albumId)));
+    }
+
     // Significant Dates
     match /significant_dates/{dateId} {
       function isUserInCouple(coupleId) {

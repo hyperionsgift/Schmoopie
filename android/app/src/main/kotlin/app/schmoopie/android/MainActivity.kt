@@ -457,10 +457,10 @@ class MainActivity : ComponentActivity() {
               contentAlignment = Alignment.Center
             ) {
               Text(
-                text = "♥",
+                text = "S",
                 color = Color.White,
-                fontSize = 36.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 38.sp,
+                fontWeight = FontWeight.ExtraBold
               )
             }
             Spacer(modifier = Modifier.height(20.dp))

@@ -15,10 +15,12 @@ import {
   Home,
   MessageCircleHeart,
   Plus,
-  Heart,
-  Spade,
+  Gamepad2,
+  FolderHeart,
+  Sparkles,
   Lock,
 } from 'lucide-react';
+import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import {
   Sheet,
   SheetContent,
@@ -50,11 +52,13 @@ import { useScrollDirection } from '@/hooks/use-scroll-direction';
 
 const navItems = [
   { href: '/dashboard', icon: Home, label: 'Home', exact: true },
+  { href: '/dashboard/feed', icon: Sparkles, label: 'Feed' },
+  { href: '/dashboard/albums', icon: FolderHeart, label: 'Albums' },
+  { href: '/dashboard/games', icon: Gamepad2, label: 'Games' },
   { href: '/dashboard/wines', icon: Wine, label: 'Wines' },
   { href: '/dashboard/cocktails', icon: GlassWater, label: 'Cocktails' },
   { href: '/dashboard/food', icon: Utensils, label: 'Restaurants' },
   { href: '/dashboard/movies', icon: Film, label: 'Movies' },
-  { href: '/dashboard/rummy', icon: Spade, label: 'Rummy' },
   { href: '/dashboard/todos', icon: ListTodo, label: 'To-Dos' },
   { href: '/dashboard/messages', icon: MessageCircleHeart, label: 'Messages' },
 ];
@@ -134,9 +138,7 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
                 className="flex items-center gap-2.5 text-lg font-semibold mb-4"
                 onClick={() => setIsSheetOpen(false)}
               >
-                <div className="schmoopie-cta flex h-8 w-8 items-center justify-center rounded-xl">
-                  <Heart className="h-4 w-4 fill-current" />
-                </div>
+                <SchmoopieLogo className="h-8 w-8 shrink-0" />
                 <span className="font-headline">Schmoopie</span>
               </Link>
               {navItems.map((item) => {
@@ -200,6 +202,7 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
         </Sheet>
 
         <Link href="/dashboard" className="flex items-center gap-2 sm:hidden">
+          <SchmoopieLogo className="h-7 w-7 shrink-0" />
           <span className="font-headline text-lg font-bold">Schmoopie</span>
         </Link>
       </div>

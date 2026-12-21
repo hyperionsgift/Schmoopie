@@ -11,10 +11,12 @@ import {
   Bug,
   Home,
   MessageCircleHeart,
-  Heart,
-  Spade,
+  Gamepad2,
+  FolderHeart,
+  Sparkles,
   Lock,
 } from 'lucide-react';
+import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import { useUser } from '@/context/user-context';
@@ -25,11 +27,13 @@ import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
 
 const navItems = [
   { href: '/dashboard', icon: Home, label: 'Home', exact: true },
+  { href: '/dashboard/feed', icon: Sparkles, label: 'Feed' },
+  { href: '/dashboard/albums', icon: FolderHeart, label: 'Albums' },
+  { href: '/dashboard/games', icon: Gamepad2, label: 'Games' },
   { href: '/dashboard/wines', icon: Wine, label: 'Wines' },
   { href: '/dashboard/cocktails', icon: GlassWater, label: 'Cocktails' },
   { href: '/dashboard/food', icon: Utensils, label: 'Restaurants' },
   { href: '/dashboard/movies', icon: Film, label: 'Movies' },
-  { href: '/dashboard/rummy', icon: Spade, label: 'Rummy' },
   { href: '/dashboard/todos', icon: ListTodo, label: 'To-Dos' },
   { href: '/dashboard/messages', icon: MessageCircleHeart, label: 'Messages', showUnread: true },
 ];
@@ -68,9 +72,7 @@ export function AppSidebar() {
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar/80 backdrop-blur-xl sm:flex">
       <div className="flex h-16 items-center border-b border-sidebar-border px-5">
         <Link href="/dashboard" className="flex items-center gap-2.5 group">
-          <div className="schmoopie-cta flex h-9 w-9 items-center justify-center rounded-xl shadow-sm">
-            <Heart className="h-4 w-4 fill-current" />
-          </div>
+          <SchmoopieLogo className="h-9 w-9 shrink-0 shadow-sm transition-transform group-hover:scale-105" />
           <div>
             <span className="font-headline text-lg font-bold tracking-tight block leading-none">
               Schmoopie
