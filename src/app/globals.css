@@ -2,79 +2,120 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  font-family: Arial, Helvetica, sans-serif;
-}
-
 @layer base {
-  :root {
-    --background: 270 17% 95%;
-    --foreground: 256 10% 20%;
-    --card: 0 0% 100%;
-    --card-foreground: 256 10% 20%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 256 10% 20%;
-    --primary: 256 34% 48%;
-    --primary-foreground: 260 20% 98%;
-    --secondary: 260 15% 90%;
-    --secondary-foreground: 256 10% 20%;
-    --muted: 260 15% 90%;
-    --muted-foreground: 256 5% 50%;
-    --accent: 248 44% 54%;
-    --accent-foreground: 260 20% 98%;
-    --destructive: 0 84.2% 60.2%;
+  /* =====================================================================
+     THEME 2 (DEFAULT): NEO-GLASS 2030 — Spatial Obsidian & Luminous Glass
+     ===================================================================== */
+  :root,
+  [data-theme='neo-glass'] {
+    --font-headline: var(--font-sans);
+    --background: 240 28% 5.5%;
+    --foreground: 240 20% 97%;
+    --card: 244 24% 10%;
+    --card-foreground: 240 20% 97%;
+    --popover: 244 26% 9%;
+    --popover-foreground: 240 20% 97%;
+    --primary: 263 85% 68%;
+    --primary-foreground: 240 20% 99%;
+    --secondary: 246 20% 16%;
+    --secondary-foreground: 240 20% 95%;
+    --muted: 246 18% 15%;
+    --muted-foreground: 244 14% 66%;
+    --accent: 33 78% 76%;
+    --accent-foreground: 244 30% 10%;
+    --destructive: 0 72% 58%;
     --destructive-foreground: 0 0% 98%;
-    --border: 260 10% 88%;
-    --input: 260 10% 92%;
-    --ring: 256 34% 48%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
-    --radius: 0.5rem;
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-  .dark {
-    --background: 256 10% 10%;
-    --foreground: 260 20% 98%;
-    --card: 256 10% 12%;
-    --card-foreground: 260 20% 98%;
-    --popover: 256 10% 12%;
-    --popover-foreground: 260 20% 98%;
-    --primary: 256 34% 60%;
-    --primary-foreground: 260 20% 98%;
-    --secondary: 256 10% 18%;
-    --secondary-foreground: 260 20% 98%;
-    --muted: 256 10% 18%;
-    --muted-foreground: 260 10% 65%;
-    --accent: 248 44% 64%;
-    --accent-foreground: 260 20% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 256 10% 25%;
-    --input: 256 10% 25%;
-    --ring: 256 34% 60%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
+    --border: 248 22% 20%;
+    --input: 246 22% 17%;
+    --ring: 263 85% 68%;
+    --radius: 0.9rem;
+
+    --sidebar-background: 244 26% 8%;
+    --sidebar-foreground: 240 16% 88%;
+    --sidebar-primary: 263 85% 68%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-accent: 248 22% 16%;
+    --sidebar-accent-foreground: 240 20% 98%;
+    --sidebar-border: 248 20% 18%;
+    --sidebar-ring: 263 85% 68%;
+
+    --chart-1: 263 85% 68%;
+    --chart-2: 33 78% 74%;
+    --chart-3: 330 70% 65%;
+    --chart-4: 192 80% 62%;
+    --chart-5: 158 65% 56%;
+  }
+
+  /* =====================================================================
+     THEME 1: CANDLELIT EDITORIAL — Midnight Plum & Warm Champagne Gold
+     ===================================================================== */
+  [data-theme='candlelit'] {
+    --font-headline: var(--font-display);
+    --background: 274 28% 8.5%;
+    --foreground: 36 30% 94%;
+    --card: 274 22% 13%;
+    --card-foreground: 36 30% 94%;
+    --popover: 274 24% 12%;
+    --popover-foreground: 36 30% 94%;
+    --primary: 34 65% 70%;
+    --primary-foreground: 274 35% 11%;
+    --secondary: 276 18% 19%;
+    --secondary-foreground: 36 28% 92%;
+    --muted: 276 16% 18%;
+    --muted-foreground: 280 12% 66%;
+    --accent: 342 40% 58%;
+    --accent-foreground: 36 30% 96%;
+    --destructive: 0 70% 56%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 276 18% 23%;
+    --input: 276 18% 19%;
+    --ring: 34 65% 70%;
+    --radius: 0.85rem;
+
+    --sidebar-background: 274 25% 10.5%;
+    --sidebar-foreground: 36 22% 88%;
+    --sidebar-primary: 34 65% 70%;
+    --sidebar-primary-foreground: 274 35% 11%;
+    --sidebar-accent: 276 18% 19%;
+    --sidebar-accent-foreground: 36 30% 95%;
+    --sidebar-border: 276 18% 20%;
+    --sidebar-ring: 34 65% 70%;
+  }
+
+  /* =====================================================================
+     THEME 3: WARM BOUTIQUE JOURNAL — Cream Linen, Deep Burgundy & Sage
+     ===================================================================== */
+  [data-theme='boutique'] {
+    --font-headline: var(--font-display);
+    --background: 36 38% 96%;
+    --foreground: 345 18% 15%;
+    --card: 0 0% 100%;
+    --card-foreground: 345 18% 15%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 345 18% 15%;
+    --primary: 340 54% 28%;
+    --primary-foreground: 36 40% 97%;
+    --secondary: 34 24% 91%;
+    --secondary-foreground: 345 18% 18%;
+    --muted: 35 22% 92%;
+    --muted-foreground: 345 10% 45%;
+    --accent: 108 18% 39%;
+    --accent-foreground: 36 40% 98%;
+    --destructive: 0 76% 52%;
+    --destructive-foreground: 0 0% 98%;
+    --border: 34 20% 87%;
+    --input: 34 22% 89%;
+    --ring: 340 54% 28%;
+    --radius: 0.85rem;
+
+    --sidebar-background: 36 35% 97.5%;
+    --sidebar-foreground: 345 16% 24%;
+    --sidebar-primary: 340 54% 28%;
+    --sidebar-primary-foreground: 36 40% 97%;
+    --sidebar-accent: 340 25% 93%;
+    --sidebar-accent-foreground: 340 54% 26%;
+    --sidebar-border: 34 20% 89%;
+    --sidebar-ring: 340 54% 28%;
   }
 }
 
@@ -82,7 +123,83 @@ body {
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground font-body antialiased selection:bg-primary/25 selection:text-foreground;
+    transition: background-color 0.25s ease, color 0.25s ease;
   }
+}
+
+/* =====================================================================
+   Ambient Theme Backdrops & Glass Surfaces
+   ===================================================================== */
+[data-theme='neo-glass'] body {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 15% -10%, rgba(139, 92, 246, 0.2), transparent 65%),
+    radial-gradient(ellipse 60% 45% at 85% 0%, rgba(245, 208, 169, 0.12), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(124, 58, 237, 0.1), transparent 70%);
+  background-attachment: fixed;
+}
+
+[data-theme='candlelit'] body {
+  background-image:
+    radial-gradient(ellipse 75% 50% at 20% -5%, rgba(230, 185, 128, 0.13), transparent 65%),
+    radial-gradient(ellipse 60% 50% at 85% 10%, rgba(192, 108, 132, 0.12), transparent 60%);
+  background-attachment: fixed;
+}
+
+[data-theme='boutique'] body {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 10% 0%, rgba(109, 33, 60, 0.045), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 90% 100%, rgba(91, 117, 83, 0.05), transparent 65%);
+  background-attachment: fixed;
+}
+
+.schmoopie-glass {
+  @apply bg-card/75 backdrop-blur-xl border border-border/80 shadow-lg;
+}
+
+[data-theme='neo-glass'] .schmoopie-glass {
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+    0 20px 50px -20px rgba(0, 0, 0, 0.7);
+}
+
+[data-theme='candlelit'] .schmoopie-glass {
+  box-shadow:
+    inset 0 1px 0 0 rgba(230, 185, 128, 0.1),
+    0 18px 45px -20px rgba(0, 0, 0, 0.65);
+}
+
+[data-theme='boutique'] .schmoopie-glass {
+  @apply bg-card/90 shadow-sm;
+}
+
+.schmoopie-cta {
+  @apply bg-primary text-primary-foreground shadow-md transition-all hover:brightness-110 active:scale-[0.99];
+}
+
+[data-theme='neo-glass'] .schmoopie-cta {
+  background-image: linear-gradient(135deg, #8b5cf6 0%, #a855f7 55%, #f5c396 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 28px -6px rgba(139, 92, 246, 0.55);
+}
+
+.schmoopie-loved-badge {
+  @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-tight;
+}
+
+[data-theme='neo-glass'] .schmoopie-loved-badge {
+  background: linear-gradient(135deg, rgba(245, 208, 169, 0.92), rgba(251, 191, 36, 0.88));
+  color: #1a1122;
+}
+
+[data-theme='candlelit'] .schmoopie-loved-badge {
+  background: #e6b980;
+  color: #1c1224;
+}
+
+[data-theme='boutique'] .schmoopie-loved-badge {
+  background: #6d213c;
+  color: #faf6f0;
 }

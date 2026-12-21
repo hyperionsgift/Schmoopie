@@ -1,57 +1,49 @@
-
 'use client';
 
-import type { ReactNode } from "react";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { AppSidebar } from "@/components/dashboard/app-sidebar";
-import { AppHeader } from "@/components/dashboard/app-header";
-import { OnboardingModal } from "@/components/dashboard/onboarding-modal";
-import { UserProvider, useUser } from "@/context/user-context";
-import { Loader2 } from "lucide-react";
+import type { ReactNode } from 'react';
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { AppSidebar } from '@/components/dashboard/app-sidebar';
+import { AppHeader } from '@/components/dashboard/app-header';
+import { OnboardingModal } from '@/components/dashboard/onboarding-modal';
+import { MobileBottomNav } from '@/components/dashboard/mobile-bottom-nav';
+import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
+import { UserProvider, useUser } from '@/context/user-context';
+import { Loader2 } from 'lucide-react';
 
 function DashboardLayoutContent({ children }: { children: ReactNode }) {
   const { user, isLoading } = useUser();
+  const [isQuickLogOpen, setIsQuickLogOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
-    if (isLoading) return; // Don't redirect until we know the user's state.
-
+    if (isLoading) return;
     if (!user) {
-        router.push('/login');
+      router.push('/login');
     }
   }, [user, isLoading, router]);
 
-  if (isLoading) {
+  if (isLoading || !user) {
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-background">
-        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+        <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
   }
 
-  if (user) {
-    return (
-      <div className="flex min-h-screen w-full bg-muted/10">
-        <AppSidebar />
-        <div className="flex flex-1 flex-col sm:pl-64">
-          <AppHeader />
-          <OnboardingModal />
-          {children}
-        </div>
-      </div>
-    );
-  }
-  
-  // This state is hit when `!isLoading` and `!user`. A redirect to /login is in progress.
-  // Showing a loader here is better than `null`.
   return (
-    <div className="flex min-h-screen w-full items-center justify-center bg-background">
-        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+    <div className="flex min-h-screen w-full">
+      <AppSidebar />
+      <div className="flex flex-1 flex-col sm:pl-64 pb-24 sm:pb-0 min-w-0">
+        <AppHeader onQuickLog={() => setIsQuickLogOpen(true)} />
+        <OnboardingModal />
+        <QuickLogModal open={isQuickLogOpen} onOpenChange={setIsQuickLogOpen} />
+        {children}
+        <MobileBottomNav onQuickLog={() => setIsQuickLogOpen(true)} />
+      </div>
     </div>
   );
 }
-
 
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (

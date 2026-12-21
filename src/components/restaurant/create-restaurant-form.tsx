@@ -30,7 +30,7 @@ import { useToast } from "@/hooks/use-toast";
 import { getCityStateFromCoords } from "@/ai/flows/get-city-state-from-coords";
 import { getRestaurantLocation } from "@/ai/flows/get-restaurant-location";
 import { useErrorLogger } from "@/hooks/use-error-logger";
-import { Slider } from "../ui/slider";
+import { RatingPicker } from "@/components/shared/rating-picker";
 import { Textarea } from "../ui/textarea";
 
 export function AddRestaurantForm() {
@@ -294,9 +294,14 @@ export function AddRestaurantForm() {
             </div>
              <FormField control={form.control} name="rating" render={({ field }) => (
                 <FormItem>
-                    <FormLabel>Your Rating: {field.value} / 5 ⭐</FormLabel>
+                    <FormLabel>Your Rating</FormLabel>
                     <FormControl>
-                        <Slider min={0} max={5} step={0.5} value={[field.value]} onValueChange={(vals) => field.onChange(vals[0])} />
+                        <RatingPicker
+                            variant="star"
+                            value={field.value}
+                            onChange={field.onChange}
+                            disabled={isLoading}
+                        />
                     </FormControl>
                     <FormMessage />
                 </FormItem>

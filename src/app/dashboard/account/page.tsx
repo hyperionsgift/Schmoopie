@@ -23,12 +23,13 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, Phone, MessageSquare, Copy, Contact, Share2, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
+import { Mail, Phone, MessageSquare, Copy, Contact, Share2, Palette, Check, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { useUser, type User } from '@/context/user-context';
+import { SCHMOOPIE_THEMES, useTheme } from '@/context/theme-context';
 import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile, deleteUser } from 'firebase/auth';
 import { ref as storageRef, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
@@ -135,6 +136,7 @@ export default function AccountPage() {
   }, []);
   
   const { user, setUser, isLoading, logout } = useUser();
+  const { theme, setTheme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const importFileRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
@@ -1123,6 +1125,68 @@ export default function AccountPage() {
       </div>
 
       <div className="max-w-4xl space-y-8">
+        <Card className="schmoopie-glass rounded-2xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-headline text-xl">
+              <Palette className="h-5 w-5 text-primary" />
+              Appearance &amp; Theme
+            </CardTitle>
+            <CardDescription>
+              Pick your favorite Schmoopie aesthetic—your choice syncs automatically across sessions.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-4 sm:grid-cols-3">
+              {SCHMOOPIE_THEMES.map((option) => {
+                const isActive = theme === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => {
+                      setTheme(option.id);
+                      toast({ title: `Theme set to ${option.name}` });
+                    }}
+                    className={`group relative flex flex-col items-start gap-3 rounded-2xl border p-4 text-left transition-all ${
+                      isActive
+                        ? 'border-primary ring-2 ring-primary/30 bg-primary/10 shadow-lg'
+                        : 'border-border/80 bg-background/40 hover:border-primary/50 hover:bg-muted/40'
+                    }`}
+                  >
+                    <div
+                      className="flex h-16 w-full items-end justify-between rounded-xl p-2.5 border border-white/10 overflow-hidden"
+                      style={{
+                        background: `linear-gradient(135deg, ${option.swatches[0]} 0%, ${option.swatches[0]} 55%, ${option.swatches[1]}55 100%)`,
+                      }}
+                    >
+                      <div className="flex items-center -space-x-1.5">
+                        {option.swatches.map((hex, idx) => (
+                          <span
+                            key={idx}
+                            className="h-5 w-5 rounded-full ring-2 ring-black/20 shadow"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                      {isActive && (
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground shadow">
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                    </div>
+                    <div>
+                      <p className="font-headline text-base font-bold">{option.name}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5 leading-snug">
+                        {option.tagline}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+
         {user?.coupleId && (
             <Card>
                 <CardHeader>

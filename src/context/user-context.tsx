@@ -7,6 +7,7 @@ import { onAuthStateChanged, type User as FirebaseUser, signOut } from 'firebase
 import { auth, db } from '@/lib/firebase';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { syncSoloItemsWithPartner } from '@/lib/partner';
+import { useTheme, type SchmoopieTheme } from '@/context/theme-context';
 
 export interface User {
     uid: string;
@@ -32,6 +33,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<User | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const lastSyncedPairRef = useRef<string | null>(null);
+    const hasSyncedThemeRef = useRef(false);
+    const { setTheme } = useTheme();
 
     const logout = async () => {
         await signOut(auth);
@@ -68,6 +71,14 @@ export function UserProvider({ children }: { children: ReactNode }) {
                         if (docSnap.exists()) {
                             const userData = docSnap.data();
                             const isPendingWrite = docSnap.metadata.hasPendingWrites;
+                            const cloudTheme = userData.preferences?.theme as SchmoopieTheme | undefined;
+                            if (
+                                !hasSyncedThemeRef.current &&
+                                (cloudTheme === 'neo-glass' || cloudTheme === 'candlelit' || cloudTheme === 'boutique')
+                            ) {
+                                hasSyncedThemeRef.current = true;
+                                setTheme(cloudTheme, false);
+                            }
                             setUser((prev) => ({
                                 uid: firebaseUser.uid,
                                 name: userData.name || firebaseUser.displayName || null,

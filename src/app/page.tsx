@@ -1,7 +1,8 @@
 import { Button } from '@/components/ui/button';
 import Link from 'next/link';
-import { Wine } from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { BrandHero } from '@/components/shared/brand-hero';
+import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 
 export default function Home() {
   return (
@@ -10,16 +11,19 @@ export default function Home() {
         <div className="flex justify-between items-center">
           <Link
             href="/"
-            className="flex items-center gap-2 font-bold text-2xl text-primary"
+            className="flex items-center gap-2.5 font-bold text-2xl text-foreground"
           >
-            <Wine className="h-8 w-8" />
+            <div className="schmoopie-cta flex h-9 w-9 items-center justify-center rounded-xl">
+              <Heart className="h-4 w-4 fill-current" />
+            </div>
             <span className="font-headline">Schmoopie</span>
           </Link>
           <div className="flex items-center gap-2">
-            <Button asChild variant="ghost">
+            <ThemeSwitcher />
+            <Button asChild variant="ghost" className="rounded-full">
               <Link href="/login">Log In</Link>
             </Button>
-            <Button asChild>
+            <Button asChild className="schmoopie-cta rounded-full px-5">
               <Link href="/signup">Sign Up</Link>
             </Button>
           </div>
@@ -40,10 +44,10 @@ export default function Home() {
                 build your story together.
               </p>
               <div className="flex justify-center md:justify-start gap-4">
-                <Button asChild size="lg">
+                <Button asChild size="lg" className="schmoopie-cta rounded-full px-7">
                   <Link href="/signup">Get Started for Free</Link>
                 </Button>
-                <Button asChild size="lg" variant="outline">
+                <Button asChild size="lg" variant="outline" className="rounded-full px-7">
                   <Link href="/login">Log In</Link>
                 </Button>
               </div>

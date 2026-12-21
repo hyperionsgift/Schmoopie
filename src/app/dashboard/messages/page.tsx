@@ -1,0 +1,611 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import { useUser, type User } from '@/context/user-context';
+import { db, storage } from '@/lib/firebase';
+import {
+  addDoc,
+  arrayUnion,
+  collection,
+  doc,
+  getDocs,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  writeBatch,
+  type Timestamp,
+} from 'firebase/firestore';
+import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Camera,
+  CheckCheck,
+  GlassWater,
+  Heart,
+  Loader2,
+  MessageCircleHeart,
+  Send,
+  Sparkles,
+  Utensils,
+  Wine,
+  X,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { format } from 'date-fns';
+import { useToast } from '@/hooks/use-toast';
+import { useErrorLogger } from '@/hooks/use-error-logger';
+
+interface LinkedMoment {
+  type: 'wine' | 'cocktail' | 'restaurant';
+  id: string;
+  title: string;
+  subtitle?: string;
+  photoUrl?: string | null;
+  href: string;
+}
+
+interface ChatMessage {
+  id: string;
+  senderUid: string;
+  senderName: string;
+  text: string;
+  imageUrl?: string | null;
+  linkedMoment?: LinkedMoment | null;
+  reactions?: Record<string, string>; // { [uid]: emoji }
+  readBy?: string[];
+  visibleTo: string[];
+  coupleId?: string | null;
+  createdAt?: Timestamp | null;
+}
+
+const QUICK_REACTIONS = ['❤️', '🍷', '🔥', '😂'];
+
+export default function MessagesPage() {
+  const { user } = useUser();
+  const { toast } = useToast();
+  const logAndToastError = useErrorLogger();
+
+  const [partner, setPartner] = useState<User | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [isLoadingMessages, setIsLoadingMessages] = useState(true);
+  const [draft, setDraft] = useState('');
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [selectedMoment, setSelectedMoment] = useState<LinkedMoment | null>(null);
+  const [isSending, setIsSending] = useState(false);
+
+  // Moment Picker Modal
+  const [isMomentPickerOpen, setIsMomentPickerOpen] = useState(false);
+  const [isLoadingMoments, setIsLoadingMoments] = useState(false);
+  const [catalogMoments, setCatalogMoments] = useState<LinkedMoment[]>([]);
+
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
+
+  // Partner profile listener
+  useEffect(() => {
+    if (!user?.partnerUid) {
+      setPartner(null);
+      return;
+    }
+    const unsub = onSnapshot(
+      doc(db, 'users', user.partnerUid),
+      (snap) => {
+        if (snap.exists()) {
+          setPartner({ uid: snap.id, ...snap.data() } as User);
+        } else {
+          setPartner(null);
+        }
+      },
+      () => setPartner(null)
+    );
+    return () => unsub();
+  }, [user?.partnerUid]);
+
+  // Real-time messages listener
+  useEffect(() => {
+    if (!user?.uid) {
+      setMessages([]);
+      setIsLoadingMessages(false);
+      return;
+    }
+
+    const q = query(
+      collection(db, 'messages'),
+      where('visibleTo', 'array-contains', user.uid)
+    );
+
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs.map((d) => ({ id: d.id, ...d.data() } as ChatMessage));
+        list.sort((a, b) => (a.createdAt?.toMillis?.() ?? Date.now()) - (b.createdAt?.toMillis?.() ?? Date.now()));
+        setMessages(list);
+        setIsLoadingMessages(false);
+
+        // Mark incoming unread messages as read
+        const unread = list.filter(
+          (m) => m.senderUid !== user.uid && !(m.readBy || []).includes(user.uid)
+        );
+        if (unread.length > 0) {
+          const batch = writeBatch(db);
+          unread.forEach((m) => {
+            batch.update(doc(db, 'messages', m.id), {
+              readBy: arrayUnion(user.uid),
+            });
+          });
+          batch.commit().catch(() => {});
+        }
+      },
+      (error) => {
+        logAndToastError(error, 'fetchMessages', { title: 'Could not load messages' });
+        setIsLoadingMessages(false);
+      }
+    );
+
+    return () => unsub();
+  }, [user?.uid, logAndToastError]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages.length]);
+
+  const handleOpenMomentPicker = async () => {
+    if (!user?.uid) return;
+    setIsMomentPickerOpen(true);
+    setIsLoadingMoments(true);
+    try {
+      const [winesSnap, cocktailsSnap, restSnap] = await Promise.all([
+        getDocs(query(collection(db, 'wines'), where('visibleTo', 'array-contains', user.uid))),
+        getDocs(query(collection(db, 'cocktails'), where('visibleTo', 'array-contains', user.uid))),
+        getDocs(query(collection(db, 'restaurants'), where('visibleTo', 'array-contains', user.uid))),
+      ]);
+
+      const items: LinkedMoment[] = [
+        ...winesSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            type: 'wine' as const,
+            id: d.id,
+            title: `${data.wineName || 'Wine'}${data.vintage ? ` ${data.vintage}` : ''}`,
+            subtitle: data.winery || '',
+            photoUrl: data.photoUrl || null,
+            href: `/dashboard/wines/${d.id}`,
+          };
+        }),
+        ...cocktailsSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            type: 'cocktail' as const,
+            id: d.id,
+            title: data.cocktailName || 'Cocktail',
+            subtitle: data.venueName || '',
+            photoUrl: data.photoUrl || null,
+            href: `/dashboard/cocktails/${d.id}`,
+          };
+        }),
+        ...restSnap.docs.map((d) => {
+          const data = d.data();
+          return {
+            type: 'restaurant' as const,
+            id: d.id,
+            title: data.venueName || 'Restaurant',
+            subtitle: [data.locationCity, data.locationState].filter(Boolean).join(', '),
+            photoUrl: data.photoUrl || null,
+            href: `/dashboard/food/${d.id}`,
+          };
+        }),
+      ];
+      setCatalogMoments(items);
+    } catch (error) {
+      logAndToastError(error, 'loadMomentsForChat', { title: 'Could not load shared moments' });
+    } finally {
+      setIsLoadingMoments(false);
+    }
+  };
+
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoFile(file);
+    const reader = new FileReader();
+    reader.onload = () => setPhotoPreview(reader.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const clearAttachments = () => {
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setSelectedMoment(null);
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const handleSend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.uid) return;
+    const trimmed = draft.trim();
+    if (!trimmed && !photoFile && !selectedMoment) return;
+
+    setIsSending(true);
+    try {
+      let imageUrl: string | null = null;
+      if (photoFile) {
+        const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const fileRef = storageRef(storage, `messages/${user.uid}/${Date.now()}-${safeName}`);
+        await uploadBytes(fileRef, photoFile);
+        imageUrl = await getDownloadURL(fileRef);
+      }
+
+      const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
+      await addDoc(collection(db, 'messages'), {
+        senderUid: user.uid,
+        senderName: user.name || user.email || 'You',
+        text: trimmed,
+        imageUrl,
+        linkedMoment: selectedMoment,
+        reactions: {},
+        readBy: [user.uid],
+        visibleTo,
+        coupleId: user.coupleId ?? null,
+        createdAt: serverTimestamp(),
+      });
+
+      setDraft('');
+      clearAttachments();
+    } catch (error) {
+      logAndToastError(error, 'sendMessage', {
+        title: 'Could not send message',
+        description: 'Please check your connection and try again.',
+      });
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  const handleToggleReaction = async (message: ChatMessage, emoji: string) => {
+    if (!user?.uid) return;
+    const current = message.reactions?.[user.uid];
+    const nextReactions = { ...(message.reactions || {}) };
+    if (current === emoji) {
+      delete nextReactions[user.uid];
+    } else {
+      nextReactions[user.uid] = emoji;
+    }
+    try {
+      await updateDoc(doc(db, 'messages', message.id), { reactions: nextReactions });
+    } catch {
+      toast({ variant: 'destructive', title: 'Could not update reaction' });
+    }
+  };
+
+  const partnerInitial = (partner?.name || partner?.email || '?').charAt(0).toUpperCase();
+
+  return (
+    <main className="flex-1 flex flex-col max-w-4xl w-full mx-auto p-3 sm:p-6 h-[calc(100vh-4rem)] sm:h-[calc(100vh-4rem)]">
+      {/* Chat Header */}
+      <div className="schmoopie-glass rounded-t-2xl px-5 py-3.5 flex items-center justify-between gap-3 border-b">
+        <div className="flex items-center gap-3 min-w-0">
+          {partner ? (
+            <Avatar className="h-10 w-10 ring-2 ring-primary/50">
+              <AvatarImage src={partner.profilePictureUrl ?? undefined} alt={partner.name || 'Partner'} />
+              <AvatarFallback>{partnerInitial}</AvatarFallback>
+            </Avatar>
+          ) : (
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/15 text-primary">
+              <MessageCircleHeart className="h-5 w-5" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="font-headline text-lg font-bold truncate">
+              {partner ? partner.name || partner.email : 'Private Couple Messenger'}
+            </h1>
+            <p className="text-xs text-muted-foreground truncate">
+              {partner
+                ? 'Private real-time chat · Share photos & moments'
+                : 'Pair with your partner to chat live (or leave notes here now)'}
+            </p>
+          </div>
+        </div>
+        {!partner && (
+          <Button asChild size="sm" variant="outline" className="rounded-full shrink-0">
+            <Link href="/dashboard/account">
+              <Heart className="h-3.5 w-3.5 mr-1.5 text-primary" />
+              Invite Partner
+            </Link>
+          </Button>
+        )}
+      </div>
+
+      {/* Messages Feed */}
+      <div className="schmoopie-glass flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 rounded-none border-y-0">
+        {isLoadingMessages ? (
+          <div className="flex h-full items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          </div>
+        ) : messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center text-center space-y-3 py-10">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+              <MessageCircleHeart className="h-7 w-7" />
+            </div>
+            <div className="space-y-1 max-w-sm">
+              <p className="font-headline text-xl font-bold">Say hi to your Schmoopie</p>
+              <p className="text-sm text-muted-foreground">
+                Plan your next date night, send a photo, or attach a favorite wine or restaurant right into the chat.
+              </p>
+            </div>
+          </div>
+        ) : (
+          messages.map((msg) => {
+            const isMine = msg.senderUid === user?.uid;
+            const seenByPartner =
+              isMine && user?.partnerUid && (msg.readBy || []).includes(user.partnerUid);
+            const reactionList = Object.values(msg.reactions || {});
+
+            return (
+              <div
+                key={msg.id}
+                className={cn('group flex flex-col gap-1', isMine ? 'items-end' : 'items-start')}
+              >
+                <div
+                  className={cn(
+                    'max-w-[85%] sm:max-w-[72%] rounded-2xl px-4 py-2.5 shadow-sm space-y-2',
+                    isMine
+                      ? 'bg-primary text-primary-foreground rounded-br-sm'
+                      : 'bg-secondary/90 text-secondary-foreground rounded-bl-sm border border-border/60'
+                  )}
+                >
+                  {msg.imageUrl && (
+                    <div className="relative overflow-hidden rounded-xl border border-white/15">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={msg.imageUrl}
+                        alt="Shared in chat"
+                        className="max-h-64 w-auto rounded-xl object-cover"
+                      />
+                    </div>
+                  )}
+
+                  {msg.linkedMoment && (
+                    <Link
+                      href={msg.linkedMoment.href}
+                      className={cn(
+                        'flex items-center gap-3 rounded-xl p-2.5 transition-colors',
+                        isMine
+                          ? 'bg-black/20 hover:bg-black/30 text-primary-foreground'
+                          : 'bg-background/70 hover:bg-background text-foreground border border-border/60'
+                      )}
+                    >
+                      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-muted/40 flex items-center justify-center">
+                        {msg.linkedMoment.photoUrl ? (
+                          <Image
+                            src={msg.linkedMoment.photoUrl}
+                            alt={msg.linkedMoment.title}
+                            fill
+                            className="object-cover"
+                          />
+                        ) : msg.linkedMoment.type === 'wine' ? (
+                          <Wine className="h-5 w-5" />
+                        ) : msg.linkedMoment.type === 'cocktail' ? (
+                          <GlassWater className="h-5 w-5" />
+                        ) : (
+                          <Utensils className="h-5 w-5" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] uppercase tracking-wider opacity-75 font-semibold">
+                          Shared {msg.linkedMoment.type}
+                        </p>
+                        <p className="text-sm font-bold truncate">{msg.linkedMoment.title}</p>
+                        {msg.linkedMoment.subtitle && (
+                          <p className="text-xs opacity-80 truncate">{msg.linkedMoment.subtitle}</p>
+                        )}
+                      </div>
+                    </Link>
+                  )}
+
+                  {msg.text && (
+                    <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                      {msg.text}
+                    </p>
+                  )}
+                </div>
+
+                {/* Metadata + Reactions */}
+                <div className="flex items-center gap-2 px-1">
+                  {reactionList.length > 0 && (
+                    <span className="inline-flex items-center gap-0.5 rounded-full border border-border/70 bg-card/90 px-2 py-0.5 text-xs shadow-sm">
+                      {reactionList.join(' ')}
+                    </span>
+                  )}
+                  <span className="text-[11px] text-muted-foreground">
+                    {msg.createdAt ? format(msg.createdAt.toDate(), 'p') : 'Sending...'}
+                  </span>
+                  {seenByPartner && (
+                    <span className="inline-flex items-center gap-0.5 text-[11px] text-primary">
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      Seen
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                    {QUICK_REACTIONS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => handleToggleReaction(msg, emoji)}
+                        className="rounded-full px-1 py-0.5 text-xs hover:bg-muted transition-transform hover:scale-125"
+                        title={`React with ${emoji}`}
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Attachment Preview Strip + Composer */}
+      <div className="schmoopie-glass rounded-b-2xl border-t px-4 py-3 space-y-2.5">
+        {(photoPreview || selectedMoment) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {photoPreview && (
+              <div className="relative h-14 w-14 overflow-hidden rounded-lg border">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photoPreview} alt="Upload preview" className="h-full w-full object-cover" />
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhotoFile(null);
+                    setPhotoPreview(null);
+                  }}
+                  className="absolute -top-1 -right-1 rounded-full bg-destructive p-0.5 text-destructive-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            {selectedMoment && (
+              <Badge variant="secondary" className="gap-1.5 py-1.5 px-3 rounded-full">
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                <span className="max-w-[180px] truncate">{selectedMoment.title}</span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedMoment(null)}
+                  className="ml-1 hover:text-destructive"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </Badge>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleSend} className="flex items-center gap-2">
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={handlePhotoSelect}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full shrink-0"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={isSending}
+            title="Attach photo"
+          >
+            <Camera className="h-5 w-5 text-muted-foreground" />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full shrink-0"
+            onClick={handleOpenMomentPicker}
+            disabled={isSending}
+            title="Share a Wine, Cocktail, or Restaurant"
+          >
+            <Sparkles className="h-5 w-5 text-primary" />
+          </Button>
+          <Input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder={
+              partner
+                ? `Message ${partner.name?.split(' ')[0] || 'your partner'}...`
+                : 'Write a message or attach a moment...'
+            }
+            className="rounded-full bg-background/60"
+            disabled={isSending}
+          />
+          <Button
+            type="submit"
+            size="icon"
+            className="schmoopie-cta rounded-full shrink-0"
+            disabled={isSending || (!draft.trim() && !photoFile && !selectedMoment)}
+          >
+            {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </Button>
+        </form>
+      </div>
+
+      {/* Share a Moment Modal */}
+      <Dialog open={isMomentPickerOpen} onOpenChange={setIsMomentPickerOpen}>
+        <DialogContent className="sm:max-w-md schmoopie-glass">
+          <DialogHeader>
+            <DialogTitle className="font-headline text-xl">Share a Moment</DialogTitle>
+            <DialogDescription>
+              Pick a Wine, Cocktail, or Restaurant to attach to your message.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-72 pr-2">
+            {isLoadingMoments ? (
+              <div className="flex justify-center py-10">
+                <Loader2 className="h-7 w-7 animate-spin text-primary" />
+              </div>
+            ) : catalogMoments.length === 0 ? (
+              <p className="text-center py-10 text-sm text-muted-foreground">
+                Log a wine, cocktail, or restaurant first to share it in chat!
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {catalogMoments.map((item) => (
+                  <button
+                    key={`${item.type}-${item.id}`}
+                    type="button"
+                    onClick={() => {
+                      setSelectedMoment(item);
+                      setIsMomentPickerOpen(false);
+                    }}
+                    className="flex w-full items-center gap-3 rounded-xl border border-border/70 bg-background/50 p-2.5 text-left transition hover:border-primary/50 hover:bg-muted/50"
+                  >
+                    <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-primary/10 flex items-center justify-center text-primary">
+                      {item.photoUrl ? (
+                        <Image src={item.photoUrl} alt={item.title} fill className="object-cover" />
+                      ) : item.type === 'wine' ? (
+                        <Wine className="h-5 w-5" />
+                      ) : item.type === 'cocktail' ? (
+                        <GlassWater className="h-5 w-5" />
+                      ) : (
+                        <Utensils className="h-5 w-5" />
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-sm truncate">{item.title}</p>
+                      <p className="text-xs text-muted-foreground capitalize truncate">
+                        {item.type}
+                        {item.subtitle ? ` · ${item.subtitle}` : ''}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    </main>
+  );
+}

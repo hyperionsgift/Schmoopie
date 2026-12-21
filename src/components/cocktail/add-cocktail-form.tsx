@@ -29,7 +29,7 @@ import { CocktailSchema } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { extractMenuItems } from "@/ai/flows/extract-menu-items";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Slider } from "@/components/ui/slider";
+import { RatingPicker } from "@/components/shared/rating-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useErrorLogger } from "@/hooks/use-error-logger";
@@ -315,14 +315,13 @@ export function AddCocktailForm() {
 
                 <FormField control={form.control} name="rating" render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Your Rating: {field.value} / 5 🍹</FormLabel>
+                        <FormLabel>Your Rating</FormLabel>
                         <FormControl>
-                            <Slider
-                                min={0}
-                                max={5}
-                                step={0.5}
-                                value={[field.value]}
-                                onValueChange={(vals) => field.onChange(vals[0])}
+                            <RatingPicker
+                                variant="cocktail"
+                                value={field.value}
+                                onChange={field.onChange}
+                                disabled={isLoading}
                             />
                         </FormControl>
                         <FormMessage />
