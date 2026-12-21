@@ -234,5 +234,10 @@ service cloud.firestore {
       allow create: if isSignedIn();
       allow read, delete: if isUserAdmin();
     }
+
+    // Server-only account link/merge verification tokens (Admin SDK only)
+    match /account_link_requests/{requestId} {
+      allow read, write: if false;
+    }
   }
 }

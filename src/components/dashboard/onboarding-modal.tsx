@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Camera, Contact, Heart, Loader2, Mail, Sparkles, User as UserIcon } from 'lucide-react';
+import { ArrowLeft, Camera, Contact, Heart, Link2, Loader2, Mail, MailCheck, Sparkles, User as UserIcon } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile } from 'firebase/auth';
@@ -23,6 +23,10 @@ import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { formatPhoneNumber, normalizePhoneNumber, parseInviteContact } from '@/lib/phone';
 import { pickContactForInvite, supportsContactPicker } from '@/lib/contacts';
+import {
+  checkEmailAccountExists,
+  sendAccountMergeLink,
+} from '@/lib/account-linking';
 
 function looksLikePhoneNumber(value?: string | null): boolean {
   if (!value) return true;
@@ -50,6 +54,15 @@ export function OnboardingModal() {
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [canPickContact, setCanPickContact] = useState(false);
+
+  // Account-linking state when the email entered belongs to an existing account
+  const [existingMatch, setExistingMatch] = useState<{
+    email: string;
+    firstName?: string | null;
+    providers: string[];
+  } | null>(null);
+  const [isSendingLink, setIsSendingLink] = useState(false);
+  const [linkSentToEmail, setLinkSentToEmail] = useState<string | null>(null);
 
   useEffect(() => {
     setCanPickContact(supportsContactPicker());
@@ -121,6 +134,24 @@ export function OnboardingModal() {
 
     setIsSaving(true);
     try {
+      // If a phone-auth user entered an email, check if an existing Schmoopie account already owns it!
+      if (trimmedEmail && !user.email && user.phoneNumber) {
+        try {
+          const emailCheck = await checkEmailAccountExists(trimmedEmail);
+          if (emailCheck.exists) {
+            setExistingMatch({
+              email: trimmedEmail,
+              firstName: emailCheck.firstName,
+              providers: emailCheck.providers,
+            });
+            setIsSaving(false);
+            return;
+          }
+        } catch (checkErr) {
+          console.warn('Account email check skipped:', checkErr);
+        }
+      }
+
       let profilePictureUrl = user.profilePictureUrl;
       if (photoFile) {
         const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -205,13 +236,105 @@ export function OnboardingModal() {
     }
   };
 
+  const handleSendMergeLink = async () => {
+    if (!existingMatch) return;
+    setIsSendingLink(true);
+    try {
+      await sendAccountMergeLink(existingMatch.email);
+      setLinkSentToEmail(existingMatch.email);
+      toast({
+        title: 'Verification Link Sent!',
+        description: `Check ${existingMatch.email} and tap the link to merge your phone number into your existing account.`,
+      });
+    } catch (error) {
+      logAndToastError(error, 'onboarding:sendMergeLink', {
+        title: 'Could not send verification link',
+        description: 'Please try again.',
+      });
+    } finally {
+      setIsSendingLink(false);
+    }
+  };
+
   return (
     <Dialog open={needsOnboarding} onOpenChange={() => {}}>
       <DialogContent
-        className="sm:max-w-md [&>button]:hidden"
+        className="sm:max-w-md bg-card border-primary/25 shadow-2xl [&>button]:hidden"
         onPointerDownOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => e.preventDefault()}
       >
+        {existingMatch ? (
+          <>
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 font-headline text-2xl">
+                <Link2 className="h-5 w-5 text-primary" />
+                {linkSentToEmail ? 'Check Your Inbox!' : 'Existing Account Found'}
+              </DialogTitle>
+              <DialogDescription className="leading-relaxed">
+                {linkSentToEmail ? (
+                  <>
+                    We sent a verification link to <strong>{linkSentToEmail}</strong>. Tap it in your email to link{' '}
+                    <strong>{formatPhoneNumber(user.phoneNumber) || 'your phone'}</strong> and sign straight into your existing Schmoopie account!
+                  </>
+                ) : (
+                  <>
+                    {existingMatch.firstName ? `Welcome back, ${existingMatch.firstName}! ` : ''}
+                    We found an existing Schmoopie account for <strong>{existingMatch.email}</strong>. Verify your email so we can link{' '}
+                    <strong>{formatPhoneNumber(user.phoneNumber) || 'your phone'}</strong> and keep all your shared moments and partner connection in one account.
+                  </>
+                )}
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3 py-3">
+              {linkSentToEmail ? (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-xs text-muted-foreground space-y-2">
+                  <p className="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
+                    <MailCheck className="h-4 w-4" />
+                    Works in any browser
+                  </p>
+                  <p className="leading-relaxed">
+                    Clicking the link from your email app will open Schmoopie in Safari or Chrome and merge your phone number automatically—no need to return to this tab.
+                  </p>
+                </div>
+              ) : null}
+
+              <Button
+                type="button"
+                onClick={handleSendMergeLink}
+                disabled={isSendingLink}
+                className="schmoopie-cta w-full rounded-full font-semibold"
+              >
+                {isSendingLink ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending Verification Link...
+                  </>
+                ) : (
+                  <>
+                    <MailCheck className="mr-2 h-4 w-4" />
+                    {linkSentToEmail ? 'Resend Verification Link' : `Send Verification Link to ${existingMatch.email}`}
+                  </>
+                )}
+              </Button>
+
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full rounded-full"
+                disabled={isSendingLink}
+                onClick={() => {
+                  setExistingMatch(null);
+                  setLinkSentToEmail(null);
+                }}
+              >
+                <ArrowLeft className="mr-1.5 h-4 w-4" />
+                Back / Use a Different Email
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-headline text-2xl">
             <Sparkles className="h-5 w-5 text-primary" />
@@ -288,7 +411,7 @@ export function OnboardingModal() {
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                Handy if your partner invites you by email instead of phone.
+                Already have a Schmoopie account with this email? We&apos;ll verify and link your phone to it automatically!
               </p>
             </div>
           )}
@@ -340,6 +463,8 @@ export function OnboardingModal() {
             </Button>
           </DialogFooter>
         </form>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   );

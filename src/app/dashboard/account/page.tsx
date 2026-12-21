@@ -81,6 +81,7 @@ import {
   supportsNativeShare,
 } from '@/lib/contacts';
 import { useRouter } from 'next/navigation';
+import { ConnectedSignInCard } from '@/components/account/connected-sign-in-card';
 
 
 type Invitation = {
@@ -792,6 +793,9 @@ export default function AccountPage() {
     <main className="flex-1 p-4 md:p-8 space-y-8">
       <div className="flex items-center">
         <h1 className="font-headline text-3xl font-bold">Account Settings</h1>
+      </div>
+      <div className="max-w-4xl">
+        <ConnectedSignInCard />
       </div>
       <div className="grid gap-6 md:grid-cols-2 max-w-4xl">
         <Card>

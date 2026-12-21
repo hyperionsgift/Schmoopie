@@ -10,6 +10,7 @@ import {
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithPhoneNumber,
+  sendEmailVerification,
   RecaptchaVerifier,
   updateProfile,
   onAuthStateChanged,
@@ -32,11 +33,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoginSchema, SignUpSchema } from "@/lib/schemas";
-import { Loader2, Mail, Phone, ArrowLeft } from "lucide-react";
+import { Loader2, Mail, Phone, ArrowLeft, ExternalLink } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "../ui/separator";
 import { logError } from "@/lib/error-logger";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
+import { detectInAppBrowser } from "@/lib/account-linking";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -56,6 +58,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isPhoneLoading, setIsPhoneLoading] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+  const [inAppBrowser, setInAppBrowser] = useState<string | null>(null);
+  const isSubmittingRef = useRef(false);
 
   // Phone SMS Auth state
   const [activeTab, setActiveTab] = useState<"email" | "phone">("email");
@@ -76,6 +80,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   useEffect(() => {
     setIsHydrated(true);
+    setInAppBrowser(detectInAppBrowser());
     return () => {
       if (recaptchaVerifierRef.current) {
         recaptchaVerifierRef.current.clear();
@@ -102,7 +107,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      if (firebaseUser) {
+      if (firebaseUser && !isSubmittingRef.current) {
         router.replace('/dashboard');
       }
     });
@@ -165,6 +170,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
+    isSubmittingRef.current = true;
 
     try {
       if (mode === 'signup') {
@@ -180,26 +186,36 @@ export default function AuthForm({ mode }: AuthFormProps) {
           await setDoc(doc(db, "users", firebaseUser.uid), {
             uid: firebaseUser.uid,
             name: signUpValues.name,
-            email: signUpValues.email,
+            email: signUpValues.email.trim().toLowerCase(),
             phoneNumber: null,
             createdAt: serverTimestamp(),
             coupleId: null,
             partnerUid: null,
             profilePictureUrl: null,
+            onboardingCompleted: true,
             preferences: {
               enableNotifications: true,
-              theme: 'light'
+              theme: 'neo-glass'
             }
           });
+
+          await sendEmailVerification(firebaseUser, {
+            url: `${window.location.origin}/dashboard`,
+          });
         }
+
+        toast({
+          title: "Verify Your Email",
+          description: `We sent a verification link to ${signUpValues.email}. Click it to unlock your account.`,
+        });
       } else {
         await signInWithEmailAndPassword(auth, values.email, values.password);
+        toast({
+          title: "Login Successful!",
+          description: "Welcome to Schmoopie.",
+        });
       }
 
-      toast({
-        title: mode === "signup" ? "Account Created!" : "Login Successful!",
-        description: "Welcome to Schmoopie.",
-      });
       router.replace('/dashboard');
 
     } catch (error: any) {
@@ -246,6 +262,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       toast({ variant: 'destructive', title, description });
 
     } finally {
+      isSubmittingRef.current = false;
       setIsLoading(false);
     }
   }
@@ -466,6 +483,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   return (
     <div className="space-y-4">
+      {inAppBrowser && (
+        <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 p-3 text-xs text-foreground space-y-1">
+          <p className="font-semibold flex items-center gap-1.5 text-amber-500">
+            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            Opened inside {inAppBrowser}&apos;s browser
+          </p>
+          <p className="text-muted-foreground leading-relaxed">
+            Google blocks Sign-In inside embedded app browsers. Tap the menu to open in Safari/Chrome, or sign in with <strong>Phone SMS</strong> below (you can link your existing email account right after!).
+          </p>
+        </div>
+      )}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "email" | "phone")} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-4">
           <TabsTrigger value="email" disabled={anyLoading}>

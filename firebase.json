@@ -16,6 +16,7 @@
       "android",
       ".env",
       ".env.*",
+      ".schmoopie-admin.local.json",
       "firebase-debug.log",
       "firebase-debug.*.log"
     ]

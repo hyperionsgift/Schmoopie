@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AppSidebar } from '@/components/dashboard/app-sidebar';
 import { AppHeader } from '@/components/dashboard/app-header';
 import { OnboardingModal } from '@/components/dashboard/onboarding-modal';
+import { EmailVerificationGate } from '@/components/dashboard/email-verification-gate';
 import { MobileBottomNav } from '@/components/dashboard/mobile-bottom-nav';
 import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
 import { UserProvider, useUser } from '@/context/user-context';
@@ -29,6 +30,10 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
         <Loader2 className="h-12 w-12 animate-spin text-primary" />
       </div>
     );
+  }
+
+  if (user.needsEmailVerification) {
+    return <EmailVerificationGate />;
   }
 
   return (

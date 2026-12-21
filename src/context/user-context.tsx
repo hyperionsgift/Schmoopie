@@ -18,6 +18,9 @@ export interface User {
     coupleId: string | null;
     partnerUid?: string | null;
     onboardingCompleted?: boolean;
+    emailVerified: boolean;
+    authProviders: string[];
+    needsEmailVerification: boolean;
 }
 
 interface UserContextType {
@@ -25,6 +28,7 @@ interface UserContextType {
     setUser: (user: User | null) => void;
     isLoading: boolean;
     logout: () => Promise<void>;
+    refreshAuthUser: () => Promise<boolean>;
 }
 
 const UserContext = createContext<UserContextType | undefined>(undefined);
@@ -38,6 +42,31 @@ export function UserProvider({ children }: { children: ReactNode }) {
 
     const logout = async () => {
         await signOut(auth);
+    };
+
+    const refreshAuthUser = async (): Promise<boolean> => {
+        const current = auth.currentUser;
+        if (!current) return false;
+        await current.reload();
+        await current.getIdToken(true);
+        const refreshed = auth.currentUser;
+        if (!refreshed) return false;
+        const providers = refreshed.providerData.map((p) => p.providerId);
+        const emailVerified = Boolean(refreshed.emailVerified);
+        const needsEmailVerification = providers.includes('password') && !emailVerified;
+        setUser((prev) =>
+            prev
+                ? {
+                      ...prev,
+                      email: prev.email || refreshed.email || null,
+                      phoneNumber: refreshed.phoneNumber || prev.phoneNumber || null,
+                      emailVerified,
+                      authProviders: providers,
+                      needsEmailVerification,
+                  }
+                : prev
+        );
+        return emailVerified;
     };
 
     useEffect(() => {
@@ -79,6 +108,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 hasSyncedThemeRef.current = true;
                                 setTheme(cloudTheme, false);
                             }
+                            const authProviders = firebaseUser.providerData.map((p) => p.providerId);
+                            const emailVerified = Boolean(firebaseUser.emailVerified);
+                            const needsEmailVerification =
+                                authProviders.includes('password') && !emailVerified;
                             setUser((prev) => ({
                                 uid: firebaseUser.uid,
                                 name: userData.name || firebaseUser.displayName || null,
@@ -86,12 +119,19 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 phoneNumber: userData.phoneNumber || firebaseUser.phoneNumber || null,
                                 profilePictureUrl: userData.profilePictureUrl || firebaseUser.photoURL || null,
                                 onboardingCompleted: userData.onboardingCompleted,
+                                emailVerified,
+                                authProviders,
+                                needsEmailVerification,
                                 // Wait for server confirmation on pairing/unpairing writes so partner/dates listeners don't race Firestore rules.
                                 coupleId: isPendingWrite && prev ? prev.coupleId : (userData.coupleId || null),
                                 partnerUid: isPendingWrite && prev ? prev.partnerUid : (userData.partnerUid || null),
                             }));
                         } else {
                             // User might exist in Auth but not Firestore yet (e.g., right after signup)
+                            const authProviders = firebaseUser.providerData.map((p) => p.providerId);
+                            const emailVerified = Boolean(firebaseUser.emailVerified);
+                            const needsEmailVerification =
+                                authProviders.includes('password') && !emailVerified;
                             setUser({
                                 uid: firebaseUser.uid,
                                 name: firebaseUser.displayName,
@@ -100,6 +140,9 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 profilePictureUrl: firebaseUser.photoURL,
                                 coupleId: null,
                                 partnerUid: null,
+                                emailVerified,
+                                authProviders,
+                                needsEmailVerification,
                             });
                         }
                     } catch (error) {
@@ -128,7 +171,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
     }, []);
 
     return (
-        <UserContext.Provider value={{ user, setUser, isLoading, logout }}>
+        <UserContext.Provider value={{ user, setUser, isLoading, logout, refreshAuthUser }}>
             {children}
         </UserContext.Provider>
     );
