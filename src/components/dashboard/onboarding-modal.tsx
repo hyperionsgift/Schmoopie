@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Camera, Heart, Loader2, Mail, Sparkles, User as UserIcon } from 'lucide-react';
+import { Camera, Contact, Heart, Loader2, Mail, Sparkles, User as UserIcon } from 'lucide-react';
 import { useUser } from '@/context/user-context';
 import { auth, db, storage } from '@/lib/firebase';
 import { updateProfile } from 'firebase/auth';
@@ -22,6 +22,7 @@ import { getDownloadURL, ref as storageRef, uploadBytes } from 'firebase/storage
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { formatPhoneNumber, normalizePhoneNumber, parseInviteContact } from '@/lib/phone';
+import { pickContactForInvite, supportsContactPicker } from '@/lib/contacts';
 
 function looksLikePhoneNumber(value?: string | null): boolean {
   if (!value) return true;
@@ -48,6 +49,29 @@ export function OnboardingModal() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [canPickContact, setCanPickContact] = useState(false);
+
+  useEffect(() => {
+    setCanPickContact(supportsContactPicker());
+  }, []);
+
+  const handlePickContact = async () => {
+    try {
+      const picked = await pickContactForInvite();
+      if (picked) {
+        setPartnerContact(picked.contact);
+        toast({
+          title: picked.name ? `Selected ${picked.name}` : 'Contact Selected',
+          description: `Filled in ${picked.contact}.`,
+        });
+      }
+    } catch (error) {
+      logAndToastError(error, 'onboarding:pickContact', {
+        title: 'Could not open contacts',
+        description: 'You can still type their email or phone number directly.',
+      });
+    }
+  };
 
   if (!needsOnboarding || !user) {
     return null;
@@ -275,13 +299,28 @@ export function OnboardingModal() {
                 <Heart className="h-4 w-4 text-primary" />
                 Invite Your Partner Now (Optional)
               </Label>
-              <Input
-                id="onboarding-partner"
-                placeholder="partner@example.com or (414) 555-1234"
-                value={partnerContact}
-                onChange={(e) => setPartnerContact(e.target.value)}
-                disabled={isSaving}
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="onboarding-partner"
+                  placeholder="partner@example.com or (414) 555-1234"
+                  value={partnerContact}
+                  onChange={(e) => setPartnerContact(e.target.value)}
+                  disabled={isSaving}
+                />
+                {canPickContact && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    title="Pick from Contacts"
+                    onClick={handlePickContact}
+                    disabled={isSaving}
+                  >
+                    <Contact className="h-4 w-4" />
+                    <span className="sr-only">Pick from Contacts</span>
+                  </Button>
+                )}
+              </div>
               <p className="text-xs text-muted-foreground">
                 You can also invite or text them a link later from Account Settings.
               </p>

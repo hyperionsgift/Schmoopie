@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, Phone, MessageSquare, Copy, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
+import { Mail, Phone, MessageSquare, Copy, Contact, Share2, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -73,6 +73,12 @@ import {
 } from '@/lib/google-drive';
 import { acceptPartnerInvitation, syncSoloItemsWithPartner, unpairPartner } from '@/lib/partner';
 import { formatPhoneNumber, normalizePhoneNumber, parseInviteContact } from '@/lib/phone';
+import {
+  pickContactForInvite,
+  shareInviteLink,
+  supportsContactPicker,
+  supportsNativeShare,
+} from '@/lib/contacts';
 import { useRouter } from 'next/navigation';
 
 
@@ -120,6 +126,13 @@ export default function AccountPage() {
   const [driveBackups, setDriveBackups] = useState<DriveBackupFile[]>([]);
   const [selectedDriveBackup, setSelectedDriveBackup] = useState<DriveBackupFile | null>(null);
   const [isDriveRestoreConfirmOpen, setIsDriveRestoreConfirmOpen] = useState(false);
+  const [canPickContact, setCanPickContact] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
+
+  useEffect(() => {
+    setCanPickContact(supportsContactPicker());
+    setCanNativeShare(supportsNativeShare());
+  }, []);
   
   const { user, setUser, isLoading, logout } = useUser();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -727,6 +740,43 @@ export default function AccountPage() {
     }
   };
 
+  const handlePickContactForInvite = async () => {
+    try {
+      const picked = await pickContactForInvite();
+      if (picked) {
+        invitationForm.setValue('contact', picked.contact, { shouldValidate: true });
+        toast({
+          title: picked.name ? `Selected ${picked.name}` : 'Contact Selected',
+          description: `Filled in ${picked.contact}.`,
+        });
+      }
+    } catch (error) {
+      logAndToastError(error, 'account:pickContact', {
+        title: 'Could not open contacts',
+        description: 'You can still enter their email or phone number directly.',
+      });
+    }
+  };
+
+  const handleNativeShareInvite = async (invitation: Invitation) => {
+    try {
+      const result = await shareInviteLink({
+        url: getInviteUrl(invitation.id),
+        recipientLabel:
+          invitation.recipientContact ||
+          invitation.recipientEmail ||
+          formatPhoneNumber(invitation.recipientPhone),
+      });
+      if (result === 'shared') {
+        toast({ title: 'Invite Shared!' });
+      }
+    } catch (error) {
+      logAndToastError(error, 'account:shareInvite', {
+        title: 'Could not open share sheet',
+      });
+    }
+  };
+
   const getSmsHref = (invitation: Invitation) => {
     const url = getInviteUrl(invitation.id);
     const body = `Join me on Schmoopie! Sign up and accept my partner invite here: ${url}`;
@@ -843,6 +893,12 @@ export default function AccountPage() {
                         </AlertDialog>
                     </div>
                     <div className="flex flex-wrap gap-2 pt-1">
+                      {canNativeShare && (
+                        <Button size="sm" variant="default" onClick={() => handleNativeShareInvite(sentInvitation)}>
+                          <Share2 className="h-4 w-4 mr-1.5" />
+                          Share Invite
+                        </Button>
+                      )}
                       <Button asChild size="sm" variant="outline">
                         <a href={getSmsHref(sentInvitation)}>
                           <MessageSquare className="h-4 w-4 mr-1.5" />
@@ -868,13 +924,28 @@ export default function AccountPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Schmoopie&apos;s Email or Phone Number</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="text"
-                            placeholder="partner@example.com or (414) 555-1234"
-                            {...field}
-                          />
-                        </FormControl>
+                        <div className="flex gap-2">
+                          <FormControl>
+                            <Input
+                              type="text"
+                              placeholder="partner@example.com or (414) 555-1234"
+                              {...field}
+                            />
+                          </FormControl>
+                          {canPickContact && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              title="Pick from Contacts"
+                              onClick={handlePickContactForInvite}
+                              disabled={isInviteLoading}
+                            >
+                              <Contact className="h-4 w-4" />
+                              <span className="sr-only">Pick from Contacts</span>
+                            </Button>
+                          )}
+                        </div>
                         <FormMessage />
                       </FormItem>
                     )}
