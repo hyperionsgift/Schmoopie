@@ -15,6 +15,7 @@ import {
   FolderHeart,
   Sparkles,
   Lock,
+  Shield,
 } from 'lucide-react';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { usePathname } from 'next/navigation';
@@ -46,7 +47,11 @@ export function AppSidebar() {
   const isPaired = Boolean(user?.partnerUid);
 
   const ADMIN_EMAIL = 'hyperions.gift@gmail.com';
+  const SUPER_ADMIN_EMAIL = 'marcusjpowell@gmail.com';
   const isAdmin = user?.email?.toLowerCase() === ADMIN_EMAIL;
+  const isSuperAdmin =
+    user?.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
+    Boolean(user?.authProviders?.includes('google.com'));
 
   useEffect(() => {
     if (!isAdmin) {
@@ -132,6 +137,20 @@ export function AppSidebar() {
             <Settings className="h-4 w-4" />
             Account &amp; Theme
           </Link>
+          {isSuperAdmin && (
+            <Link
+              href="/admin"
+              className={cn(
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all',
+                pathname.startsWith('/admin')
+                  ? 'bg-primary/15 text-primary font-semibold ring-1 ring-primary/25'
+                  : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+              )}
+            >
+              <Shield className="h-4 w-4 text-primary" />
+              <span className="flex-1">Admin Panel</span>
+            </Link>
+          )}
           {isAdmin && (
             <Link
               href="/dashboard/error-logs"
