@@ -494,6 +494,32 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </p>
         </div>
       )}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full h-11 font-medium"
+        onClick={handleGoogleSignIn}
+        disabled={!isHydrated || anyLoading}
+      >
+        {isGoogleLoading ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <>
+            <GoogleIcon />
+            <span>Continue with Google</span>
+          </>
+        )}
+      </Button>
+
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <Separator />
+        </div>
+        <div className="relative flex justify-center text-xs uppercase">
+          <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+        </div>
+      </div>
+
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as "email" | "phone")} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-4">
           <TabsTrigger value="email" disabled={anyLoading}>
@@ -649,25 +675,6 @@ export default function AuthForm({ mode }: AuthFormProps) {
           )}
         </TabsContent>
       </Tabs>
-
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <Separator />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
-        </div>
-      </div>
-      <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={!isHydrated || anyLoading}>
-        {isGoogleLoading ? (
-          <Loader2 className="animate-spin" />
-        ) : (
-          <>
-            <GoogleIcon />
-            <span>Google</span>
-          </>
-        )}
-      </Button>
     </div>
   );
 }
