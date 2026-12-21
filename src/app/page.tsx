@@ -8,22 +8,22 @@ export default function Home() {
   return (
     <div className="flex flex-col min-h-screen bg-background">
       <header className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-center gap-2">
           <Link
             href="/"
-            className="flex items-center gap-2.5 font-bold text-2xl text-foreground"
+            className="flex items-center gap-2 font-bold text-xl sm:text-2xl text-foreground shrink-0"
           >
-            <div className="schmoopie-cta flex h-9 w-9 items-center justify-center rounded-xl">
+            <div className="schmoopie-cta flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl shrink-0">
               <Heart className="h-4 w-4 fill-current" />
             </div>
             <span className="font-headline">Schmoopie</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <ThemeSwitcher />
-            <Button asChild variant="ghost" className="rounded-full">
+            <Button asChild variant="ghost" size="sm" className="rounded-full px-2.5 sm:px-4 text-xs sm:text-sm">
               <Link href="/login">Log In</Link>
             </Button>
-            <Button asChild className="schmoopie-cta rounded-full px-5">
+            <Button asChild size="sm" className="schmoopie-cta rounded-full px-3 sm:px-5 text-xs sm:text-sm">
               <Link href="/signup">Sign Up</Link>
             </Button>
           </div>

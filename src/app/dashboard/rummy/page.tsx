@@ -1478,7 +1478,7 @@ export default function RummyPage() {
 
       {/* RUMMY SETTINGS MODAL (Target Score, Player Names, Prior Wins) */}
       <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-        <DialogContent className="sm:max-w-md bg-card/95 backdrop-blur-2xl border-border/90 shadow-2xl">
+        <DialogContent className="sm:max-w-md bg-card border-primary/25 shadow-2xl">
           <DialogHeader>
             <DialogTitle className="font-headline text-xl flex items-center gap-2">
               <Settings2 className="h-5 w-5 text-primary" />

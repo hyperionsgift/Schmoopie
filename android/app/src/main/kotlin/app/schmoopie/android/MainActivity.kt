@@ -1,0 +1,532 @@
+package app.schmoopie.android
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.net.http.SslError
+import android.os.Bundle
+import android.provider.MediaStore
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import app.schmoopie.android.ui.theme.SchmoopieTheme
+import java.io.File
+
+class MainActivity : ComponentActivity() {
+
+  private var webView: WebView? = null
+  private var filePathCallback: ValueCallback<Array<Uri>>? = null
+  private var pendingCameraUri: Uri? = null
+  private var pendingGeoOrigin: String? = null
+  private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+
+  private var isPageLoading by mutableStateOf(true)
+  private var hasInitialLoadCompleted by mutableStateOf(false)
+  private var errorMessage by mutableStateOf<String?>(null)
+  private var activeBaseUrl by mutableStateOf(BuildConfig.PRIMARY_URL)
+  private var triedFallback by mutableStateOf(false)
+
+  private val allowedInAppHosts = setOf(
+    "schmoopie.app",
+    "www.schmoopie.app",
+    "studio--schmoopie-shared-moments.us-central1.hosted.app",
+    "schmoopie-shared-moments.firebaseapp.com",
+    "accounts.google.com",
+    "10.0.2.2",
+    "127.0.0.1",
+    "localhost"
+  )
+
+  private val fileChooserLauncher =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      val callback = filePathCallback ?: return@registerForActivityResult
+      filePathCallback = null
+
+      if (result.resultCode != RESULT_OK) {
+        callback.onReceiveValue(null)
+        return@registerForActivityResult
+      }
+
+      val data = result.data
+      val uris = mutableListOf<Uri>()
+
+      val clipData = data?.clipData
+      if (clipData != null && clipData.itemCount > 0) {
+        for (i in 0 until clipData.itemCount) {
+          clipData.getItemAt(i).uri?.let { uris.add(it) }
+        }
+      } else if (data?.data != null) {
+        uris.add(data.data!!)
+      } else {
+        pendingCameraUri?.let { uris.add(it) }
+      }
+
+      pendingCameraUri = null
+      callback.onReceiveValue(if (uris.isEmpty()) null else uris.toTypedArray())
+    }
+
+  private val locationPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
+      val granted =
+        permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+          permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+      pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
+      pendingGeoOrigin = null
+      pendingGeoCallback = null
+    }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+
+    enableEdgeToEdge(
+      statusBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0A0A12")),
+      navigationBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0A0A12"))
+    )
+
+    val launchUrl = resolveInitialUrl(intent)
+    activeBaseUrl = launchUrl
+
+    setContent {
+      SchmoopieTheme(darkTheme = true) {
+        Surface(
+          modifier = Modifier.fillMaxSize(),
+          color = Color(0xFF0A0A12)
+        ) {
+          SchmoopieAppContainer(
+            initialUrl = launchUrl,
+            isLoading = isPageLoading && !hasInitialLoadCompleted,
+            errorMessage = errorMessage,
+            onRetry = {
+              errorMessage = null
+              isPageLoading = true
+              webView?.loadUrl(activeBaseUrl)
+            },
+            onWebViewReady = { wv -> webView = wv }
+          )
+        }
+      }
+    }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    val deepLink = intent.dataString
+    if (!deepLink.isNullOrBlank()) {
+      errorMessage = null
+      webView?.loadUrl(deepLink)
+    }
+  }
+
+  override fun onDestroy() {
+    filePathCallback?.onReceiveValue(null)
+    filePathCallback = null
+    webView?.destroy()
+    webView = null
+    super.onDestroy()
+  }
+
+  private fun resolveInitialUrl(intent: Intent?): String {
+    val deepLink = intent?.dataString
+    if (!deepLink.isNullOrBlank() && deepLink.startsWith("https://")) {
+      return deepLink
+    }
+    return BuildConfig.PRIMARY_URL
+  }
+
+  private fun fallbackToHostedApp(): Boolean {
+    if (!triedFallback && activeBaseUrl.startsWith(BuildConfig.PRIMARY_URL)) {
+      triedFallback = true
+      activeBaseUrl = BuildConfig.FALLBACK_URL
+      errorMessage = null
+      isPageLoading = true
+      webView?.post {
+        webView?.loadUrl(BuildConfig.FALLBACK_URL)
+      }
+      return true
+    }
+    return false
+  }
+
+  private fun launchFileChooser(
+    callback: ValueCallback<Array<Uri>>,
+    params: WebChromeClient.FileChooserParams
+  ): Boolean {
+    filePathCallback?.onReceiveValue(null)
+    filePathCallback = callback
+
+    val allowMultiple = params.mode == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE
+    val acceptTypes = params.acceptTypes?.filter { it.isNotBlank() }.orEmpty()
+    val mimeType = if (acceptTypes.size == 1) acceptTypes.first() else "*/*"
+
+    val galleryIntent = Intent(Intent.ACTION_GET_CONTENT).apply {
+      addCategory(Intent.CATEGORY_OPENABLE)
+      type = if (mimeType.contains("/")) mimeType else "image/*"
+      if (allowMultiple) {
+        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+      }
+    }
+
+    val extraIntents = mutableListOf<Intent>()
+    if (
+      ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+        PackageManager.PERMISSION_GRANTED
+    ) {
+      createCameraIntent()?.let { extraIntents.add(it) }
+    }
+
+    val chooser = Intent.createChooser(galleryIntent, "Choose photo or file").apply {
+      if (extraIntents.isNotEmpty()) {
+        putExtra(Intent.EXTRA_INITIAL_INTENTS, extraIntents.toTypedArray())
+      }
+    }
+
+    return try {
+      fileChooserLauncher.launch(chooser)
+      true
+    } catch (_: Exception) {
+      filePathCallback = null
+      false
+    }
+  }
+
+  private fun createCameraIntent(): Intent? {
+    return try {
+      val dir = File(cacheDir, "captures").apply { mkdirs() }
+      val file = File(dir, "schmoopie_${System.currentTimeMillis()}.jpg")
+      val uri = FileProvider.getUriForFile(this, "${BuildConfig.APPLICATION_ID}.fileprovider", file)
+      pendingCameraUri = uri
+      Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+        putExtra(MediaStore.EXTRA_OUTPUT, uri)
+        addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+      }
+    } catch (_: Exception) {
+      null
+    }
+  }
+
+  private fun openExternalUri(uri: Uri) {
+    try {
+      startActivity(Intent(Intent.ACTION_VIEW, uri))
+    } catch (_: Exception) {
+      // No external app registered to handle this scheme
+    }
+  }
+
+  @SuppressLint("SetJavaScriptEnabled")
+  @Composable
+  private fun SchmoopieAppContainer(
+    initialUrl: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onWebViewReady: (WebView) -> Unit
+  ) {
+    BackHandler(enabled = true) {
+      val wv = webView
+      if (wv != null && wv.canGoBack()) {
+        wv.goBack()
+      } else {
+        finish()
+      }
+    }
+
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .background(Color(0xFF0A0A12))
+        .systemBarsPadding()
+        .imePadding()
+    ) {
+      AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { context ->
+          WebView(context).apply {
+            setBackgroundColor(AndroidColor.parseColor("#0A0A12"))
+
+            settings.apply {
+              javaScriptEnabled = true
+              domStorageEnabled = true
+              allowFileAccess = true
+              allowContentAccess = true
+              setGeolocationEnabled(true)
+              loadWithOverviewMode = true
+              useWideViewPort = true
+              mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+              mediaPlaybackRequiresUserGesture = false
+              javaScriptCanOpenWindowsAutomatically = true
+              // Clean user agent so OAuth flows and modern web features behave smoothly
+              userAgentString = userAgentString.replace("; wv", "")
+            }
+
+            val webViewInstance = this
+            CookieManager.getInstance().apply {
+              setAcceptCookie(true)
+              setAcceptThirdPartyCookies(webViewInstance, true)
+            }
+
+            webViewClient = object : WebViewClient() {
+              override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?
+              ): Boolean {
+                val uri = request?.url ?: return false
+                val scheme = uri.scheme?.lowercase().orEmpty()
+
+                if (scheme == "tel" || scheme == "sms" || scheme == "mailto") {
+                  openExternalUri(uri)
+                  return true
+                }
+
+                if (scheme == "http" || scheme == "https") {
+                  val host = uri.host?.lowercase().orEmpty()
+                  val isInternal = allowedInAppHosts.any { allowed ->
+                    host == allowed || host.endsWith(".$allowed")
+                  }
+                  if (!isInternal) {
+                    openExternalUri(uri)
+                    return true
+                  }
+                }
+                return false
+              }
+
+              override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                if (errorMessage == null) {
+                  isPageLoading = false
+                  hasInitialLoadCompleted = true
+                }
+              }
+
+              override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?
+              ) {
+                handler?.cancel()
+                val failingUrl = error?.url.orEmpty()
+                if (failingUrl.startsWith(BuildConfig.PRIMARY_URL) && fallbackToHostedApp()) {
+                  return
+                }
+                isPageLoading = false
+                this@MainActivity.errorMessage =
+                  "Waiting for secure SSL certificate on schmoopie.app. Tap Retry to connect."
+              }
+
+              override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?
+              ) {
+                if (request?.isForMainFrame != true) return
+                val failingUrl = request.url?.toString().orEmpty()
+                if (failingUrl.startsWith(BuildConfig.PRIMARY_URL) && fallbackToHostedApp()) {
+                  return
+                }
+                isPageLoading = false
+                this@MainActivity.errorMessage =
+                  error?.description?.toString() ?: "Unable to connect to Schmoopie."
+              }
+            }
+
+            webChromeClient = object : WebChromeClient() {
+              override fun onShowFileChooser(
+                webView: WebView?,
+                filePathCallback: ValueCallback<Array<Uri>>?,
+                fileChooserParams: FileChooserParams?
+              ): Boolean {
+                if (filePathCallback == null || fileChooserParams == null) return false
+                return launchFileChooser(filePathCallback, fileChooserParams)
+              }
+
+              override fun onGeolocationPermissionsShowPrompt(
+                origin: String?,
+                callback: GeolocationPermissions.Callback?
+              ) {
+                if (origin == null || callback == null) return
+                val hasFine =
+                  ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_FINE_LOCATION
+                  ) == PackageManager.PERMISSION_GRANTED
+                val hasCoarse =
+                  ContextCompat.checkSelfPermission(
+                    this@MainActivity,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                  ) == PackageManager.PERMISSION_GRANTED
+
+                if (hasFine || hasCoarse) {
+                  callback.invoke(origin, true, false)
+                } else {
+                  pendingGeoOrigin = origin
+                  pendingGeoCallback = callback
+                  locationPermissionLauncher.launch(
+                    arrayOf(
+                      Manifest.permission.ACCESS_FINE_LOCATION,
+                      Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                  )
+                }
+              }
+            }
+
+            onWebViewReady(this)
+            loadUrl(initialUrl)
+          }
+        }
+      )
+
+      // Branded Neo-Glass Loading Overlay
+      AnimatedVisibility(
+        visible = isLoading && errorMessage == null,
+        enter = fadeIn(),
+        exit = fadeOut()
+      ) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0A12)),
+          contentAlignment = Alignment.Center
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+          ) {
+            Box(
+              modifier = Modifier
+                .size(76.dp)
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                  Brush.linearGradient(
+                    colors = listOf(Color(0xFF8B5CF6), Color(0xFFA855F7), Color(0xFFF5C396))
+                  )
+                ),
+              contentAlignment = Alignment.Center
+            ) {
+              Text(
+                text = "♥",
+                color = Color.White,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.Bold
+              )
+            }
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+              text = "Schmoopie",
+              color = Color(0xFFF4F4FA),
+              fontSize = 26.sp,
+              fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+              text = "Shared Moments",
+              color = Color(0xFFA1A1B8),
+              fontSize = 14.sp
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            CircularProgressIndicator(
+              modifier = Modifier.size(26.dp),
+              strokeWidth = 2.5.dp,
+              color = Color(0xFFA855F7)
+            )
+          }
+        }
+      }
+
+      // Offline / Error Recovery Screen
+      if (errorMessage != null) {
+        Box(
+          modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0A0A12))
+            .padding(32.dp),
+          contentAlignment = Alignment.Center
+        ) {
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+          ) {
+            Text(
+              text = "Couldn't reach Schmoopie",
+              style = MaterialTheme.typography.headlineSmall,
+              color = Color.White,
+              fontWeight = FontWeight.Bold,
+              textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+              text = errorMessage,
+              style = MaterialTheme.typography.bodyMedium,
+              color = Color(0xFFA1A1B8),
+              textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+              onClick = onRetry,
+              shape = RoundedCornerShape(999.dp),
+              colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF8B5CF6),
+                contentColor = Color.White
+              )
+            ) {
+              Text("Retry Connection", modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
+            }
+          }
+        }
+      }
+    }
+  }
+}

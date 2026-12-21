@@ -330,7 +330,7 @@ export function RummyImportModal({
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto bg-card/95 backdrop-blur-2xl border-border/90 shadow-2xl">
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto bg-card border-primary/25 shadow-2xl">
         <DialogHeader>
           <DialogTitle className="font-headline text-2xl flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-primary" />
