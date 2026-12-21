@@ -7,7 +7,7 @@
  * - GetRestaurantLocationOutput - The return type for the function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, runWithGeminiFallback} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GetRestaurantLocationInputSchema = z.object({
@@ -46,7 +46,9 @@ const getRestaurantLocationFlow = ai.defineFlow(
     outputSchema: GetRestaurantLocationOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
+    const {output} = await runWithGeminiFallback('getRestaurantLocation', (model) =>
+      prompt(input, { model })
+    );
     if (!output) {
       throw new Error('Could not identify a location for this restaurant.');
     }

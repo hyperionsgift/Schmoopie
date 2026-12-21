@@ -12,6 +12,7 @@ import { useUser } from "@/context/user-context";
 import { db } from "@/lib/firebase";
 import { collection, addDoc, setDoc, doc, serverTimestamp } from "firebase/firestore";
 import { uploadItemPhoto } from "@/lib/photo-upload";
+import { compressImageFileForAi } from "@/lib/image-resize";
 import { WebPhotoPicker } from "@/components/shared/web-photo-picker";
 
 import { Button } from "@/components/ui/button";
@@ -64,43 +65,33 @@ export function AddWineForm() {
     setPhotoFile(file);
     setWebPhotoUrl(null);
 
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = async () => {
-      const dataUri = reader.result as string;
-      setPhotoPreview(dataUri);
-      try {
-        setIsAiLoading(true);
-        toast({
-          title: "Analyzing photo...",
-          description: "Extracting wine details with AI. This may take a moment.",
-        });
-        const result = await preFillWineDetails({ photoDataUri: dataUri });
-        if (result) {
-          form.setValue("wineName", result.wineName || "", { shouldValidate: true });
-          form.setValue("winery", result.winery || "", { shouldValidate: true });
-          form.setValue("vintage", result.vintage || "", { shouldValidate: true });
-          toast({
-            title: "Success!",
-            description: "We've pre-filled the details from your photo.",
-            variant: "default"
-          });
-        }
-      } catch (error) {
-        logAndToastError(error, "handlePhotoUpload:preFillWineDetails", {
-            title: "Uh oh! Something went wrong.",
-            description: "We couldn't extract details from the photo. Please enter them manually.",
-        });
-      } finally {
-        setIsAiLoading(false);
-      }
-    };
-    reader.onerror = (error) => {
-      logAndToastError(error, "handlePhotoUpload:readFile", {
-        title: "File Error",
-        description: "Could not read the selected file.",
+    try {
+      const aiDataUri = await compressImageFileForAi(file, 1280, 0.82);
+      setPhotoPreview(aiDataUri);
+      setIsAiLoading(true);
+      toast({
+        title: "Analyzing photo...",
+        description: "Extracting wine details with AI. This may take a moment.",
       });
-    };
+      const result = await preFillWineDetails({ photoDataUri: aiDataUri });
+      if (result) {
+        form.setValue("wineName", result.wineName || "", { shouldValidate: true });
+        form.setValue("winery", result.winery || "", { shouldValidate: true });
+        form.setValue("vintage", result.vintage || "", { shouldValidate: true });
+        toast({
+          title: "Success!",
+          description: "We've pre-filled the details from your photo.",
+          variant: "default"
+        });
+      }
+    } catch (error) {
+      logAndToastError(error, "handlePhotoUpload:preFillWineDetails", {
+          title: "Uh oh! Something went wrong.",
+          description: "We couldn't extract details from the photo. Please enter them manually.",
+      });
+    } finally {
+      setIsAiLoading(false);
+    }
   };
 
   async function saveWine(values: z.infer<typeof WineSchema>, chosenWebUrl: string | null) {

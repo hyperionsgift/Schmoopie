@@ -8,7 +8,7 @@
  * - PreFillWineDetailsOutput - The return type for the preFillWineDetails function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, runWithGeminiFallback} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const PreFillWineDetailsInputSchema = z.object({
@@ -21,9 +21,9 @@ const PreFillWineDetailsInputSchema = z.object({
 export type PreFillWineDetailsInput = z.infer<typeof PreFillWineDetailsInputSchema>;
 
 const PreFillWineDetailsOutputSchema = z.object({
-  wineName: z.string().describe('The name of the wine.'),
-  winery: z.string().describe('The name of the winery.'),
-  vintage: z.string().describe('The vintage of the wine.'),
+  wineName: z.string().describe('The name of the wine (or varietal/cuvee if no specific name).'),
+  winery: z.string().describe('The name of the winery or producer.'),
+  vintage: z.string().describe('The 4-digit vintage year, or an empty string "" if non-vintage / not visible.'),
 });
 export type PreFillWineDetailsOutput = z.infer<typeof PreFillWineDetailsOutputSchema>;
 
@@ -56,7 +56,9 @@ const preFillWineDetailsFlow = ai.defineFlow(
     outputSchema: PreFillWineDetailsOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
+    const {output} = await runWithGeminiFallback('preFillWineDetails', (model) =>
+      prompt(input, { model })
+    );
     if (!output) {
       throw new Error('Could not extract wine details from the image.');
     }

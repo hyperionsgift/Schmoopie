@@ -15,7 +15,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const customToken = await getAdminAuth().createCustomToken(decoded.uid);
+    const isVerifiedGoogle =
+      decoded.firebase?.sign_in_provider === 'google.com' &&
+      Boolean(decoded.email_verified);
+
+    const customToken = await getAdminAuth().createCustomToken(
+      decoded.uid,
+      isVerifiedGoogle ? { mobileGoogleAuth: true } : undefined
+    );
     return NextResponse.json({ customToken });
   } catch (error: any) {
     console.error('[mobile-handoff] Error minting custom token:', error);

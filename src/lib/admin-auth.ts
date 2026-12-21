@@ -1,5 +1,5 @@
 import type { DecodedIdToken } from 'firebase-admin/auth';
-import { verifyBearerToken } from '@/lib/firebase-admin';
+import { getAdminAuth, verifyBearerToken } from '@/lib/firebase-admin';
 
 export const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
 
@@ -8,8 +8,9 @@ export type AdminAuthResult =
   | { ok: false; status: 401 | 403; error: string };
 
 /**
- * Enforces that the caller authenticated specifically via Google OAuth (`google.com`)
- * using the verified `hyperions.gift@gmail.com` account.
+ * Enforces that the caller authenticated via Google OAuth (`google.com`)—either
+ * directly in the browser or via our verified Android Chrome Custom Tab Google
+ * handoff (`custom` token)—using the verified `hyperions.gift@gmail.com` account.
  */
 export async function verifySuperAdmin(request: Request): Promise<AdminAuthResult> {
   const decoded = await verifyBearerToken(request);
@@ -21,15 +22,30 @@ export async function verifySuperAdmin(request: Request): Promise<AdminAuthResul
     };
   }
 
-  const email = (decoded.email || '').toLowerCase();
+  let email = (decoded.email || '').toLowerCase();
   const signInProvider = decoded.firebase?.sign_in_provider;
-  const emailVerified = Boolean(decoded.email_verified);
+  let emailVerified = Boolean(decoded.email_verified);
+  let googleVerified = signInProvider === 'google.com';
 
-  if (
-    email !== SUPER_ADMIN_EMAIL ||
-    signInProvider !== 'google.com' ||
-    !emailVerified
-  ) {
+  // Android native app Google handoff signs into WebView with a Firebase Custom Token (`custom`)
+  if (signInProvider === 'custom') {
+    if (decoded.mobileGoogleAuth === true) {
+      googleVerified = true;
+    }
+    // Also fetch canonical Auth user record so email/emailVerified/google.com link are authoritative
+    try {
+      const userRecord = await getAdminAuth().getUser(decoded.uid);
+      email = (userRecord.email || email).toLowerCase();
+      emailVerified = Boolean(userRecord.emailVerified);
+      if (userRecord.providerData.some((p) => p.providerId === 'google.com')) {
+        googleVerified = true;
+      }
+    } catch {
+      googleVerified = false;
+    }
+  }
+
+  if (email !== SUPER_ADMIN_EMAIL || !googleVerified || !emailVerified) {
     return {
       ok: false,
       status: 403,

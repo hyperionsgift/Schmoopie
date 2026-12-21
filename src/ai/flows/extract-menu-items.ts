@@ -8,7 +8,7 @@
  * - ExtractMenuItemsOutput - The return type for the extractMenuItems function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, runWithGeminiFallback} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const ExtractMenuItemsInputSchema = z.object({
@@ -63,7 +63,9 @@ const extractMenuItemsFlow = ai.defineFlow(
     outputSchema: ExtractMenuItemsOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
+    const {output} = await runWithGeminiFallback('extractMenuItems', (model) =>
+      prompt(input, { model })
+    );
     if (!output) {
       return { items: [] };
     }

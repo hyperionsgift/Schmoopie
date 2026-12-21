@@ -7,7 +7,7 @@
  * - GetCityStateFromCoordsOutput - The return type for the function.
  */
 
-import {ai} from '@/ai/genkit';
+import {ai, runWithGeminiFallback} from '@/ai/genkit';
 import {z} from 'genkit';
 
 const GetCityStateFromCoordsInputSchema = z.object({
@@ -45,7 +45,9 @@ const getCityStateFromCoordsFlow = ai.defineFlow(
     outputSchema: GetCityStateFromCoordsOutputSchema,
   },
   async input => {
-    const {output} = await prompt(input);
+    const {output} = await runWithGeminiFallback('getCityStateFromCoords', (model) =>
+      prompt(input, { model })
+    );
     if (!output) {
       throw new Error('Could not determine city and state from coordinates.');
     }

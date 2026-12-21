@@ -188,11 +188,18 @@ function AdminPanelContent() {
   const [deletingUser, setDeletingUser] = useState<AdminUserRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  const hasGoogleLinked = Boolean(
+    fbUser?.providerData?.some((p) => p.providerId === 'google.com')
+  );
+  const isGoogleSession =
+    signInProvider === 'google.com' ||
+    (signInProvider === 'custom' && hasGoogleLinked);
+
   const isAuthorizedAdmin = Boolean(
     fbUser &&
       fbUser.email?.toLowerCase() === SUPER_ADMIN_EMAIL &&
       fbUser.emailVerified &&
-      signInProvider === 'google.com'
+      isGoogleSession
   );
 
   useEffect(() => {
@@ -374,6 +381,17 @@ function AdminPanelContent() {
   const handleAdminGoogleSignIn = async () => {
     setIsGoogleSigningIn(true);
     try {
+      // On the native Android APK, use the Chrome Custom Tab handoff instead of signInWithPopup
+      const androidBridge =
+        typeof window !== 'undefined'
+          ? (window as unknown as { SchmoopieAndroid?: { startGoogleSignIn?: () => void } })
+              .SchmoopieAndroid
+          : undefined;
+      if (androidBridge && typeof androidBridge.startGoogleSignIn === 'function') {
+        androidBridge.startGoogleSignIn();
+        return;
+      }
+
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({
         prompt: 'select_account',

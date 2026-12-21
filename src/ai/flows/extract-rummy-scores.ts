@@ -1,6 +1,6 @@
 'use server';
 
-import { ai } from '@/ai/genkit';
+import { ai, runWithGeminiFallback } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const ExtractRummyScoresInputSchema = z.object({
@@ -80,10 +80,13 @@ CRITICAL RULES FOR ACCURATE EXTRACTION:
     promptParts.push({ media: { url: dataUri } });
   });
 
-  const response = await ai.generate({
-    prompt: promptParts,
-    output: { schema: ExtractRummyScoresOutputSchema },
-  });
+  const response = await runWithGeminiFallback('extractRummyScores', (model) =>
+    ai.generate({
+      model,
+      prompt: promptParts,
+      output: { schema: ExtractRummyScoresOutputSchema },
+    })
+  );
 
   if (!response.output) {
     throw new Error('Could not read any Rummy scores from the uploaded pages. Try clearer lighting or closer photos.');
