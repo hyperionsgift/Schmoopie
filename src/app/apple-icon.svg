@@ -1,18 +1,24 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
   <defs>
-    <linearGradient id="schmoopieBgApple" x1="16" y1="16" x2="164" y2="164" gradientUnits="userSpaceOnUse">
+    <linearGradient id="schmoopieBg" x1="16" y1="16" x2="164" y2="164" gradientUnits="userSpaceOnUse">
       <stop offset="0%" stop-color="#8B5CF6" />
       <stop offset="55%" stop-color="#A855F7" />
       <stop offset="100%" stop-color="#F5C396" />
     </linearGradient>
   </defs>
-  <rect width="180" height="180" rx="40" fill="url(#schmoopieBgApple)" />
-  <path
-    d="M120.5 60.2C116 49.2 103.5 42.8 89 42.8C69.8 42.8 56.2 53 56.2 67.5C56.2 82.6 69.8 88.2 88.3 92.2C105.8 96 113 100.2 113 110.3C113 119.8 103.5 127.2 89 127.2C74.2 127.2 64.2 120.1 59.6 110"
-    stroke="#FFFFFF"
-    stroke-width="18"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
-  <circle cx="126" cy="51" r="7.2" fill="#FFFFFF" fill-opacity="0.92" />
+  <rect width="180" height="180" rx="42" fill="url(#schmoopieBg)" />
+  <g transform="scale(2.8125)">
+    <path
+      d="M42.0 19.2C40.2 15.2 36.4 13.5 31.8 13.5C25.4 13.5 21.2 16.8 21.2 21.5C21.2 26.8 26.2 28.8 32.8 30.8C39.8 32.8 44.6 35.4 44.6 41.2C44.6 46.8 39.2 50.5 31.4 50.5C24.8 50.5 20.2 47.6 18.4 43.2"
+      stroke="#FFFFFF"
+      stroke-width="6.6"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M48.8 11.2L49.9 14.3L53.0 15.4L49.9 16.5L48.8 19.6L47.7 16.5L44.6 15.4L47.7 14.3Z"
+      fill="#FFFFFF"
+      fill-opacity="0.95"
+    />
+  </g>
 </svg>

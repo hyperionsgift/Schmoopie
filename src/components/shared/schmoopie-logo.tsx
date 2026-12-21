@@ -15,15 +15,19 @@ export function SchmoopieLogo({ className }: SchmoopieLogoProps) {
       )}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 64 64" fill="none" className="h-[72%] w-[72%]">
+      <svg viewBox="0 0 64 64" fill="none" className="h-[74%] w-[74%]">
         <path
-          d="M44.5 19.8C42.6 15.2 37.5 12.5 31.4 12.5C23.5 12.5 18 16.8 18 23C18 29.4 23.6 31.8 31.2 33.4C38.4 35 41.5 36.8 41.5 41C41.5 45 37.5 48.1 31.4 48.1C25.3 48.1 21.1 45.2 19.3 41"
+          d="M42.8 18.2C40.8 13.8 36.8 12.0 31.8 12.0C24.8 12.0 20.2 15.6 20.2 20.8C20.2 26.6 25.6 28.8 32.8 30.9C40.4 33.1 45.6 35.9 45.6 42.2C45.6 48.2 39.8 52.2 31.4 52.2C24.2 52.2 19.2 49.0 17.2 44.2"
           stroke="currentColor"
-          strokeWidth="7.4"
+          strokeWidth="7.2"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="46.8" cy="16.2" r="3" fill="currentColor" fillOpacity="0.9" />
+        <path
+          d="M49.8 9.8L51.0 13.2L54.4 14.4L51.0 15.6L49.8 19.0L48.6 15.6L45.2 14.4L48.6 13.2Z"
+          fill="currentColor"
+          fillOpacity="0.95"
+        />
       </svg>
     </div>
   );
