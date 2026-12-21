@@ -41,6 +41,13 @@ export default function LoginPage() {
               Sign up
             </Link>
           </p>
+          <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-center gap-2.5 text-xs text-muted-foreground">
+            <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+            <span>·</span>
+            <Link href="/terms" className="hover:text-foreground">Terms</Link>
+            <span>·</span>
+            <Link href="/support" className="hover:text-foreground">Support</Link>
+          </div>
         </CardContent>
       </Card>
     </div>

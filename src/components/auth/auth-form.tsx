@@ -41,6 +41,7 @@ import { Separator } from "../ui/separator";
 import { logError } from "@/lib/error-logger";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import { detectInAppBrowser } from "@/lib/account-linking";
+import { CURRENT_LEGAL_VERSION } from "@/lib/releases";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -224,6 +225,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
             partnerUid: null,
             profilePictureUrl: null,
             onboardingCompleted: true,
+            legalAcceptedVersion: CURRENT_LEGAL_VERSION,
+            legalAcceptedAt: serverTimestamp(),
             preferences: {
               enableNotifications: true,
               theme: 'neo-glass'
@@ -412,6 +415,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
           email: firebaseUser.email || null,
           phoneNumber: firebaseUser.phoneNumber || normalizedPhone,
           onboardingCompleted: Boolean(providedName || firebaseUser.displayName),
+          ...(mode === 'signup'
+            ? {
+                legalAcceptedVersion: CURRENT_LEGAL_VERSION,
+                legalAcceptedAt: serverTimestamp(),
+              }
+            : {}),
           createdAt: serverTimestamp(),
           coupleId: null,
           partnerUid: null,
@@ -495,6 +504,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
           partnerUid: null,
           profilePictureUrl: firebaseUser.photoURL,
           onboardingCompleted: true,
+          ...(mode === 'signup'
+            ? {
+                legalAcceptedVersion: CURRENT_LEGAL_VERSION,
+                legalAcceptedAt: serverTimestamp(),
+              }
+            : {}),
           preferences: {
             enableNotifications: true,
             theme: 'neo-glass'

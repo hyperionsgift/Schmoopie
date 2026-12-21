@@ -150,6 +150,19 @@ export function AppSidebar() {
             </Link>
           )}
         </nav>
+        <div className="mt-3 pt-2.5 border-t border-sidebar-border/60 flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
+          <Link href="/privacy" className="hover:text-foreground transition-colors">
+            Privacy
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="hover:text-foreground transition-colors">
+            Terms
+          </Link>
+          <span>·</span>
+          <Link href="/support" className="hover:text-foreground transition-colors">
+            Support
+          </Link>
+        </div>
       </div>
     </aside>
   );

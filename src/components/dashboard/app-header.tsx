@@ -197,6 +197,19 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
                   {hasNewErrors && <span className="h-2 w-2 rounded-full bg-destructive" />}
                 </Link>
               )}
+              <div className="mt-2 pt-2.5 border-t border-border/60 flex items-center justify-center gap-2.5 text-xs text-muted-foreground">
+                <Link href="/privacy" onClick={() => setIsSheetOpen(false)} className="hover:text-foreground">
+                  Privacy
+                </Link>
+                <span>·</span>
+                <Link href="/terms" onClick={() => setIsSheetOpen(false)} className="hover:text-foreground">
+                  Terms
+                </Link>
+                <span>·</span>
+                <Link href="/support" onClick={() => setIsSheetOpen(false)} className="hover:text-foreground">
+                  Support
+                </Link>
+              </div>
             </nav>
           </SheetContent>
         </Sheet>

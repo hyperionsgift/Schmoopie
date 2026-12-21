@@ -18,6 +18,8 @@ export interface User {
     coupleId: string | null;
     partnerUid?: string | null;
     onboardingCompleted?: boolean;
+    legalAcceptedVersion?: string | null;
+    lastSeenReleaseVersion?: string | null;
     emailVerified: boolean;
     authProviders: string[];
     needsEmailVerification: boolean;
@@ -119,6 +121,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 phoneNumber: userData.phoneNumber || firebaseUser.phoneNumber || null,
                                 profilePictureUrl: userData.profilePictureUrl || firebaseUser.photoURL || null,
                                 onboardingCompleted: userData.onboardingCompleted,
+                                legalAcceptedVersion: userData.legalAcceptedVersion || null,
+                                lastSeenReleaseVersion: userData.lastSeenReleaseVersion || null,
                                 emailVerified,
                                 authProviders,
                                 needsEmailVerification,
@@ -140,6 +144,8 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 profilePictureUrl: firebaseUser.photoURL,
                                 coupleId: null,
                                 partnerUid: null,
+                                legalAcceptedVersion: null,
+                                lastSeenReleaseVersion: null,
                                 emailVerified,
                                 authProviders,
                                 needsEmailVerification,

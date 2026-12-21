@@ -4,6 +4,7 @@ import './globals.css';
 import { Toaster } from '@/components/ui/toaster';
 import { ThemeProvider } from '@/context/theme-context';
 import { GoogleAnalytics } from '@/components/shared/google-analytics';
+import { CookieConsentBanner } from '@/components/shared/cookie-consent-banner';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -127,6 +128,7 @@ export default function RootLayout({
         <GoogleAnalytics />
         <ThemeProvider>
           {children}
+          <CookieConsentBanner />
           <Toaster />
         </ThemeProvider>
       </body>

@@ -19,6 +19,7 @@ export interface AdminUserRecord {
   partnerUid: string | null;
   partnerName: string | null;
   onboardingCompleted: boolean;
+  legalAcceptedVersion: string | null;
   createdAt: string | null;
   lastSignInAt: string | null;
 }
@@ -67,6 +68,7 @@ export async function GET(request: Request) {
         partnerUid: (profile.partnerUid as string) || null,
         partnerName: null,
         onboardingCompleted: profile.onboardingCompleted === true,
+        legalAcceptedVersion: (profile.legalAcceptedVersion as string) || null,
         createdAt: au.metadata.creationTime || null,
         lastSignInAt: au.metadata.lastSignInTime || null,
       };

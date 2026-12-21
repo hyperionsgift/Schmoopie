@@ -79,6 +79,8 @@ import {
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { CURRENT_LEGAL_EFFECTIVE_DATE, CURRENT_LEGAL_VERSION } from '@/lib/releases';
+import { Textarea } from '@/components/ui/textarea';
 
 const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
 
@@ -107,6 +109,7 @@ interface AdminUserRecord {
   partnerUid: string | null;
   partnerName: string | null;
   onboardingCompleted: boolean;
+  legalAcceptedVersion?: string | null;
   createdAt: string | null;
   lastSignInAt: string | null;
 }
@@ -131,9 +134,17 @@ function AdminPanelContent() {
   const [signInProvider, setSignInProvider] = useState<string | null>(null);
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'users' | 'errors'>(
-    searchParams.get('tab') === 'errors' ? 'errors' : 'users'
+  const [activeTab, setActiveTab] = useState<'users' | 'errors' | 'policy'>(
+    searchParams.get('tab') === 'errors'
+      ? 'errors'
+      : searchParams.get('tab') === 'policy'
+        ? 'policy'
+        : 'users'
   );
+  const [policySummary, setPolicySummary] = useState(
+    `We updated Schmoopie's Privacy Policy and Terms of Service (effective ${CURRENT_LEGAL_EFFECTIVE_DATE}). Please review them on your next visit.`
+  );
+  const [isSendingPolicyNotice, setIsSendingPolicyNotice] = useState(false);
   const [users, setUsers] = useState<AdminUserRecord[]>([]);
   const [errorLogs, setErrorLogs] = useState<AdminErrorLog[]>([]);
   const [errorLogCount, setErrorLogCount] = useState(0);
@@ -263,6 +274,26 @@ function AdminPanelContent() {
       toast({ title: 'Error log deleted' });
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Delete Failed', description: err?.message });
+    }
+  };
+
+  const handleBroadcastPolicyNotice = async () => {
+    setIsSendingPolicyNotice(true);
+    try {
+      const res = await adminFetch('/api/admin/policy-notify', {
+        method: 'POST',
+        body: JSON.stringify({ summary: policySummary }),
+      });
+      toast({
+        title: 'Policy Update Notice Sent!',
+        description: res.emailProviderConfigured
+          ? `Notified ${res.inAppNotified} user(s) in-app, ${res.pushSent} push, and ${res.emailsSent} email(s).`
+          : `Sent in-app & push alerts to ${res.inAppNotified} user(s). Use the Gmail BCC button below to email all ${res.recipientEmails?.length || 0} address(es).`,
+      });
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Notice Failed', description: err?.message });
+    } finally {
+      setIsSendingPolicyNotice(false);
     }
   };
 
@@ -741,9 +772,107 @@ function AdminPanelContent() {
               </span>
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('policy')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
+              activeTab === 'policy'
+                ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            )}
+          >
+            <ShieldCheck className="h-4 w-4" />
+            Policy &amp; Legal
+          </button>
         </div>
 
-        {activeTab === 'errors' ? (
+        {activeTab === 'policy' ? (
+          <div className="space-y-5 max-w-3xl">
+            <Card className="schmoopie-glass rounded-3xl">
+              <CardHeader>
+                <CardTitle className="font-headline text-xl flex items-center gap-2">
+                  <ShieldCheck className="h-5 w-5 text-primary" />
+                  Privacy Policy &amp; Terms Compliance
+                </CardTitle>
+                <CardDescription>
+                  Current active policy version: <strong>{CURRENT_LEGAL_VERSION}</strong> (effective {CURRENT_LEGAL_EFFECTIVE_DATE}). Whenever this version is bumped, every user is prompted to review and re-accept on next login.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-2xl border border-border/70 bg-background/40 p-3.5">
+                    <p className="text-xs text-muted-foreground">Accepted Current Version</p>
+                    <p className="font-headline text-2xl font-bold text-emerald-500 mt-1 tabular-nums">
+                      {users.filter((u) => u.legalAcceptedVersion === CURRENT_LEGAL_VERSION).length}
+                    </p>
+                  </div>
+                  <div className="rounded-2xl border border-border/70 bg-background/40 p-3.5">
+                    <p className="text-xs text-muted-foreground">Pending Acceptance</p>
+                    <p className="font-headline text-2xl font-bold text-amber-500 mt-1 tabular-nums">
+                      {users.filter((u) => u.legalAcceptedVersion !== CURRENT_LEGAL_VERSION).length}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="policy-update-summary">Policy Update Notice Message</Label>
+                  <Textarea
+                    id="policy-update-summary"
+                    value={policySummary}
+                    onChange={(e) => setPolicySummary(e.target.value)}
+                    className="min-h-[90px] rounded-2xl bg-background/50"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button
+                    type="button"
+                    className="schmoopie-cta rounded-full font-semibold"
+                    disabled={isSendingPolicyNotice}
+                    onClick={handleBroadcastPolicyNotice}
+                  >
+                    {isSendingPolicyNotice ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                    ) : (
+                      <ShieldCheck className="h-4 w-4 mr-1.5" />
+                    )}
+                    Send In-App &amp; Push Policy Alert
+                  </Button>
+
+                  {(() => {
+                    const allEmails = Array.from(
+                      new Set(
+                        users
+                          .map((u) => (u.authEmail || u.email || '').trim().toLowerCase())
+                          .filter((e) => e.includes('@'))
+                      )
+                    );
+                    const mailtoHref = `mailto:hyperions.gift@gmail.com?bcc=${encodeURIComponent(
+                      allEmails.join(',')
+                    )}&subject=${encodeURIComponent(
+                      `Update to Schmoopie's Privacy Policy & Terms (${CURRENT_LEGAL_EFFECTIVE_DATE})`
+                    )}&body=${encodeURIComponent(
+                      `${policySummary}\n\nPrivacy Policy: https://schmoopie.app/privacy\nTerms of Service: https://schmoopie.app/terms\n\nYou will be asked to confirm acceptance the next time you sign in to Schmoopie.`
+                    )}`;
+                    return (
+                      <Button asChild variant="outline" className="rounded-full">
+                        <a href={mailtoHref}>
+                          <Mail className="h-4 w-4 mr-1.5 text-primary" />
+                          Email All Users via BCC ({allEmails.length})
+                        </a>
+                      </Button>
+                    );
+                  })()}
+                </div>
+
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  Tip: For automated server-side email blasts as you scale, add a <code>RESEND_API_KEY</code> secret to <code>apphosting.yaml</code>—the button above will automatically dispatch branded emails to every user too.
+                </p>
+              </CardContent>
+            </Card>
+          </div>
+        ) : activeTab === 'errors' ? (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
