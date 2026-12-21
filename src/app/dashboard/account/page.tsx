@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle } from 'lucide-react';
+import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -64,6 +64,13 @@ import { useErrorLogger } from '@/hooks/use-error-logger';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { exportUserData, importUserData } from '@/lib/backup';
+import {
+  backupDataToGoogleDrive,
+  clearGoogleDriveToken,
+  downloadGoogleDriveBackup,
+  listGoogleDriveBackups,
+  type DriveBackupFile,
+} from '@/lib/google-drive';
 import { acceptPartnerInvitation, syncSoloItemsWithPartner, unpairPartner } from '@/lib/partner';
 import { useRouter } from 'next/navigation';
 
@@ -103,6 +110,13 @@ export default function AccountPage() {
   const [isImporting, setIsImporting] = useState(false);
   const [backupFile, setBackupFile] = useState<File | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [isDriveBackingUp, setIsDriveBackingUp] = useState(false);
+  const [lastDriveBackup, setLastDriveBackup] = useState<DriveBackupFile | null>(null);
+  const [isDrivePickerOpen, setIsDrivePickerOpen] = useState(false);
+  const [isDriveListLoading, setIsDriveListLoading] = useState(false);
+  const [driveBackups, setDriveBackups] = useState<DriveBackupFile[]>([]);
+  const [selectedDriveBackup, setSelectedDriveBackup] = useState<DriveBackupFile | null>(null);
+  const [isDriveRestoreConfirmOpen, setIsDriveRestoreConfirmOpen] = useState(false);
   
   const { user, setUser, isLoading, logout } = useUser();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -501,6 +515,7 @@ export default function AccountPage() {
 
   const handleLogout = async () => {
     try {
+      clearGoogleDriveToken();
       await logout();
       router.replace('/');
     } catch (error) {
@@ -575,6 +590,82 @@ export default function AccountPage() {
             importFileRef.current.value = '';
         }
     }
+  };
+
+  const handleDriveBackup = async () => {
+    if (!user) {
+      toast({ variant: 'destructive', title: 'You must be logged in to back up to Google Drive.' });
+      return;
+    }
+    setIsDriveBackingUp(true);
+    try {
+      const uploaded = await backupDataToGoogleDrive(user);
+      setLastDriveBackup(uploaded);
+      toast({
+        title: 'Backed up to Google Drive!',
+        description: `Saved "${uploaded.name}" inside your Schmoopie Backups folder.`,
+      });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Could not back up to Google Drive.';
+      logAndToastError(error, 'handleDriveBackup', {
+        title: 'Google Drive Backup Failed',
+        description: message,
+      });
+    } finally {
+      setIsDriveBackingUp(false);
+    }
+  };
+
+  const handleOpenDriveRestore = async () => {
+    if (!user) return;
+    setIsDrivePickerOpen(true);
+    setIsDriveListLoading(true);
+    try {
+      const files = await listGoogleDriveBackups();
+      setDriveBackups(files);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Could not load backups from Google Drive.';
+      setIsDrivePickerOpen(false);
+      logAndToastError(error, 'handleOpenDriveRestore', {
+        title: 'Could Not Access Google Drive',
+        description: message,
+      });
+    } finally {
+      setIsDriveListLoading(false);
+    }
+  };
+
+  const handleDriveRestoreConfirm = async () => {
+    if (!user || !selectedDriveBackup) return;
+    setIsImporting(true);
+    setIsDriveRestoreConfirmOpen(false);
+    setIsDrivePickerOpen(false);
+    try {
+      const backupJson = await downloadGoogleDriveBackup(selectedDriveBackup.id);
+      const result = await importUserData(user, backupJson);
+      if (result.success) {
+        toast({ title: 'Restore Successful', description: result.message });
+      } else {
+        throw new Error(result.message);
+      }
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Could not restore backup from Google Drive.';
+      logAndToastError(error, 'handleDriveRestoreConfirm', {
+        title: 'Google Drive Restore Failed',
+        description: message,
+      });
+    } finally {
+      setIsImporting(false);
+      setSelectedDriveBackup(null);
+    }
+  };
+
+  const formatFileSize = (bytesStr?: string) => {
+    const bytes = Number(bytesStr);
+    if (!bytes || isNaN(bytes)) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
   const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
@@ -990,31 +1081,146 @@ export default function AccountPage() {
                 <CardHeader>
                     <CardTitle>Data Management</CardTitle>
                     <CardDescription>
-                        Export your memories for safekeeping or import them into a new build.
+                        Back up your memories to Google Drive (in your own &ldquo;Schmoopie Backups&rdquo; folder) or download a local JSON file.
                     </CardDescription>
                 </CardHeader>
-                <CardContent className="space-y-4">
+                <CardContent className="space-y-5">
                      <Alert variant="destructive">
                         <AlertTriangle className="h-4 w-4" />
                         <AlertTitle>Warning</AlertTitle>
                         <AlertDescription>
-                           Importing data is a destructive action. It will first <span className="font-bold">delete all existing data</span> for you and your partner before restoring from the backup file. Use with caution.
+                           Restoring from a backup is destructive—it <span className="font-bold">replaces all existing data</span> for you and your partner with the selected backup file.
                         </AlertDescription>
                     </Alert>
-                    <input type="file" ref={importFileRef} className="hidden" accept="application/json" onChange={handleFileSelect} />
-                     <div className="flex flex-wrap gap-4">
-                        <Button onClick={handleExport} disabled={isExporting || isImporting}>
-                            {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
-                            Export All Data
-                        </Button>
-                        <Button onClick={handleImportTrigger} variant="outline" disabled={isExporting || isImporting}>
-                             {isImporting ? <Loader2 className="animate-spin" /> : <Upload />}
-                            Import from Backup
-                        </Button>
-                     </div>
+
+                    <div className="space-y-2">
+                        <p className="text-sm font-semibold">Google Drive</p>
+                        <div className="flex flex-wrap gap-3">
+                            <Button
+                                onClick={handleDriveBackup}
+                                disabled={isDriveBackingUp || isExporting || isImporting}
+                            >
+                                {isDriveBackingUp ? <Loader2 className="animate-spin" /> : <CloudUpload />}
+                                Backup to Google Drive
+                            </Button>
+                            <Button
+                                onClick={handleOpenDriveRestore}
+                                variant="outline"
+                                disabled={isDriveBackingUp || isExporting || isImporting}
+                            >
+                                {isImporting ? <Loader2 className="animate-spin" /> : <CloudDownload />}
+                                Restore from Google Drive
+                            </Button>
+                        </div>
+                        {lastDriveBackup && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-xs">
+                                <span className="text-muted-foreground">
+                                    Last backup: <span className="font-mono text-foreground">{lastDriveBackup.name}</span>
+                                </span>
+                                {lastDriveBackup.webViewLink && (
+                                    <a
+                                        href={lastDriveBackup.webViewLink}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                                    >
+                                        Open in Drive
+                                        <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="space-y-2 border-t pt-4">
+                        <p className="text-sm font-semibold">Local File</p>
+                        <input type="file" ref={importFileRef} className="hidden" accept="application/json" onChange={handleFileSelect} />
+                        <div className="flex flex-wrap gap-3">
+                            <Button onClick={handleExport} variant="secondary" disabled={isExporting || isImporting || isDriveBackingUp}>
+                                {isExporting ? <Loader2 className="animate-spin" /> : <Download />}
+                                Export to File
+                            </Button>
+                            <Button onClick={handleImportTrigger} variant="outline" disabled={isExporting || isImporting || isDriveBackingUp}>
+                                {isImporting ? <Loader2 className="animate-spin" /> : <Upload />}
+                                Import from File
+                            </Button>
+                        </div>
+                    </div>
                 </CardContent>
             </Card>
         </div>
+      <Dialog open={isDrivePickerOpen} onOpenChange={setIsDrivePickerOpen}>
+        <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                    <CloudDownload className="h-5 w-5 text-primary" />
+                    Restore from Google Drive
+                </DialogTitle>
+                <DialogDescription>
+                    Choose a backup from your &ldquo;Schmoopie Backups&rdquo; folder in Google Drive.
+                </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-72 overflow-y-auto space-y-2 py-2">
+                {isDriveListLoading ? (
+                    <div className="flex flex-col items-center justify-center py-10 gap-2">
+                        <Loader2 className="h-7 w-7 animate-spin text-primary" />
+                        <p className="text-sm text-muted-foreground">Loading your Google Drive backups...</p>
+                    </div>
+                ) : driveBackups.length === 0 ? (
+                    <div className="text-center py-10 text-sm text-muted-foreground">
+                        No backups found in your &ldquo;Schmoopie Backups&rdquo; folder yet.
+                    </div>
+                ) : (
+                    driveBackups.map((file) => (
+                        <div
+                            key={file.id}
+                            className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted/40"
+                        >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                                <FileJson className="h-5 w-5 text-primary mt-0.5 shrink-0" />
+                                <div className="min-w-0">
+                                    <p className="text-sm font-medium truncate">{file.name}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {file.modifiedTime ? format(new Date(file.modifiedTime), 'PPp') : ''}
+                                        {file.size ? ` · ${formatFileSize(file.size)}` : ''}
+                                    </p>
+                                </div>
+                            </div>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    setSelectedDriveBackup(file);
+                                    setIsDriveRestoreConfirmOpen(true);
+                                }}
+                            >
+                                Restore
+                            </Button>
+                        </div>
+                    ))
+                )}
+            </div>
+            <DialogFooter>
+                <Button variant="ghost" onClick={() => setIsDrivePickerOpen(false)}>Close</Button>
+            </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog open={isDriveRestoreConfirmOpen} onOpenChange={setIsDriveRestoreConfirmOpen}>
+        <AlertDialogContent>
+            <AlertDialogHeader>
+                <AlertDialogTitle>Restore from Google Drive?</AlertDialogTitle>
+                <AlertDialogDescription>
+                    This action cannot be undone. This will permanently <span className="font-bold text-destructive">delete all of your current data</span> and replace it with <span className="font-mono">{selectedDriveBackup?.name}</span> from Google Drive.
+                </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+                <AlertDialogCancel onClick={() => setSelectedDriveBackup(null)}>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDriveRestoreConfirm} disabled={isImporting} className="bg-destructive hover:bg-destructive/90">
+                    {isImporting ? <Loader2 className="animate-spin" /> : 'Yes, Delete and Restore'}
+                </AlertDialogAction>
+            </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
         <AlertDialogContent>
             <AlertDialogHeader>
