@@ -14,7 +14,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore';
 
-const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'messages'] as const;
+const SHARED_COLLECTIONS = ['wines', 'cocktails', 'restaurants', 'movies', 'todos', 'messages', 'rummy_series', 'rummy_games'] as const;
 
 /**
  * Ensures any solo items owned by `uid` are shared with `partnerUid` and tagged with `coupleId`.

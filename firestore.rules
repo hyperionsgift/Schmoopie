@@ -179,6 +179,16 @@ service cloud.firestore {
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
 
+    // Rummy Scoreboard Series & Games
+    match /rummy_series/{seriesId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+    match /rummy_games/{gameId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+
     // Significant Dates
     match /significant_dates/{dateId} {
       function isUserInCouple(coupleId) {

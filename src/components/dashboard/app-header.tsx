@@ -16,6 +16,7 @@ import {
   MessageCircleHeart,
   Plus,
   Heart,
+  Spade,
 } from 'lucide-react';
 import {
   Sheet,
@@ -51,6 +52,7 @@ const navItems = [
   { href: '/dashboard/cocktails', icon: GlassWater, label: 'Cocktails' },
   { href: '/dashboard/food', icon: Utensils, label: 'Restaurants' },
   { href: '/dashboard/movies', icon: Film, label: 'Movies' },
+  { href: '/dashboard/rummy', icon: Spade, label: 'Rummy' },
   { href: '/dashboard/todos', icon: ListTodo, label: 'To-Dos' },
   { href: '/dashboard/messages', icon: MessageCircleHeart, label: 'Messages' },
 ];

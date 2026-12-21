@@ -13,6 +13,7 @@ import {
   GlassWater,
   ListTodo,
   MessageCircleHeart,
+  Spade,
   Sparkles,
   Utensils,
   Wine,
@@ -58,6 +59,13 @@ const quickActions = [
     title: 'Add a To-Do',
     subtitle: 'Shared couple checklist',
     accent: 'from-violet-500/20 to-fuchsia-500/20 text-violet-400',
+  },
+  {
+    href: '/dashboard/rummy',
+    icon: Spade,
+    title: 'Play Rummy',
+    subtitle: 'Live scoreboard & sheet scan',
+    accent: 'from-amber-500/20 to-rose-500/20 text-amber-400',
   },
   {
     href: '/dashboard/messages',

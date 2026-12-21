@@ -22,6 +22,7 @@ import {
   ListTodo,
   MessageCircleHeart,
   Plus,
+  Spade,
   Sparkles,
   Star,
   Utensils,
@@ -47,6 +48,7 @@ interface Counts {
   restaurants: number;
   moviesToWatch: number;
   todosOpen: number;
+  rummyStat: string;
 }
 
 interface SignificantDateItem {
@@ -109,6 +111,7 @@ export default function DashboardPage() {
     restaurants: 0,
     moviesToWatch: 0,
     todosOpen: 0,
+    rummyStat: 'Play to 500',
   });
   const [wineMoments, setWineMoments] = useState<MomentPreview[]>([]);
   const [cocktailMoments, setCocktailMoments] = useState<MomentPreview[]>([]);
@@ -262,6 +265,24 @@ export default function DashboardPage() {
       )
     );
 
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'rummy_games'), where('visibleTo', 'array-contains', user.uid)),
+        (snap) => {
+          const docs = snap.docs.map((d) => d.data());
+          const active = docs.find((g) => g.status === 'active');
+          const completedCount = docs.filter((g) => g.status === 'completed').length;
+          const label = active
+            ? `Live · ${active.player1Total ?? 0}–${active.player2Total ?? 0}`
+            : completedCount > 0
+              ? `${completedCount} ${completedCount === 1 ? 'game' : 'games'} played`
+              : 'Play to 500';
+          setCounts((prev) => ({ ...prev, rummyStat: label }));
+        },
+        () => {}
+      )
+    );
+
     if (user.coupleId) {
       unsubs.push(
         onSnapshot(
@@ -332,6 +353,13 @@ export default function DashboardPage() {
       title: 'Movie Night',
       stat: `${counts.moviesToWatch} to watch`,
       description: 'Shared watchlist',
+    },
+    {
+      href: '/dashboard/rummy',
+      icon: Spade,
+      title: 'Rummy',
+      stat: counts.rummyStat,
+      description: 'Live scoring & series wins',
     },
     {
       href: '/dashboard/todos',
