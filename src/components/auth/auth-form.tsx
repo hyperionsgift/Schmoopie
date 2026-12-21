@@ -1,22 +1,23 @@
-
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import type { z } from "zod";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithPhoneNumber,
+  RecaptchaVerifier,
   updateProfile,
   onAuthStateChanged,
   AuthErrorCodes,
+  type ConfirmationResult,
 } from "firebase/auth";
 import { auth, db, googleProvider } from "@/lib/firebase";
-import { doc, setDoc, serverTimestamp, getDoc } from "firebase/firestore";
-
+import { doc, setDoc, updateDoc, serverTimestamp, getDoc } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -28,35 +29,55 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoginSchema, SignUpSchema } from "@/lib/schemas";
-import { Loader2 } from "lucide-react";
+import { Loader2, Mail, Phone, ArrowLeft } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "../ui/separator";
 import { logError } from "@/lib/error-logger";
+import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 
 interface AuthFormProps {
   mode: "login" | "signup";
 }
 
 const GoogleIcon = () => (
-    <svg viewBox="0 0 48 48" className="h-5 w-5">
-      <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"></path>
-      <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"></path>
-      <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.222,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"></path>
-      <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571l6.19,5.238C42.022,35.462,44,30.038,44,24C44,22.659,43.862,21.35,43.611,20.083z"></path>
-    </svg>
+  <svg viewBox="0 0 48 48" className="h-5 w-5">
+    <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"></path>
+    <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"></path>
+    <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.222,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"></path>
+    <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571l6.19,5.238C42.022,35.462,44,30.038,44,24C44,22.659,43.862,21.35,43.611,20.083z"></path>
+  </svg>
 );
-
 
 export default function AuthForm({ mode }: AuthFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isPhoneLoading, setIsPhoneLoading] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
+
+  // Phone SMS Auth state
+  const [phoneName, setPhoneName] = useState("");
+  const [phoneInput, setPhoneInput] = useState("");
+  const [normalizedPhone, setNormalizedPhone] = useState<string | null>(null);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+
+  const recaptchaContainerRef = useRef<HTMLDivElement>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
+
   const router = useRouter();
   const { toast } = useToast();
 
   useEffect(() => {
     setIsHydrated(true);
+    return () => {
+      if (recaptchaVerifierRef.current) {
+        recaptchaVerifierRef.current.clear();
+        recaptchaVerifierRef.current = null;
+      }
+    };
   }, []);
 
   const formSchema = mode === "login" ? LoginSchema : SignUpSchema;
@@ -84,14 +105,28 @@ export default function AuthForm({ mode }: AuthFormProps) {
     return () => unsubscribe();
   }, [router]);
 
+  const resetRecaptcha = () => {
+    if (recaptchaVerifierRef.current) {
+      try {
+        recaptchaVerifierRef.current.clear();
+      } catch {
+        // ignore cleanup errors
+      }
+      recaptchaVerifierRef.current = null;
+    }
+    if (recaptchaContainerRef.current) {
+      recaptchaContainerRef.current.innerHTML = "";
+    }
+  };
+
   async function onSubmit(values: FormValues) {
     setIsLoading(true);
-    
+
     try {
       if (mode === 'signup') {
         const signUpValues = values as z.infer<typeof SignUpSchema>;
         const userCredential = await createUserWithEmailAndPassword(auth, signUpValues.email, signUpValues.password);
-        
+
         const firebaseUser = userCredential.user;
         if (firebaseUser) {
           await updateProfile(firebaseUser, {
@@ -102,6 +137,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
             uid: firebaseUser.uid,
             name: signUpValues.name,
             email: signUpValues.email,
+            phoneNumber: null,
             createdAt: serverTimestamp(),
             coupleId: null,
             partnerUid: null,
@@ -115,7 +151,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
       } else {
         await signInWithEmailAndPassword(auth, values.email, values.password);
       }
-      
+
       toast({
         title: mode === "signup" ? "Account Created!" : "Login Successful!",
         description: "Welcome to Schmoopie.",
@@ -144,23 +180,23 @@ export default function AuthForm({ mode }: AuthFormProps) {
           case 'auth/user-not-found':
           case 'auth/wrong-password':
           case 'auth/invalid-credential':
-             title = "Invalid Credentials";
-             description = "The email or password you entered is incorrect.";
-             break;
+            title = "Invalid Credentials";
+            description = "The email or password you entered is incorrect.";
+            break;
           case 'auth/operation-not-allowed':
-             title = "Sign-In Method Disabled";
-             description = "Email/Password sign-in is not enabled in Firebase Authentication yet. Try signing in with Google or enable Email/Password in the Firebase Console.";
-             break;
+            title = "Sign-In Method Disabled";
+            description = "Email/Password sign-in is not enabled in Firebase Authentication yet. Try signing in with Google or enable Email/Password in the Firebase Console.";
+            break;
           case 'permission-denied':
-             title = "Firestore Rules Error";
-             description = "Could not create user profile. Please ensure your Firestore security rules allow new user documents to be created.";
-             break;
+            title = "Firestore Rules Error";
+            description = "Could not create user profile. Please ensure your Firestore security rules allow new user documents to be created.";
+            break;
           default:
             title = "Authentication Failed";
             description = "An unexpected error occurred. Please try again.";
         }
       }
-      
+
       const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
       logError(error, null, context, currentUrl);
       toast({ variant: 'destructive', title, description });
@@ -170,126 +206,370 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
-  async function handleGoogleSignIn() {
-    setIsGoogleLoading(true);
+  async function handleSendPhoneCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (mode === "signup" && phoneName.trim().length < 2) {
+      toast({ variant: "destructive", title: "Name Required", description: "Please enter your name (at least 2 characters)." });
+      return;
+    }
+
+    const e164 = normalizePhoneNumber(phoneInput);
+    if (!e164) {
+      toast({
+        variant: "destructive",
+        title: "Invalid Phone Number",
+        description: "Enter a valid phone number like 414-555-1234 or +14145551234.",
+      });
+      return;
+    }
+
+    if (!recaptchaContainerRef.current) return;
+
+    setIsPhoneLoading(true);
     try {
-        const result = await signInWithPopup(auth, googleProvider);
-        const firebaseUser = result.user;
-        const userDocRef = doc(db, 'users', firebaseUser.uid);
-        const docSnap = await getDoc(userDocRef);
+      resetRecaptcha();
+      const verifier = new RecaptchaVerifier(auth, recaptchaContainerRef.current, {
+        size: "invisible",
+      });
+      recaptchaVerifierRef.current = verifier;
 
-        if (!docSnap.exists()) {
-            // New user, create their profile.
-            await setDoc(doc(db, "users", firebaseUser.uid), {
-                uid: firebaseUser.uid,
-                name: firebaseUser.displayName,
-                email: firebaseUser.email,
-                createdAt: serverTimestamp(),
-                coupleId: null,
-                partnerUid: null,
-                profilePictureUrl: firebaseUser.photoURL,
-                preferences: {
-                  enableNotifications: true,
-                  theme: 'light'
-                }
-              });
-        }
-        toast({
-            title: "Login Successful!",
-            description: "Welcome to Schmoopie.",
-        });
-        router.replace('/dashboard');
-
+      const result = await signInWithPhoneNumber(auth, e164, verifier);
+      setConfirmationResult(result);
+      setNormalizedPhone(e164);
+      setVerificationCode("");
+      toast({
+        title: "Verification Code Sent",
+        description: `We sent a 6-digit SMS code to ${formatPhoneNumber(e164)}.`,
+      });
     } catch (error: any) {
-        let title = "Sign-In Failed";
-        let description = "An unexpected error occurred. Please try again.";
+      resetRecaptcha();
+      let title = "Could Not Send Code";
+      let description = "Please check your phone number and try again.";
 
-        if (error.code === 'auth/popup-closed-by-user') {
-            title = "Sign-In Cancelled";
-            description = "You closed the sign-in window before completing the process.";
-        } else if (error.code === 'auth/account-exists-with-different-credential') {
-             title = "Email already in use";
-             description = "An account with this email already exists using a different sign-in method (e.g., password). Try logging in with your password.";
-        }
-        
-        const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
-        logError(error, null, 'handleGoogleSignIn', currentUrl);
-        toast({ variant: 'destructive', title, description });
+      switch (error?.code) {
+        case "auth/operation-not-allowed":
+          title = "Phone Sign-In Not Enabled";
+          description = "Enable the Phone sign-in provider in Firebase Console → Authentication → Sign-in method.";
+          break;
+        case "auth/billing-not-enabled":
+          title = "Firebase Blaze Required for Real SMS";
+          description = "Upgrade to Firebase Blaze for live SMS, or add a test phone number in Firebase Console → Authentication → Phone.";
+          break;
+        case "auth/invalid-phone-number":
+          title = "Invalid Phone Number";
+          description = "Please double-check the number format (e.g., +14145551234).";
+          break;
+        case "auth/too-many-requests":
+          title = "Too Many Attempts";
+          description = "Please wait a few minutes before requesting another SMS code.";
+          break;
+        case "auth/captcha-check-failed":
+          title = "Verification Check Failed";
+          description = "Could not complete reCAPTCHA verification. Please try again.";
+          break;
+      }
+
+      const currentUrl = typeof window !== "undefined" ? window.location.href : "URL not available";
+      logError(error, null, "auth:phoneSendCode", currentUrl);
+      toast({ variant: "destructive", title, description });
     } finally {
-        setIsGoogleLoading(false);
+      setIsPhoneLoading(false);
     }
   }
 
+  async function handleVerifyPhoneCode(e: React.FormEvent) {
+    e.preventDefault();
+    if (!confirmationResult || !normalizedPhone) return;
+    const code = verificationCode.trim();
+    if (code.length < 6) {
+      toast({ variant: "destructive", title: "Enter 6-Digit Code", description: "Please enter the full 6-digit code from your SMS." });
+      return;
+    }
+
+    setIsPhoneLoading(true);
+    try {
+      const credential = await confirmationResult.confirm(code);
+      const firebaseUser = credential.user;
+      const userDocRef = doc(db, "users", firebaseUser.uid);
+      const docSnap = await getDoc(userDocRef);
+
+      const desiredName = phoneName.trim() || firebaseUser.displayName || formatPhoneNumber(normalizedPhone);
+
+      if (!docSnap.exists()) {
+        if (phoneName.trim()) {
+          await updateProfile(firebaseUser, { displayName: phoneName.trim() });
+        }
+        await setDoc(userDocRef, {
+          uid: firebaseUser.uid,
+          name: desiredName,
+          email: firebaseUser.email || null,
+          phoneNumber: firebaseUser.phoneNumber || normalizedPhone,
+          createdAt: serverTimestamp(),
+          coupleId: null,
+          partnerUid: null,
+          profilePictureUrl: firebaseUser.photoURL || null,
+          preferences: {
+            enableNotifications: true,
+            theme: "light",
+          },
+        });
+      } else {
+        const existingData = docSnap.data();
+        const updates: Record<string, string> = {};
+        if (!existingData.phoneNumber) {
+          updates.phoneNumber = firebaseUser.phoneNumber || normalizedPhone;
+        }
+        if (phoneName.trim() && !existingData.name) {
+          updates.name = phoneName.trim();
+          await updateProfile(firebaseUser, { displayName: phoneName.trim() });
+        }
+        if (Object.keys(updates).length > 0) {
+          await updateDoc(userDocRef, updates);
+        }
+      }
+
+      toast({
+        title: mode === "signup" ? "Account Created!" : "Login Successful!",
+        description: "Welcome to Schmoopie.",
+      });
+      router.replace("/dashboard");
+    } catch (error: any) {
+      let title = "Verification Failed";
+      let description = "Could not verify that code. Please try again.";
+      if (error?.code === "auth/invalid-verification-code") {
+        title = "Invalid Code";
+        description = "That 6-digit code doesn't match. Please double-check your text message.";
+      } else if (error?.code === "auth/code-expired") {
+        title = "Code Expired";
+        description = "That verification code expired. Request a new code to try again.";
+      }
+      const currentUrl = typeof window !== "undefined" ? window.location.href : "URL not available";
+      logError(error, null, "auth:phoneVerifyCode", currentUrl);
+      toast({ variant: "destructive", title, description });
+    } finally {
+      setIsPhoneLoading(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setIsGoogleLoading(true);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      const firebaseUser = result.user;
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      const docSnap = await getDoc(userDocRef);
+
+      if (!docSnap.exists()) {
+        await setDoc(doc(db, "users", firebaseUser.uid), {
+          uid: firebaseUser.uid,
+          name: firebaseUser.displayName,
+          email: firebaseUser.email,
+          phoneNumber: firebaseUser.phoneNumber || null,
+          createdAt: serverTimestamp(),
+          coupleId: null,
+          partnerUid: null,
+          profilePictureUrl: firebaseUser.photoURL,
+          preferences: {
+            enableNotifications: true,
+            theme: 'light'
+          }
+        });
+      }
+      toast({
+        title: "Login Successful!",
+        description: "Welcome to Schmoopie.",
+      });
+      router.replace('/dashboard');
+
+    } catch (error: any) {
+      let title = "Sign-In Failed";
+      let description = "An unexpected error occurred. Please try again.";
+
+      if (error.code === 'auth/popup-closed-by-user') {
+        title = "Sign-In Cancelled";
+        description = "You closed the sign-in window before completing the process.";
+      } else if (error.code === 'auth/account-exists-with-different-credential') {
+        title = "Email already in use";
+        description = "An account with this email already exists using a different sign-in method (e.g., password). Try logging in with your password.";
+      }
+
+      const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
+      logError(error, null, 'handleGoogleSignIn', currentUrl);
+      toast({ variant: 'destructive', title, description });
+    } finally {
+      setIsGoogleLoading(false);
+    }
+  }
+
+  const anyLoading = isLoading || isGoogleLoading || isPhoneLoading;
+
   return (
     <div className="space-y-4">
-      <Form {...form}>
-        <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-          {mode === "signup" && (
-            <FormField
-              control={form.control}
-              name="name"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Name</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Your Name" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+      <Tabs defaultValue="email" className="w-full">
+        <TabsList className="grid w-full grid-cols-2 mb-4">
+          <TabsTrigger value="email" disabled={anyLoading}>
+            <Mail className="h-4 w-4 mr-1.5" />
+            Email
+          </TabsTrigger>
+          <TabsTrigger value="phone" disabled={anyLoading}>
+            <Phone className="h-4 w-4 mr-1.5" />
+            Phone
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="email">
+          <Form {...form}>
+            <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              {mode === "signup" && (
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Name</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Your Name" {...field} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               )}
-            />
+              <FormField
+                control={form.control}
+                name="email"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Email</FormLabel>
+                    <FormControl>
+                      <Input type="email" placeholder="you@example.com" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="password"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Password</FormLabel>
+                    <FormControl>
+                      <Input type="password" placeholder="••••••••" {...field} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <Button type="submit" className="w-full" disabled={!isHydrated || anyLoading}>
+                {isLoading ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  mode === "login" ? "Log In" : "Create Account"
+                )}
+              </Button>
+            </form>
+          </Form>
+        </TabsContent>
+
+        <TabsContent value="phone">
+          {!confirmationResult ? (
+            <form method="post" onSubmit={handleSendPhoneCode} className="space-y-4">
+              {mode === "signup" && (
+                <div className="space-y-2">
+                  <Label htmlFor="phone-name">Name</Label>
+                  <Input
+                    id="phone-name"
+                    placeholder="Your Name"
+                    value={phoneName}
+                    onChange={(e) => setPhoneName(e.target.value)}
+                    disabled={anyLoading}
+                  />
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor="phone-number">Phone Number</Label>
+                <Input
+                  id="phone-number"
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="(414) 555-1234"
+                  value={phoneInput}
+                  onChange={(e) => setPhoneInput(e.target.value)}
+                  disabled={anyLoading}
+                />
+                <p className="text-xs text-muted-foreground">
+                  US numbers default to +1. Include +country code for international numbers.
+                </p>
+              </div>
+              <Button type="submit" className="w-full" disabled={!isHydrated || anyLoading}>
+                {isPhoneLoading ? (
+                  <Loader2 className="animate-spin" />
+                ) : (
+                  "Send Verification Code"
+                )}
+              </Button>
+            </form>
+          ) : (
+            <form method="post" onSubmit={handleVerifyPhoneCode} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="sms-code">Verification Code</Label>
+                <Input
+                  id="sms-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="123456"
+                  value={verificationCode}
+                  onChange={(e) => setVerificationCode(e.target.value.replace(/\D/g, ""))}
+                  disabled={anyLoading}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Enter the 6-digit SMS code sent to {formatPhoneNumber(normalizedPhone)}.
+                </p>
+              </div>
+              <Button type="submit" className="w-full" disabled={anyLoading || verificationCode.length < 6}>
+                {isPhoneLoading ? <Loader2 className="animate-spin" /> : "Verify & Continue"}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                disabled={anyLoading}
+                onClick={() => {
+                  setConfirmationResult(null);
+                  setVerificationCode("");
+                  resetRecaptcha();
+                }}
+              >
+                <ArrowLeft className="h-4 w-4 mr-1.5" />
+                Use a different phone number
+              </Button>
+            </form>
           )}
-          <FormField
-            control={form.control}
-            name="email"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Email</FormLabel>
-                <FormControl>
-                  <Input type="email" placeholder="you@example.com" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <FormField
-            control={form.control}
-            name="password"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Password</FormLabel>
-                <FormControl>
-                  <Input type="password" placeholder="••••••••" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-          <Button type="submit" className="w-full" disabled={!isHydrated || isLoading || isGoogleLoading}>
-            {isLoading ? (
-              <Loader2 className="animate-spin" />
-            ) : (
-              mode === "login" ? "Log In" : "Create Account"
-            )}
-          </Button>
-        </form>
-      </Form>
+        </TabsContent>
+      </Tabs>
+
+      <div ref={recaptchaContainerRef} />
+
       <div className="relative">
         <div className="absolute inset-0 flex items-center">
-            <span className="w-full border-t" />
+          <Separator />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+          <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
         </div>
       </div>
-      <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isLoading || isGoogleLoading}>
+      <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={!isHydrated || anyLoading}>
         {isGoogleLoading ? (
-            <Loader2 className="animate-spin" />
+          <Loader2 className="animate-spin" />
         ) : (
-            <>
-                <GoogleIcon />
-                <span>Google</span>
-            </>
+          <>
+            <GoogleIcon />
+            <span>Google</span>
+          </>
         )}
       </Button>
     </div>

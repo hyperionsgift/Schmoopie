@@ -12,6 +12,7 @@ export interface User {
     uid: string;
     name: string | null;
     email: string | null;
+    phoneNumber?: string | null;
     profilePictureUrl: string | null;
     coupleId: string | null;
     partnerUid?: string | null;
@@ -70,6 +71,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 uid: firebaseUser.uid,
                                 name: userData.name || firebaseUser.displayName || null,
                                 email: userData.email || firebaseUser.email || null,
+                                phoneNumber: userData.phoneNumber || firebaseUser.phoneNumber || null,
                                 profilePictureUrl: userData.profilePictureUrl || firebaseUser.photoURL || null,
                                 // Wait for server confirmation on pairing/unpairing writes so partner/dates listeners don't race Firestore rules.
                                 coupleId: isPendingWrite && prev ? prev.coupleId : (userData.coupleId || null),
@@ -81,6 +83,7 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 uid: firebaseUser.uid,
                                 name: firebaseUser.displayName,
                                 email: firebaseUser.email,
+                                phoneNumber: firebaseUser.phoneNumber || null,
                                 profilePictureUrl: firebaseUser.photoURL,
                                 coupleId: null,
                                 partnerUid: null,

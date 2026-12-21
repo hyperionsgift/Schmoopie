@@ -23,7 +23,7 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Mail, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
+import { Mail, Phone, MessageSquare, Copy, LogOut, Heart, Loader2, Send, Save, UserX, UserCheck, ThumbsDown, CalendarDays, PlusCircle, Trash2, AlertCircle, Download, Upload, AlertTriangle, CloudUpload, CloudDownload, ExternalLink, FileJson } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PartnerInvitationSchema, ProfileSchema, SignificantDateSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
@@ -72,6 +72,7 @@ import {
   type DriveBackupFile,
 } from '@/lib/google-drive';
 import { acceptPartnerInvitation, syncSoloItemsWithPartner, unpairPartner } from '@/lib/partner';
+import { formatPhoneNumber, normalizePhoneNumber, parseInviteContact } from '@/lib/phone';
 import { useRouter } from 'next/navigation';
 
 
@@ -79,10 +80,12 @@ type Invitation = {
   id: string;
   senderUid: string;
   senderName: string;
-  recipientEmail: string; // Stored as lowercase
+  recipientEmail?: string | null; // Stored as lowercase
+  recipientPhone?: string | null; // Stored as E.164
+  recipientContact?: string | null; // Display string
   recipientUid: string | null;
   status: 'pending' | 'accepted' | 'declined';
-  participants: string[]; // Stored as lowercase
+  participants: string[]; // Lowercase emails and/or E.164 phones
 };
 
 type SignificantDate = {
@@ -128,7 +131,7 @@ export default function AccountPage() {
   const invitationForm = useForm<z.infer<typeof PartnerInvitationSchema>>({
     resolver: zodResolver(PartnerInvitationSchema),
     defaultValues: {
-      email: '',
+      contact: '',
     },
   });
 
@@ -136,6 +139,7 @@ export default function AccountPage() {
     resolver: zodResolver(ProfileSchema),
     defaultValues: {
       name: user?.name ?? '',
+      phoneNumber: formatPhoneNumber(user?.phoneNumber) || '',
     },
   });
 
@@ -149,7 +153,10 @@ export default function AccountPage() {
 
   useEffect(() => {
     if (user) {
-      profileForm.reset({ name: user.name ?? '' });
+      profileForm.reset({
+        name: user.name ?? '',
+        phoneNumber: formatPhoneNumber(user.phoneNumber) || '',
+      });
     }
   }, [user, profileForm]);
   
@@ -181,15 +188,17 @@ export default function AccountPage() {
     }
   }, [user?.uid, user?.partnerUid, user?.coupleId]);
 
-  // Comprehensive invitation listener
+  // Comprehensive invitation listener (supports both Email and Phone Number)
   useEffect(() => {
+    const userEmail = user?.email ? user.email.toLowerCase() : null;
+    const userPhone = normalizePhoneNumber(user?.phoneNumber);
+    const myIdentifiers = [userEmail, userPhone].filter((v): v is string => Boolean(v));
+
     // Only run if we have a user who is not yet paired
-    if (user?.uid && user.email && !user.partnerUid) {
-      const userEmail = user.email.toLowerCase();
-  
+    if (user?.uid && myIdentifiers.length > 0 && !user.partnerUid) {
       const invitationsQuery = query(
         collection(db, 'invitations'),
-        where('participants', 'array-contains', userEmail),
+        where('participants', 'array-contains-any', myIdentifiers),
         where('status', '==', 'pending')
       );
   
@@ -207,8 +216,15 @@ export default function AccountPage() {
 
             if (invitation.senderUid === user.uid && !sent) {
               sent = invitation;
-            } else if ((invitation.recipientEmail || '').toLowerCase() === userEmail && !received) {
-              received = invitation;
+            } else if (!received) {
+              const recEmail = invitation.recipientEmail?.toLowerCase();
+              const recPhone = normalizePhoneNumber(invitation.recipientPhone);
+              if (
+                (recEmail && userEmail && recEmail === userEmail) ||
+                (recPhone && userPhone && recPhone === userPhone)
+              ) {
+                received = invitation;
+              }
             }
           }
   
@@ -224,11 +240,10 @@ export default function AccountPage() {
   
       return () => unsubscribe();
     } else {
-      // Clear invitations if user is paired, logged out, or has no email
       setSentInvitation(null);
       setReceivedInvitation(null);
     }
-  }, [user?.uid, user?.email, user?.partnerUid, logAndToastError]);
+  }, [user?.uid, user?.email, user?.phoneNumber, user?.partnerUid, logAndToastError]);
 
 
   useEffect(() => {
@@ -258,7 +273,7 @@ export default function AccountPage() {
   }, [user?.coupleId, logAndToastError]);
 
   async function onInviteSubmit(values: z.infer<typeof PartnerInvitationSchema>) {
-    if (!user || !user.email) {
+    if (!user) {
       toast({ variant: 'destructive', title: 'You must be logged in.' });
       return;
     }
@@ -266,30 +281,46 @@ export default function AccountPage() {
       toast({ variant: 'destructive', title: 'You are already paired with a partner.' });
       return;
     }
-    
-    const senderEmail = user.email.toLowerCase();
-    const recipientEmail = values.email.toLowerCase();
 
-    if (recipientEmail === senderEmail) {
+    const parsed = parseInviteContact(values.contact);
+    if (!parsed) {
+      toast({ variant: 'destructive', title: 'Invalid Contact', description: 'Enter a valid email address or phone number.' });
+      return;
+    }
+
+    const senderEmail = user.email ? user.email.toLowerCase() : null;
+    const senderPhone = normalizePhoneNumber(user.phoneNumber);
+
+    if (
+      (parsed.type === 'email' && senderEmail && parsed.normalized === senderEmail) ||
+      (parsed.type === 'phone' && senderPhone && parsed.normalized === senderPhone)
+    ) {
       toast({ variant: 'destructive', title: 'You cannot invite yourself.' });
       return;
     }
+
+    const participants = Array.from(
+      new Set([senderEmail, senderPhone, parsed.normalized].filter((v): v is string => Boolean(v)))
+    );
+
     setIsInviteLoading(true);
     
     try {
       await addDoc(collection(db, 'invitations'), {
         senderUid: user.uid,
-        senderName: user.name,
-        recipientEmail: recipientEmail,
+        senderName: user.name || user.email || formatPhoneNumber(user.phoneNumber) || 'Your partner',
+        recipientEmail: parsed.type === 'email' ? parsed.normalized : null,
+        recipientPhone: parsed.type === 'phone' ? parsed.normalized : null,
+        recipientContact: parsed.display,
         recipientUid: null, 
         status: 'pending',
         createdAt: serverTimestamp(),
-        participants: [senderEmail, recipientEmail],
+        participants,
       });
       
       toast({
         title: 'Invitation Sent!',
-        description: `Your invitation has been sent to ${values.email}.`,
+        description: `Your invitation has been created for ${parsed.display}. You can also text or copy the invite link below.`,
       });
       invitationForm.reset();
     } catch (error) {
@@ -307,18 +338,25 @@ export default function AccountPage() {
     
     setIsProfileLoading(true);
     try {
+      const normalizedPhone = values.phoneNumber?.trim()
+        ? normalizePhoneNumber(values.phoneNumber)
+        : null;
+
       await updateProfile(auth.currentUser, { displayName: values.name });
       
       const userDocRef = doc(db, 'users', auth.currentUser.uid);
-      await updateDoc(userDocRef, { name: values.name });
+      await updateDoc(userDocRef, {
+        name: values.name,
+        phoneNumber: normalizedPhone,
+      });
       
       if (user) {
-          setUser({ ...user, name: values.name });
+          setUser({ ...user, name: values.name, phoneNumber: normalizedPhone });
       }
 
       toast({
         title: 'Profile Updated',
-        description: 'Your name has been successfully changed.',
+        description: 'Your profile details have been saved.',
       });
     } catch (error) {
        logAndToastError(error, 'onProfileSubmit', { title: 'Error updating profile' });
@@ -461,7 +499,7 @@ export default function AccountPage() {
   // REBUILT: Robust account deletion
   const handleDeleteAccount = async () => {
     const firebaseUser = auth.currentUser;
-    if (!firebaseUser || !user || !user.email) {
+    if (!firebaseUser || !user) {
       toast({ variant: 'destructive', title: 'Authentication Error' });
       return;
     }
@@ -478,12 +516,18 @@ export default function AccountPage() {
       }
   
       // 2. Find and delete all invitations involving the user
-      const userEmail = user.email.toLowerCase();
-      const invitationsQuery = query(collection(db, 'invitations'), where('participants', 'array-contains', userEmail));
-      const invitationsSnapshot = await getDocs(invitationsQuery);
-      invitationsSnapshot.forEach((invitationDoc) => {
-        batch.delete(invitationDoc.ref);
-      });
+      const myIdentifiers = [
+        user.email ? user.email.toLowerCase() : null,
+        normalizePhoneNumber(user.phoneNumber),
+      ].filter((v): v is string => Boolean(v));
+
+      if (myIdentifiers.length > 0) {
+        const invitationsQuery = query(collection(db, 'invitations'), where('participants', 'array-contains-any', myIdentifiers));
+        const invitationsSnapshot = await getDocs(invitationsQuery);
+        invitationsSnapshot.forEach((invitationDoc) => {
+          batch.delete(invitationDoc.ref);
+        });
+      }
   
       // 3. Delete the user's document
       const userDocRef = doc(db, 'users', firebaseUser.uid);
@@ -668,7 +712,29 @@ export default function AccountPage() {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const userInitial = (user?.name || user?.email || '?').charAt(0).toUpperCase();
+  const getInviteUrl = (invitationId: string) => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/signup?invite=${invitationId}`;
+  };
+
+  const handleCopyInviteLink = async (invitation: Invitation) => {
+    const url = getInviteUrl(invitation.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast({ title: 'Invite Link Copied!', description: 'Share this link with your partner so they can join and accept.' });
+    } catch {
+      toast({ title: 'Share this link', description: url });
+    }
+  };
+
+  const getSmsHref = (invitation: Invitation) => {
+    const url = getInviteUrl(invitation.id);
+    const body = `Join me on Schmoopie! Sign up and accept my partner invite here: ${url}`;
+    const phone = invitation.recipientPhone || '';
+    return `sms:${phone}?&body=${encodeURIComponent(body)}`;
+  };
+
+  const userInitial = (user?.name || user?.email || user?.phoneNumber || '?').charAt(0).toUpperCase();
 
   return (
     <main className="flex-1 p-4 md:p-8 space-y-8">
@@ -703,9 +769,16 @@ export default function AccountPage() {
                         </Avatar>
                         <div>
                         <p className="font-bold text-lg">{partner.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                            {partner.email}
-                        </p>
+                        {partner.email && (
+                          <p className="text-sm text-muted-foreground">
+                              {partner.email}
+                          </p>
+                        )}
+                        {partner.phoneNumber && (
+                          <p className="text-sm text-muted-foreground">
+                              {formatPhoneNumber(partner.phoneNumber)}
+                          </p>
+                        )}
                         </div>
                     </div>
                 ) : (
@@ -736,35 +809,51 @@ export default function AccountPage() {
               </Card>
             ) : sentInvitation ? (
               <Alert>
-                  <div className="flex justify-between items-start">
-                      <div>
-                          <AlertTitle>Invitation Pending</AlertTitle>
-                          <AlertDescription>
-                              An invitation has been sent to{' '}
-                              <span className="font-semibold">{sentInvitation.recipientEmail}</span>.
-                          </AlertDescription>
-                      </div>
-                      <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 -mr-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10">
-                                  <Trash2 className="h-4 w-4" />
-                              </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                              <AlertDialogHeader>
-                                  <AlertDialogTitle>Cancel Invitation?</AlertDialogTitle>
-                                  <AlertDialogDescription>
-                                      This will withdraw your invitation to {sentInvitation.recipientEmail}. They will not be notified.
-                                  </AlertDialogDescription>
-                              </AlertDialogHeader>
-                              <AlertDialogFooter>
-                                  <AlertDialogCancel>Keep It</AlertDialogCancel>
-                                  <AlertDialogAction onClick={handleCancelInvitation} disabled={isCancelling}>
-                                      {isCancelling ? <Loader2 className="animate-spin" /> : "Yes, Cancel"}
-                                  </AlertDialogAction>
-                              </AlertDialogFooter>
-                          </AlertDialogContent>
-                      </AlertDialog>
+                  <div className="space-y-3">
+                    <div className="flex justify-between items-start gap-2">
+                        <div>
+                            <AlertTitle>Invitation Pending</AlertTitle>
+                            <AlertDescription>
+                                An invitation has been sent to{' '}
+                                <span className="font-semibold">
+                                  {sentInvitation.recipientContact || sentInvitation.recipientEmail || formatPhoneNumber(sentInvitation.recipientPhone)}
+                                </span>.
+                            </AlertDescription>
+                        </div>
+                        <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8 -mt-1 -mr-2 text-destructive/70 hover:text-destructive hover:bg-destructive/10">
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                    <AlertDialogTitle>Cancel Invitation?</AlertDialogTitle>
+                                    <AlertDialogDescription>
+                                        This will withdraw your invitation to {sentInvitation.recipientContact || sentInvitation.recipientEmail || formatPhoneNumber(sentInvitation.recipientPhone)}. They will not be notified.
+                                    </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                    <AlertDialogCancel>Keep It</AlertDialogCancel>
+                                    <AlertDialogAction onClick={handleCancelInvitation} disabled={isCancelling}>
+                                        {isCancelling ? <Loader2 className="animate-spin" /> : "Yes, Cancel"}
+                                    </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                        </AlertDialog>
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button asChild size="sm" variant="outline">
+                        <a href={getSmsHref(sentInvitation)}>
+                          <MessageSquare className="h-4 w-4 mr-1.5" />
+                          Text Invite
+                        </a>
+                      </Button>
+                      <Button size="sm" variant="outline" onClick={() => handleCopyInviteLink(sentInvitation)}>
+                        <Copy className="h-4 w-4 mr-1.5" />
+                        Copy Invite Link
+                      </Button>
+                    </div>
                   </div>
               </Alert>
             ) : (
@@ -775,14 +864,14 @@ export default function AccountPage() {
                 >
                   <FormField
                     control={invitationForm.control}
-                    name="email"
+                    name="contact"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Schmoopie&apos;s Email</FormLabel>
+                        <FormLabel>Schmoopie&apos;s Email or Phone Number</FormLabel>
                         <FormControl>
                           <Input
-                            type="email"
-                            placeholder="partner@example.com"
+                            type="text"
+                            placeholder="partner@example.com or (414) 555-1234"
                             {...field}
                           />
                         </FormControl>
@@ -874,12 +963,34 @@ export default function AccountPage() {
                     </FormItem>
                   )}
                 />
+                <FormField
+                  control={profileForm.control}
+                  name="phoneNumber"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Phone Number (Optional)</FormLabel>
+                      <FormControl>
+                        <div className="relative">
+                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                          <Input
+                            type="tel"
+                            placeholder="(414) 555-1234"
+                            className="pl-10"
+                            {...field}
+                            value={field.value ?? ''}
+                          />
+                        </div>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
                 <FormItem>
                   <FormLabel>Email</FormLabel>
                   <FormControl>
                     <div className="relative">
                       <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input value={user?.email ?? 'Loading...'} readOnly className="pl-10" />
+                      <Input value={user?.email ?? 'Not set (Phone sign-in)'} readOnly className="pl-10" />
                     </div>
                   </FormControl>
                 </FormItem>

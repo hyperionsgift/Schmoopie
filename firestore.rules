@@ -16,6 +16,16 @@ service cloud.firestore {
       return request.auth.token.email != null ? request.auth.token.email.lower() : '';
     }
 
+    function userTokenPhone() {
+      return request.auth.token.phone_number != null ? request.auth.token.phone_number : '';
+    }
+
+    function userProfilePhone() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      let rawPhone = exists(userPath) ? get(userPath).data.get('phoneNumber', '') : '';
+      return rawPhone != null ? rawPhone : '';
+    }
+
     function isUserAdmin() {
       return isSignedIn() && userEmailLower() == "hyperions.gift@gmail.com";
     }
@@ -30,6 +40,20 @@ service cloud.firestore {
       return request.auth.uid in visibleToList;
     }
 
+    function isMatchingInvitationRecipient(invData) {
+      let recEmail = invData.get('recipientEmail', '');
+      let recPhone = invData.get('recipientPhone', '');
+      let emailMatches = recEmail != null && recEmail != ''
+        && userEmailLower() != ''
+        && recEmail.lower() == userEmailLower();
+      let phoneMatches = recPhone != null && recPhone != ''
+        && (
+          (userTokenPhone() != '' && recPhone == userTokenPhone())
+          || (userProfilePhone() != '' && recPhone == userProfilePhone())
+        );
+      return emailMatches || phoneMatches;
+    }
+
     function isPairingViaInvitation(targetUserId) {
       let changedKeys = request.resource.data.diff(resource.data).affectedKeys();
       let invId = request.resource.data.get('acceptedInvitationId', '');
@@ -41,7 +65,7 @@ service cloud.firestore {
         && invId != ''
         && inv.data.status == 'pending'
         && inv.data.senderUid == targetUserId
-        && inv.data.recipientEmail.lower() == userEmailLower();
+        && isMatchingInvitationRecipient(inv.data);
     }
 
     function isUnpairingPartner() {
@@ -79,8 +103,10 @@ service cloud.firestore {
       allow create: if isSignedIn() && request.auth.uid == request.resource.data.senderUid;
 
       allow read, update, delete: if isSignedIn() && (
-        userEmailLower() in resource.data.get('participants', [])
-        || request.auth.uid == resource.data.get('senderUid', '')
+        request.auth.uid == resource.data.get('senderUid', '')
+        || (userEmailLower() != '' && userEmailLower() in resource.data.get('participants', []))
+        || (userTokenPhone() != '' && userTokenPhone() in resource.data.get('participants', []))
+        || (userProfilePhone() != '' && userProfilePhone() in resource.data.get('participants', []))
       );
     }
 

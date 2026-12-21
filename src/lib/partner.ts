@@ -1,5 +1,6 @@
 import { db } from '@/lib/firebase';
 import type { User } from '@/context/user-context';
+import { normalizePhoneNumber } from '@/lib/phone';
 import {
   addDoc,
   collection,
@@ -65,7 +66,7 @@ export async function acceptPartnerInvitation(
   invitationId: string,
   currentUser: User
 ): Promise<{ success: boolean; message: string }> {
-  if (!currentUser.uid || !currentUser.email) {
+  if (!currentUser.uid) {
     return { success: false, message: 'You must be logged in to accept an invitation.' };
   }
 
@@ -73,7 +74,16 @@ export async function acceptPartnerInvitation(
     return { success: false, message: 'You are already paired with a partner.' };
   }
 
-  const userEmail = currentUser.email.toLowerCase();
+  const userEmail = currentUser.email ? currentUser.email.toLowerCase() : null;
+  const userPhone = normalizePhoneNumber(currentUser.phoneNumber);
+
+  if (!userEmail && !userPhone) {
+    return {
+      success: false,
+      message: 'Your account must have an email address or phone number to accept an invitation.',
+    };
+  }
+
   const invitationRef = doc(db, 'invitations', invitationId);
   const invitationSnap = await getDoc(invitationRef);
 
@@ -86,7 +96,13 @@ export async function acceptPartnerInvitation(
 
   const invitation = invitationSnap.data() as DocumentData;
 
-  if ((invitation.recipientEmail || '').toLowerCase() !== userEmail) {
+  const recEmail = typeof invitation.recipientEmail === 'string' ? invitation.recipientEmail.toLowerCase() : null;
+  const recPhone = normalizePhoneNumber(invitation.recipientPhone);
+
+  const emailMatches = Boolean(recEmail && userEmail && recEmail === userEmail);
+  const phoneMatches = Boolean(recPhone && userPhone && recPhone === userPhone);
+
+  if (!emailMatches && !phoneMatches) {
     return { success: false, message: 'You are not authorized to accept this invitation.' };
   }
 
@@ -134,7 +150,7 @@ export async function acceptPartnerInvitation(
     await addDoc(collection(db, 'notifications'), {
       recipientUid: senderUid,
       senderUid: currentUser.uid,
-      senderName: currentUser.name || currentUser.email,
+      senderName: currentUser.name || currentUser.email || currentUser.phoneNumber || 'Your partner',
       type: 'partner',
       message: 'accepted your Schmoopie invitation!',
       link: '/dashboard/account',

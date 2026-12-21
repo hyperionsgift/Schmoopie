@@ -1,5 +1,6 @@
 
 import { z } from "zod";
+import { normalizePhoneNumber, parseInviteContact } from "@/lib/phone";
 
 export const LoginSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address." }),
@@ -13,11 +14,22 @@ export const SignUpSchema = z.object({
 });
 
 export const PartnerInvitationSchema = z.object({
-  email: z.string().email({ message: "Please enter a valid partner's email address." }),
+  contact: z
+    .string()
+    .min(1, { message: "Please enter your partner's email or phone number." })
+    .refine((val) => parseInviteContact(val) !== null, {
+      message: "Enter a valid email address or phone number (e.g., 414-555-1234 or +14145551234).",
+    }),
 });
 
 export const ProfileSchema = z.object({
   name: z.string().min(2, { message: "Name must be at least 2 characters long." }),
+  phoneNumber: z
+    .string()
+    .optional()
+    .refine((val) => !val || val.trim() === "" || normalizePhoneNumber(val) !== null, {
+      message: "Enter a valid phone number (e.g., 414-555-1234 or +14145551234).",
+    }),
 });
 
 export const SignificantDateSchema = z.object({

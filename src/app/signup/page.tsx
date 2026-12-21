@@ -1,6 +1,10 @@
+'use client';
+
+import { Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import AuthForm from "@/components/auth/auth-form";
 import { BrandHero } from "@/components/shared/brand-hero";
-import { Wine } from "lucide-react";
+import { Heart, Wine } from "lucide-react";
 import Link from "next/link";
 import {
   Card,
@@ -9,6 +13,21 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+
+function InviteBanner() {
+  const searchParams = useSearchParams();
+  const hasInvite = Boolean(searchParams.get("invite"));
+  if (!hasInvite) return null;
+
+  return (
+    <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-primary">
+      <Heart className="h-4 w-4 shrink-0 fill-primary/20 mt-0.5" />
+      <span>
+        You&apos;ve been invited to Schmoopie! Sign up using the email or phone number your partner invited, then accept on your Account page.
+      </span>
+    </div>
+  );
+}
 
 export default function SignUpPage() {
   return (
@@ -31,6 +50,9 @@ export default function SignUpPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
+          <Suspense fallback={null}>
+            <InviteBanner />
+          </Suspense>
           <AuthForm mode="signup" />
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
