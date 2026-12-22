@@ -61,6 +61,7 @@ import {
   BarChart3,
   Bug,
   CheckCircle2,
+  DollarSign,
   Heart,
   HeartOff,
   KeyRound,
@@ -87,6 +88,11 @@ import {
   AdminAnalyticsTab,
   type AdminAnalyticsPayload,
 } from '@/components/admin/admin-analytics-tab';
+import {
+  AdminCostsTab,
+  type AdminCostsPayload,
+  type FixedOverheadItem,
+} from '@/components/admin/admin-costs-tab';
 
 const SUPER_ADMIN_EMAIL = 'hyperions.gift@gmail.com';
 
@@ -140,17 +146,22 @@ function AdminPanelContent() {
   const [signInProvider, setSignInProvider] = useState<string | null>(null);
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'users' | 'analytics' | 'errors' | 'policy'>(
+  const [activeTab, setActiveTab] = useState<'users' | 'analytics' | 'costs' | 'errors' | 'policy'>(
     searchParams.get('tab') === 'errors'
       ? 'errors'
       : searchParams.get('tab') === 'policy'
         ? 'policy'
         : searchParams.get('tab') === 'analytics'
           ? 'analytics'
-          : 'users'
+          : searchParams.get('tab') === 'costs'
+            ? 'costs'
+            : 'users'
   );
   const [analyticsData, setAnalyticsData] = useState<AdminAnalyticsPayload | null>(null);
   const [isLoadingAnalytics, setIsLoadingAnalytics] = useState(false);
+  const [costsData, setCostsData] = useState<AdminCostsPayload | null>(null);
+  const [isLoadingCosts, setIsLoadingCosts] = useState(false);
+  const [isSavingOverhead, setIsSavingOverhead] = useState(false);
   const [isPurgingVaults, setIsPurgingVaults] = useState(false);
   const [policySummary, setPolicySummary] = useState(
     `We updated Schmoopie's Privacy Policy and Terms of Service (effective ${CURRENT_LEGAL_EFFECTIVE_DATE}). Please review them on your next visit.`
@@ -291,13 +302,50 @@ function AdminPanelContent() {
     }
   }, [adminFetch, toast]);
 
+  const fetchCosts = useCallback(async () => {
+    setIsLoadingCosts(true);
+    try {
+      const data = await adminFetch('/api/admin/costs');
+      setCostsData(data as AdminCostsPayload);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could Not Load Costs',
+        description: err?.message || 'Admin request failed.',
+      });
+    } finally {
+      setIsLoadingCosts(false);
+    }
+  }, [adminFetch, toast]);
+
+  const handleSaveFixedOverhead = async (items: FixedOverheadItem[]) => {
+    setIsSavingOverhead(true);
+    try {
+      await adminFetch('/api/admin/costs', {
+        method: 'POST',
+        body: JSON.stringify({ fixedOverhead: items }),
+      });
+      toast({ title: 'Overhead Settings Saved' });
+      await fetchCosts();
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Save Failed',
+        description: err?.message || 'Could not save overhead items.',
+      });
+    } finally {
+      setIsSavingOverhead(false);
+    }
+  };
+
   useEffect(() => {
     if (isAuthorizedAdmin) {
       fetchUsers();
       fetchErrorLogs();
       fetchAnalytics();
+      fetchCosts();
     }
-  }, [isAuthorizedAdmin, fetchUsers, fetchErrorLogs, fetchAnalytics]);
+  }, [isAuthorizedAdmin, fetchUsers, fetchErrorLogs, fetchAnalytics, fetchCosts]);
 
   const handlePurgeExpiredVaults = async () => {
     setIsPurgingVaults(true);
@@ -735,13 +783,14 @@ function AdminPanelContent() {
                 fetchUsers();
                 fetchErrorLogs();
                 fetchAnalytics();
+                fetchCosts();
               }}
-              disabled={isLoadingUsers || isLoadingErrors || isLoadingAnalytics}
+              disabled={isLoadingUsers || isLoadingErrors || isLoadingAnalytics || isLoadingCosts}
             >
               <RefreshCw
                 className={cn(
                   'h-3.5 w-3.5 sm:mr-1.5',
-                  (isLoadingUsers || isLoadingErrors || isLoadingAnalytics) && 'animate-spin'
+                  (isLoadingUsers || isLoadingErrors || isLoadingAnalytics || isLoadingCosts) && 'animate-spin'
                 )}
               />
               <span className="hidden sm:inline">Refresh</span>
@@ -847,6 +896,19 @@ function AdminPanelContent() {
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('costs')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
+              activeTab === 'costs'
+                ? 'bg-primary/15 text-primary ring-1 ring-primary/30'
+                : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+            )}
+          >
+            <DollarSign className="h-4 w-4" />
+            Costs &amp; Usage
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('errors')}
             className={cn(
               'inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition',
@@ -885,6 +947,13 @@ function AdminPanelContent() {
             isPurgingVaults={isPurgingVaults}
             onPurgeExpiredVaults={handlePurgeExpiredVaults}
             onResolveReport={handleResolveReport}
+          />
+        ) : activeTab === 'costs' ? (
+          <AdminCostsTab
+            data={costsData}
+            isLoading={isLoadingCosts}
+            isSavingOverhead={isSavingOverhead}
+            onSaveFixedOverhead={handleSaveFixedOverhead}
           />
         ) : activeTab === 'policy' ? (
           <div className="space-y-5 max-w-3xl">
