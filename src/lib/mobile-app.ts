@@ -42,6 +42,17 @@ export function isNativeMobileApp(): boolean {
 }
 
 /**
+ * Returns a human-readable runtime label for the Settings "About" card.
+ */
+export function getAppPlatformLabel(): 'Android App' | 'iOS App' | 'Web App' {
+  if (typeof window === 'undefined') return 'Web App';
+  const win = window as NativeMobileWindow;
+  if (win.SchmoopieAndroid) return 'Android App';
+  if (win.SchmoopieIOS || win.webkit?.messageHandlers?.SchmoopieIOS) return 'iOS App';
+  return 'Web App';
+}
+
+/**
  * Triggers native mobile Google Sign-In handoff (Chrome Custom Tab on Android,
  * ASWebAuthenticationSession on iOS) if running inside a native mobile build.
  * Returns true if the native bridge handled the sign-in request.

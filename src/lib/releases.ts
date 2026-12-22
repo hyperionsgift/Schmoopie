@@ -1,3 +1,4 @@
+export const APP_VERSION = '1.2.4';
 export const CURRENT_LEGAL_VERSION = '2026-12-22';
 export const CURRENT_LEGAL_EFFECTIVE_DATE = 'December 22, 2026';
 

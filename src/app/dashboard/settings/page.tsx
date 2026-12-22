@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
 import {
   Card,
   CardContent,
@@ -41,6 +42,7 @@ import {
   CloudDownload,
   ExternalLink,
   FileJson,
+  Info,
   ShieldAlert,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -68,6 +70,10 @@ import {
 import { normalizePhoneNumber } from '@/lib/phone';
 import { ConnectedSignInCard } from '@/components/account/connected-sign-in-card';
 import { NotificationsSettingsCard } from '@/components/account/notifications-card';
+import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
+import { Badge } from '@/components/ui/badge';
+import { APP_VERSION, CURRENT_LEGAL_EFFECTIVE_DATE, CURRENT_LEGAL_VERSION } from '@/lib/releases';
+import { getAppPlatformLabel } from '@/lib/mobile-app';
 
 export default function SettingsPage() {
   const { user } = useUser();
@@ -87,6 +93,11 @@ export default function SettingsPage() {
   const [driveBackups, setDriveBackups] = useState<DriveBackupFile[]>([]);
   const [selectedDriveBackup, setSelectedDriveBackup] = useState<DriveBackupFile | null>(null);
   const [isDriveRestoreConfirmOpen, setIsDriveRestoreConfirmOpen] = useState(false);
+  const [platformLabel, setPlatformLabel] = useState<'Android App' | 'iOS App' | 'Web App'>('Web App');
+
+  useEffect(() => {
+    setPlatformLabel(getAppPlatformLabel());
+  }, []);
 
   const importFileRef = useRef<HTMLInputElement>(null);
 
@@ -481,6 +492,93 @@ export default function SettingsPage() {
                   Import from File
                 </Button>
               </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="schmoopie-glass rounded-2xl">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 font-headline text-xl">
+              <Info className="h-5 w-5 text-primary" />
+              About Schmoopie
+            </CardTitle>
+            <CardDescription>
+              App version, legal policies, and publisher details.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 p-4">
+              <div className="flex items-center gap-3 min-w-0">
+                <SchmoopieLogo className="h-11 w-11 shrink-0 shadow-sm" />
+                <div className="min-w-0">
+                  <p className="font-headline text-base font-bold leading-tight">Schmoopie</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    A Place for Couples (and Couples to Be)
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="rounded-full px-3 py-0.5 font-mono text-xs">
+                  v{APP_VERSION}
+                </Badge>
+                <Badge variant="outline" className="rounded-full px-3 py-0.5 text-xs">
+                  {platformLabel}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
+              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">Version</span>
+                <span className="font-mono font-semibold">v{APP_VERSION}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">Terms &amp; Privacy</span>
+                <span className="font-medium" title={`Effective ${CURRENT_LEGAL_EFFECTIVE_DATE}`}>
+                  {CURRENT_LEGAL_VERSION}
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">Operated by</span>
+                <a
+                  href="https://arxgroup.co"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-primary hover:underline inline-flex items-center gap-1"
+                >
+                  The Arx Group LLC
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                <span className="text-muted-foreground">Support</span>
+                <a
+                  href="mailto:info@arxgroup.co"
+                  className="font-medium text-primary hover:underline"
+                >
+                  info@arxgroup.co
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs text-muted-foreground">
+              <Link href="/privacy" className="hover:text-primary inline-flex items-center gap-1">
+                Privacy Policy
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+              <span>·</span>
+              <Link href="/terms" className="hover:text-primary inline-flex items-center gap-1">
+                Terms of Service
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+              <span>·</span>
+              <Link href="/support" className="hover:text-primary">
+                Support Center
+              </Link>
+              <span>·</span>
+              <Link href="/delete-account" className="hover:text-primary">
+                Account Deletion Guide
+              </Link>
             </div>
           </CardContent>
         </Card>
