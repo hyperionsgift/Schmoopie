@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -24,8 +27,26 @@ android {
     )
   }
 
+  signingConfigs {
+    create("release") {
+      val propsFile = file("${System.getProperty("user.home")}/.gemini/antigravity/scratch/.arx-secrets/schmoopie-keystore.properties")
+      if (propsFile.exists()) {
+        val props = Properties()
+        FileInputStream(propsFile).use { props.load(it) }
+        storeFile = file(props.getProperty("storeFile"))
+        storePassword = props.getProperty("storePassword")
+        keyAlias = props.getProperty("keyAlias")
+        keyPassword = props.getProperty("keyPassword")
+      }
+    }
+  }
+
   buildTypes {
     release {
+      val releaseSigning = signingConfigs.getByName("release")
+      if (releaseSigning.storeFile != null) {
+        signingConfig = releaseSigning
+      }
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
@@ -67,6 +88,7 @@ dependencies {
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
   implementation("androidx.browser:browser:1.8.0")
+  implementation("androidx.fragment:fragment-ktx:1.8.6")
   implementation(platform("com.google.firebase:firebase-bom:33.12.0"))
   implementation("com.google.firebase:firebase-messaging")
 
