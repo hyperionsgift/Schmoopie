@@ -42,6 +42,7 @@ import { logError } from "@/lib/error-logger";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import { detectInAppBrowser } from "@/lib/account-linking";
 import { CURRENT_LEGAL_VERSION } from "@/lib/releases";
+import { startNativeGoogleSignIn } from "@/lib/mobile-app";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -470,19 +471,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
   }
 
   async function handleGoogleSignIn() {
-    // Inside the Schmoopie Android app, hand off Google OAuth to a real Chrome Custom Tab
-    // so Google never blocks the embedded WebView with `disallowed_useragent`.
-    const androidBridge =
-      typeof window !== 'undefined'
-        ? (window as unknown as { SchmoopieAndroid?: { startGoogleSignIn?: () => void } }).SchmoopieAndroid
-        : undefined;
-    if (androidBridge?.startGoogleSignIn) {
+    // Inside the Schmoopie Android/iOS native apps, hand off Google OAuth to a real
+    // Chrome Custom Tab (Android) or ASWebAuthenticationSession (iOS) so Google never
+    // blocks the embedded WebView with `disallowed_useragent`.
+    if (startNativeGoogleSignIn()) {
       setIsGoogleLoading(true);
-      try {
-        androidBridge.startGoogleSignIn();
-      } finally {
-        setTimeout(() => setIsGoogleLoading(false), 1500);
-      }
+      setTimeout(() => setIsGoogleLoading(false), 1500);
       return;
     }
 

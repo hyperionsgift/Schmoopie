@@ -14,6 +14,7 @@
       ".next",
       ".agents",
       "android",
+      "ios",
       "*.apk",
       ".env",
       ".env.*",

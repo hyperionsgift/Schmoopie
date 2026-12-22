@@ -78,6 +78,7 @@ import { SharedLinkCard, type SharedLinkData } from '@/components/dashboard/shar
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
 import { sendPartnerPushNotification } from '@/lib/notifications';
+import { consumeNativeSharedPhotos } from '@/lib/mobile-app';
 import { cn } from '@/lib/utils';
 
 const POST_TAGS = [
@@ -1057,35 +1058,27 @@ export default function DashboardHomeFeedPage() {
       attachLinkFromUrl(targetUrl, shareTitle || null);
     }
 
-    // Consume any photos handed over via SchmoopieAndroid JS bridge
+    // Consume any photos handed over via native Android or iOS JS bridge
     try {
-      const androidBridge = (
-        window as unknown as {
-          SchmoopieAndroid?: { consumePendingSharedPhotos?: () => string };
-        }
-      ).SchmoopieAndroid;
-      if (androidBridge && typeof androidBridge.consumePendingSharedPhotos === 'function') {
-        const rawJson = androidBridge.consumePendingSharedPhotos();
-        const dataUris = JSON.parse(rawJson || '[]') as string[];
-        if (Array.isArray(dataUris) && dataUris.length > 0) {
-          Promise.all(
-            dataUris.slice(0, 6).map(async (dataUri, idx) => {
-              const resp = await fetch(dataUri);
-              const blob = await resp.blob();
-              return {
-                file: new File([blob], `shared-photo-${Date.now()}-${idx}.jpg`, {
-                  type: blob.type || 'image/jpeg',
-                }),
-                preview: dataUri,
-              };
-            })
-          )
-            .then((items) => {
-              setPhotoFiles((prev) => [...prev, ...items.map((i) => i.file)].slice(0, 6));
-              setPhotoPreviews((prev) => [...prev, ...items.map((i) => i.preview)].slice(0, 6));
-            })
-            .catch(() => {});
-        }
+      const dataUris = consumeNativeSharedPhotos();
+      if (dataUris.length > 0) {
+        Promise.all(
+          dataUris.slice(0, 6).map(async (dataUri, idx) => {
+            const resp = await fetch(dataUri);
+            const blob = await resp.blob();
+            return {
+              file: new File([blob], `shared-photo-${Date.now()}-${idx}.jpg`, {
+                type: blob.type || 'image/jpeg',
+              }),
+              preview: dataUri,
+            };
+          })
+        )
+          .then((items) => {
+            setPhotoFiles((prev) => [...prev, ...items.map((i) => i.file)].slice(0, 6));
+            setPhotoPreviews((prev) => [...prev, ...items.map((i) => i.preview)].slice(0, 6));
+          })
+          .catch(() => {});
       }
     } catch {
       // ignore bridge errors

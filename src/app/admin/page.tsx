@@ -12,6 +12,7 @@ import {
 } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { formatPhoneNumber } from '@/lib/phone';
+import { startNativeGoogleSignIn } from '@/lib/mobile-app';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { useToast } from '@/hooks/use-toast';
@@ -381,14 +382,8 @@ function AdminPanelContent() {
   const handleAdminGoogleSignIn = async () => {
     setIsGoogleSigningIn(true);
     try {
-      // On the native Android APK, use the Chrome Custom Tab handoff instead of signInWithPopup
-      const androidBridge =
-        typeof window !== 'undefined'
-          ? (window as unknown as { SchmoopieAndroid?: { startGoogleSignIn?: () => void } })
-              .SchmoopieAndroid
-          : undefined;
-      if (androidBridge && typeof androidBridge.startGoogleSignIn === 'function') {
-        androidBridge.startGoogleSignIn();
+      // On native Android/iOS mobile apps, use the system browser handoff instead of signInWithPopup
+      if (startNativeGoogleSignIn()) {
         return;
       }
 
