@@ -1,4 +1,4 @@
-import { Film, GlassWater, Heart, ListTodo, Sparkles, Utensils, Wine } from 'lucide-react';
+import { CalendarDays, Camera, Gamepad2, Heart, Lock, Sparkles, Utensils, Wine } from 'lucide-react';
 
 interface BrandHeroProps {
   compact?: boolean;
@@ -28,7 +28,7 @@ export function BrandHero({ compact = false }: BrandHeroProps) {
           </div>
         </div>
         <p className="relative z-10 mt-3 text-xs font-medium uppercase tracking-[0.2em] text-white/80">
-          Every Sip &middot; Every Bite &middot; Together
+          Every Sip &middot; Every Bite &middot; Every Moment
         </p>
       </div>
     );
@@ -47,34 +47,42 @@ export function BrandHero({ compact = false }: BrandHeroProps) {
 
       <div className="relative z-10 space-y-6">
         <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium tracking-wide text-white/90 backdrop-blur-sm">
-          <Sparkles className="h-3.5 w-3.5 text-amber-200" />
-          Private Couples&apos; Journal
+          <Heart className="h-3.5 w-3.5 fill-rose-300 text-rose-200" />
+          A Place for Couples (and Couples to Be)
         </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-white/12 p-4 backdrop-blur-sm ring-1 ring-white/15">
-            <Wine className="h-6 w-6 text-amber-200 mb-2" />
-            <p className="font-headline text-base font-bold">Wine Cellar</p>
-            <p className="text-xs text-white/75 mt-0.5">Scan labels &amp; rate side-by-side</p>
-          </div>
-          <div className="rounded-xl bg-white/12 p-4 backdrop-blur-sm ring-1 ring-white/15">
-            <GlassWater className="h-6 w-6 text-sky-200 mb-2" />
-            <p className="font-headline text-base font-bold">Cocktails</p>
-            <p className="text-xs text-white/75 mt-0.5">Scan bar menus &amp; log favorites</p>
-          </div>
-          <div className="rounded-xl bg-white/12 p-4 backdrop-blur-sm ring-1 ring-white/15">
-            <Utensils className="h-6 w-6 text-rose-200 mb-2" />
-            <p className="font-headline text-base font-bold">Restaurants</p>
-            <p className="text-xs text-white/75 mt-0.5">Track venues &amp; standout dishes</p>
+            <Camera className="h-6 w-6 text-rose-200 mb-2" />
+            <p className="font-headline text-base font-bold">Moments &amp; Albums</p>
+            <p className="text-xs text-white/75 mt-0.5">Private feed, photo albums &amp; milestones</p>
           </div>
           <div className="rounded-xl bg-white/12 p-4 backdrop-blur-sm ring-1 ring-white/15">
             <div className="flex items-center gap-2 mb-2">
-              <Film className="h-5 w-5 text-emerald-200" />
-              <ListTodo className="h-5 w-5 text-amber-200" />
+              <Wine className="h-5 w-5 text-amber-200" />
+              <Utensils className="h-5 w-5 text-sky-200" />
             </div>
-            <p className="font-headline text-base font-bold">Lists &amp; Dates</p>
-            <p className="text-xs text-white/75 mt-0.5">Watchlist, to-dos &amp; anniversaries</p>
+            <p className="font-headline text-base font-bold">Sips &amp; Bites</p>
+            <p className="text-xs text-white/75 mt-0.5">Scan wine labels, bar menus &amp; spots</p>
           </div>
+          <div className="rounded-xl bg-white/12 p-4 backdrop-blur-sm ring-1 ring-white/15">
+            <div className="flex items-center gap-2 mb-2">
+              <CalendarDays className="h-5 w-5 text-emerald-200" />
+              <Gamepad2 className="h-5 w-5 text-amber-200" />
+            </div>
+            <p className="font-headline text-base font-bold">Dates &amp; Games</p>
+            <p className="text-xs text-white/75 mt-0.5">Shared calendar, movies &amp; scoreboards</p>
+          </div>
+          <div className="rounded-xl bg-white/16 p-4 backdrop-blur-sm ring-1 ring-amber-200/35">
+            <Sparkles className="h-6 w-6 text-amber-200 mb-2" />
+            <p className="font-headline text-base font-bold">Find My Schmoopie</p>
+            <p className="text-xs text-white/80 mt-0.5">Solo? Opt in to match by real taste</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 rounded-xl bg-black/15 px-3.5 py-2 text-[11px] text-white/80 ring-1 ring-white/10">
+          <Lock className="h-3.5 w-3.5 shrink-0 text-amber-200" />
+          <span>Private by default · Pairing hides all discovery features</span>
         </div>
       </div>
     </div>

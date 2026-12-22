@@ -30,17 +30,19 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL('https://schmoopie.app'),
   title: {
-    default: 'Schmoopie: Shared Moments — Private Journal & App for Couples',
+    default: 'Schmoopie — A Place for Couples (and Couples to Be)',
     template: '%s | Schmoopie',
   },
   description:
-    'Your private couples space to share daily moments, photo albums, date-night calendars, wine & dining journals, game night scoreboards, and private chat.',
+    'A private home for couples—share moments, photo albums, date-night calendars, wines, dining, and game nights. Flying solo? Log your favorite spots and opt into Find My Schmoopie to match by real taste.',
   keywords: [
     'couples app',
     'shared journal for couples',
     'private couples feed',
     'couple photo albums',
     'date night calendar',
+    'find my schmoopie',
+    'taste-based matching',
     'wine journal',
     'restaurant log',
     'gin rummy scoreboard',
@@ -50,16 +52,16 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'en_US',
     url: 'https://schmoopie.app',
-    siteName: 'Schmoopie: Shared Moments',
-    title: 'Schmoopie: Shared Moments — Private App for Couples',
+    siteName: 'Schmoopie',
+    title: 'Schmoopie — A Place for Couples (and Couples to Be)',
     description:
-      'Capture shared moments, photo albums, date-night plans, wines, restaurants, movie nights, and game night standings in one private space for two.',
+      'A private home for couples—share moments, photo albums, date-night calendars, wines, dining, and game nights. Flying solo? Log your favorite spots and opt into Find My Schmoopie to match by real taste.',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Schmoopie: Shared Moments',
+    title: 'Schmoopie — A Place for Couples (and Couples to Be)',
     description:
-      'Your private couples space for shared moments, photo albums, calendars, wine & dining logs, and game nights.',
+      'A private home for couples—share moments, photo albums, date-night calendars, wines, dining, and game nights. Flying solo? Opt into Find My Schmoopie to match by real taste.',
   },
   appleWebApp: {
     capable: true,
@@ -79,7 +81,7 @@ const jsonLd = {
   applicationCategory: 'LifestyleApplication',
   operatingSystem: 'Web, Android, iOS',
   description:
-    'A private couples app for shared moments, photo albums, date-night calendars, wine and dining logs, movie nights, game scoreboards, and private chat.',
+    'A private home for couples—share moments, photo albums, date-night calendars, wines, dining, and game nights. Flying solo? Log your favorite spots and opt into Find My Schmoopie to match by real taste.',
   publisher: {
     '@type': 'Organization',
     name: 'The Arx Group LLC',
