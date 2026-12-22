@@ -8,6 +8,7 @@ import {
   Film,
   ListTodo,
   Settings,
+  User,
   Home,
   MessageCircleHeart,
   Gamepad2,
@@ -145,8 +146,20 @@ export function AppSidebar() {
                 : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
             )}
           >
-            <Settings className="h-4 w-4" />
-            Account &amp; Theme
+            <User className={cn('h-4 w-4', pathname.startsWith('/dashboard/account') && 'text-primary')} />
+            Profile
+          </Link>
+          <Link
+            href="/dashboard/settings"
+            className={cn(
+              'flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all',
+              pathname.startsWith('/dashboard/settings')
+                ? 'bg-primary/15 text-primary font-semibold ring-1 ring-primary/25'
+                : 'text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
+            )}
+          >
+            <Settings className={cn('h-4 w-4', pathname.startsWith('/dashboard/settings') && 'text-primary')} />
+            Settings
           </Link>
           {isAdmin && (
             <Link

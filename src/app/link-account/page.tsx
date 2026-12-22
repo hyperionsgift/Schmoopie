@@ -247,7 +247,7 @@ function LinkAccountContent() {
           {state === 'error' && (
             <div className="flex flex-col gap-2">
               <Button asChild className="w-full rounded-full">
-                <Link href="/dashboard/account">Go to Account Settings</Link>
+                <Link href="/dashboard/settings">Go to Settings</Link>
               </Button>
               <Button asChild variant="outline" className="w-full rounded-full">
                 <Link href="/login">Back to Log In</Link>

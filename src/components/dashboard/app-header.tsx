@@ -197,8 +197,19 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
                   pathname.startsWith('/dashboard/account') && 'bg-primary/15 text-primary font-semibold'
                 )}
               >
+                <UserIcon className="h-4 w-4" />
+                Profile
+              </Link>
+              <Link
+                href="/dashboard/settings"
+                onClick={() => setIsSheetOpen(false)}
+                className={cn(
+                  'flex items-center gap-3 rounded-xl px-3 py-2.5 text-muted-foreground transition-all hover:text-primary',
+                  pathname.startsWith('/dashboard/settings') && 'bg-primary/15 text-primary font-semibold'
+                )}
+              >
                 <Settings className="h-4 w-4" />
-                Account &amp; Theme
+                Settings
               </Link>
               {isAdmin && (
                 <Link
@@ -269,7 +280,13 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
             <DropdownMenuItem asChild>
               <Link href="/dashboard/account">
                 <UserIcon className="mr-2 h-4 w-4" />
-                <span>Profile &amp; Theme</span>
+                <span>Profile</span>
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/dashboard/settings">
+                <Settings className="mr-2 h-4 w-4" />
+                <span>Settings</span>
               </Link>
             </DropdownMenuItem>
             <DropdownMenuSeparator />

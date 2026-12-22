@@ -25,16 +25,22 @@ export function LiveNotificationWatcher() {
   const { toast } = useToast();
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
+  const notificationsDisabled = user?.preferences?.enableNotifications === false;
+  const notificationsDisabledRef = useRef(notificationsDisabled);
   const seenIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
 
+  useEffect(() => {
+    notificationsDisabledRef.current = notificationsDisabled;
+  }, [notificationsDisabled]);
+
   // Automatically sync/refresh FCM token on any browser or native mobile app where permission is granted
   useEffect(() => {
     if (!user?.uid) return;
-    if (getBrowserNotificationPermission() === 'granted') {
+    if (!notificationsDisabled && getBrowserNotificationPermission() === 'granted') {
       syncBrowserPushToken(user.uid).catch(() => {});
     }
 
@@ -51,7 +57,7 @@ export function LiveNotificationWatcher() {
     return () => {
       window.removeEventListener('schmoopie:native-push-token', onNativePushToken as EventListener);
     };
-  }, [user?.uid]);
+  }, [user?.uid, notificationsDisabled]);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -78,6 +84,7 @@ export function LiveNotificationWatcher() {
 
             const data = change.doc.data() as Record<string, any>;
             if (data.isRead === true || data.read === true) return;
+            if (notificationsDisabledRef.current) return;
 
             const senderName = typeof data.senderName === 'string' ? data.senderName.trim() : '';
             const rawMsg = String(data.message || 'You have a new update!');
@@ -126,6 +133,7 @@ export function LiveNotificationWatcher() {
 
               const data = change.doc.data() as Record<string, any>;
               if (data.senderUid === user.uid) return;
+              if (notificationsDisabledRef.current) return;
 
               const isHidden = typeof document !== 'undefined' && document.hidden;
               const onMessagesPage = pathnameRef.current.startsWith('/dashboard/messages');

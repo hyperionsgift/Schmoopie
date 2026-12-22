@@ -26,18 +26,40 @@ export function getBrowserNotificationPermission(): BrowserNotifPermission {
 }
 
 /**
- * Persists a verified FCM device token (from Web, Android, or iOS) to Firestore.
+ * Persists the user's explicit notifications on/off preference in Firestore.
  */
-export async function saveFcmDeviceToken(uid: string, fcmToken: string | null): Promise<void> {
+export async function setNotificationsPreference(uid: string, enabled: boolean): Promise<void> {
   if (!uid) return;
   await setDoc(
     doc(db, 'users', uid),
     {
-      preferences: { enableNotifications: true },
-      ...(fcmToken && fcmToken.length > 10 ? { fcmTokens: arrayUnion(fcmToken) } : {}),
+      preferences: { enableNotifications: enabled },
     },
     { merge: true }
-  ).catch(() => {});
+  );
+}
+
+/**
+ * Persists a verified FCM device token (from Web, Android, or iOS) to Firestore.
+ * Only sets `preferences.enableNotifications: true` when `markEnabled` is true
+ * (i.e. explicit user opt-in), so background token refreshes never override an
+ * explicit user opt-out.
+ */
+export async function saveFcmDeviceToken(
+  uid: string,
+  fcmToken: string | null,
+  markEnabled = false
+): Promise<void> {
+  if (!uid) return;
+  const payload: Record<string, any> = {};
+  if (markEnabled) {
+    payload.preferences = { enableNotifications: true };
+  }
+  if (fcmToken && fcmToken.length > 10) {
+    payload.fcmTokens = arrayUnion(fcmToken);
+  }
+  if (Object.keys(payload).length === 0) return;
+  await setDoc(doc(db, 'users', uid), payload, { merge: true }).catch(() => {});
 }
 
 async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -146,7 +168,7 @@ export async function enableBrowserNotifications(uid: string): Promise<{
         window.removeEventListener('schmoopie:native-push-token', onNativeEvent as EventListener);
         clearTimeout(timeoutId);
         if (perm === 'granted') {
-          await saveFcmDeviceToken(uid, token);
+          await saveFcmDeviceToken(uid, token, true);
         }
         resolve({ permission: perm, fcmToken: token, error: err });
       };
@@ -194,6 +216,7 @@ export async function enableBrowserNotifications(uid: string): Promise<{
   }
 
   const synced = await syncBrowserPushToken(uid);
+  await setNotificationsPreference(uid, true).catch(() => {});
   return { permission: 'granted', fcmToken: synced.fcmToken, error: synced.error };
 }
 
@@ -309,7 +332,7 @@ export async function sendTestSelfPushNotification(): Promise<{
         testSelf: true,
         title: 'Schmoopie Push Active 💜',
         body: 'Background push notifications are connected and working!',
-        href: '/dashboard/account',
+        href: '/dashboard/settings',
       }),
     });
     const data = await res.json().catch(() => ({}));

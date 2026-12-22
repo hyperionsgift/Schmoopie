@@ -40,6 +40,11 @@ export async function POST(request: Request) {
 
     const targetSnap = await adminDb.collection('users').doc(targetUid).get();
     const targetData = targetSnap.data();
+
+    if (!testSelf && targetData?.preferences?.enableNotifications === false) {
+      return NextResponse.json({ sent: 0, failed: 0, reason: 'disabled_by_user' });
+    }
+
     const rawTokens = Array.isArray(targetData?.fcmTokens)
       ? Array.from(
           new Set(

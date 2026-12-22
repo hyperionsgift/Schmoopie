@@ -23,6 +23,10 @@ export interface User {
     emailVerified: boolean;
     authProviders: string[];
     needsEmailVerification: boolean;
+    preferences?: {
+        enableNotifications?: boolean;
+        theme?: SchmoopieTheme;
+    };
 }
 
 interface UserContextType {
@@ -126,6 +130,10 @@ export function UserProvider({ children }: { children: ReactNode }) {
                                 emailVerified,
                                 authProviders,
                                 needsEmailVerification,
+                                preferences: {
+                                    enableNotifications: userData.preferences?.enableNotifications,
+                                    theme: cloudTheme,
+                                },
                                 // Wait for server confirmation on pairing/unpairing writes so partner/dates listeners don't race Firestore rules.
                                 coupleId: isPendingWrite && prev ? prev.coupleId : (userData.coupleId || null),
                                 partnerUid: isPendingWrite && prev ? prev.partnerUid : (userData.partnerUid || null),

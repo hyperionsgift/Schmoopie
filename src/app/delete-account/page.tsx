@@ -46,13 +46,13 @@ export default function DeleteAccountPage() {
           <CardContent className="space-y-3 text-sm text-foreground/90">
             <ol className="list-decimal pl-5 space-y-2">
               <li>Sign in to Schmoopie on the web, Android, or iOS app.</li>
-              <li>Open <strong>Account Settings</strong> (recommended: download a JSON or Google Drive backup first if you want a personal copy).</li>
+              <li>Open <strong>Settings</strong> (recommended: download a JSON or Google Drive backup first if you want a personal copy).</li>
               <li>Scroll to the <strong>Danger Zone</strong> at the bottom and tap <strong>Delete Account</strong>.</li>
               <li>Confirm deletion—your Firebase Authentication credentials, profile document, and personal notifications are permanently deleted immediately.</li>
             </ol>
             <div className="pt-2">
               <Button asChild className="rounded-full">
-                <Link href="/dashboard/account">Open Account Settings</Link>
+                <Link href="/dashboard/settings">Open Settings</Link>
               </Button>
             </div>
           </CardContent>
