@@ -74,6 +74,7 @@ import { TasteDnaCard, type TasteDnaSummary } from '@/components/dashboard/taste
 import { CheckInDialog } from '@/components/checkins/check-in-dialog';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
 import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
+import { GifPickerDialog, type SelectedGif } from '@/components/shared/gif-picker-dialog';
 import { SharedLinkCard, type SharedLinkData } from '@/components/dashboard/shared-link-card';
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
@@ -107,6 +108,7 @@ interface FeedPost {
   authorPhotoUrl?: string | null;
   caption: string;
   photoUrls: string[];
+  gifUrl?: string | null;
   sharedLink?: SharedLinkData | null;
   tag?: string | null;
   location?: string | null;
@@ -375,6 +377,16 @@ function getRemembranceBadge(createdAtMs: number, now: Date): string | null {
   return null;
 }
 
+function isAnimatedGifUrl(url: string): boolean {
+  const lower = url.toLowerCase();
+  return (
+    /\.gif(\?|$|#)/.test(lower) ||
+    lower.includes('giphy.com/media/') ||
+    lower.includes('static.klipy.com/') ||
+    lower.includes('tenor.com/')
+  );
+}
+
 export default function DashboardHomeFeedPage() {
   const { user, isLoading: isUserLoading } = useUser();
   const { toast } = useToast();
@@ -397,6 +409,7 @@ export default function DashboardHomeFeedPage() {
   const [isEventDialogOpen, setIsEventDialogOpen] = useState(false);
   const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
 
   // Solo Date Mode inline suggestion (strictly disabled & cleared when paired)
   const [feedMatch, setFeedMatch] = useState<FeedMatchSuggestion | null>(null);
@@ -410,6 +423,7 @@ export default function DashboardHomeFeedPage() {
   const [includePostInDating, setIncludePostInDating] = useState(false);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [selectedGif, setSelectedGif] = useState<SelectedGif | null>(null);
   const [sharedLink, setSharedLink] = useState<SharedLinkData | null>(null);
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkDraft, setLinkDraft] = useState('');
@@ -983,6 +997,23 @@ export default function DashboardHomeFeedPage() {
     setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const handleComposerPaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pastedFiles = Array.from(e.clipboardData?.files || []).filter((f) =>
+      f.type.startsWith('image/')
+    );
+    if (pastedFiles.length === 0) return;
+    e.preventDefault();
+    const available = pastedFiles.slice(0, Math.max(0, 6 - photoFiles.length));
+    if (available.length === 0) return;
+    setPhotoFiles((prev) => [...prev, ...available]);
+    available.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => setPhotoPreviews((prev) => [...prev, reader.result as string]);
+      reader.readAsDataURL(file);
+    });
+    setShowComposerExtras(true);
+  };
+
   const attachLinkFromUrl = async (rawUrl: string, fallbackTitle?: string | null) => {
     const cleaned = rawUrl.trim();
     if (!cleaned) return;
@@ -1097,8 +1128,8 @@ export default function DashboardHomeFeedPage() {
     e.preventDefault();
     if (!user?.uid || isPostingRef.current) return;
     const trimmedCaption = caption.trim();
-    if (!trimmedCaption && photoFiles.length === 0 && !sharedLink) {
-      toast({ variant: 'destructive', title: 'Write something, attach a link, or add a photo first.' });
+    if (!trimmedCaption && photoFiles.length === 0 && !sharedLink && !selectedGif) {
+      toast({ variant: 'destructive', title: 'Write something, pick a GIF, attach a link, or add a photo first.' });
       return;
     }
 
@@ -1135,6 +1166,7 @@ export default function DashboardHomeFeedPage() {
         authorPhotoUrl: user.profilePictureUrl || null,
         caption: trimmedCaption,
         photoUrls: uploadedUrls,
+        gifUrl: selectedGif?.url || null,
         sharedLink: cleanSharedLink,
         tag: selectedTag || null,
         location: location.trim() || null,
@@ -1169,9 +1201,11 @@ export default function DashboardHomeFeedPage() {
         const senderLabel = user.name || 'Your Schmoopie';
         const notifBody = trimmedCaption
           ? `posted a moment: "${trimmedCaption.slice(0, 90)}"`
-          : sharedLink
-            ? `shared a ${sharedLink.kind === 'video' ? 'video' : 'link'}: "${sharedLink.title.slice(0, 80)}"`
-            : `shared ${uploadedUrls.length} ${uploadedUrls.length === 1 ? 'photo' : 'photos'} on Moments Feed`;
+          : selectedGif
+            ? 'shared a GIF on Moments Feed'
+            : sharedLink
+              ? `shared a ${sharedLink.kind === 'video' ? 'video' : 'link'}: "${sharedLink.title.slice(0, 80)}"`
+              : `shared ${uploadedUrls.length} ${uploadedUrls.length === 1 ? 'photo' : 'photos'} on Moments Feed`;
         await addDoc(collection(db, 'notifications'), {
           recipientUid: user.partnerUid,
           senderUid: user.uid,
@@ -1186,14 +1220,20 @@ export default function DashboardHomeFeedPage() {
           title: `${senderLabel} shared a moment`,
           body: trimmedCaption
             ? trimmedCaption.slice(0, 120)
-            : sharedLink
-              ? sharedLink.title.slice(0, 120)
-              : notifBody,
+            : selectedGif
+              ? 'Sent an animated GIF'
+              : sharedLink
+                ? sharedLink.title.slice(0, 120)
+                : notifBody,
           href: '/dashboard',
         });
       }
 
-      trackEvent('moment_posted', { photo_count: uploadedUrls.length, has_link: Boolean(sharedLink) });
+      trackEvent('moment_posted', {
+        photo_count: uploadedUrls.length,
+        has_link: Boolean(sharedLink),
+        has_gif: Boolean(selectedGif),
+      });
 
       setCaption('');
       setSelectedTag('');
@@ -1202,6 +1242,7 @@ export default function DashboardHomeFeedPage() {
       setIncludePostInDating(false);
       setPhotoFiles([]);
       setPhotoPreviews([]);
+      setSelectedGif(null);
       setSharedLink(null);
       setShowLinkInput(false);
       setLinkDraft('');
@@ -1506,10 +1547,11 @@ export default function DashboardHomeFeedPage() {
                     value={caption}
                     onFocus={() => setShowComposerExtras(true)}
                     onChange={(e) => setCaption(e.target.value)}
+                    onPaste={handleComposerPaste}
                     placeholder={
                       isPaired
-                        ? 'Share a favorite moment, snap a photo, or leave a note for your Schmoopie...'
-                        : 'Capture a favorite spot, photo, or personal note for your timeline...'
+                        ? 'Share a favorite moment, snap a photo, drop a GIF, or leave a note for your Schmoopie...'
+                        : 'Capture a favorite spot, photo, GIF, or personal note for your timeline...'
                     }
                     className="min-h-[68px] resize-none rounded-2xl bg-background/50 border-border/70 text-sm"
                     disabled={isPosting}
@@ -1534,6 +1576,28 @@ export default function DashboardHomeFeedPage() {
                         </button>
                       </div>
                     ))}
+                  </div>
+                )}
+
+                {selectedGif && (
+                  <div className="relative overflow-hidden rounded-2xl border border-primary/35 bg-black/25 flex items-center justify-center max-h-64">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={selectedGif.previewUrl || selectedGif.url}
+                      alt={selectedGif.title || 'Selected GIF'}
+                      className="max-h-64 w-auto max-w-full object-contain"
+                    />
+                    <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-white backdrop-blur-sm">
+                      GIF
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedGif(null)}
+                      className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-white hover:bg-destructive transition"
+                      aria-label="Remove GIF"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
                 )}
 
@@ -1580,7 +1644,7 @@ export default function DashboardHomeFeedPage() {
                   </div>
                 )}
 
-                {(showComposerExtras || photoPreviews.length > 0 || caption.length > 0 || Boolean(sharedLink)) && (
+                {(showComposerExtras || photoPreviews.length > 0 || caption.length > 0 || Boolean(sharedLink) || Boolean(selectedGif)) && (
                   <div className="space-y-3 pt-1">
                     <div className="flex flex-wrap gap-1.5">
                       {POST_TAGS.map((tag) => (
@@ -1676,6 +1740,19 @@ export default function DashboardHomeFeedPage() {
                     </Button>
                     <Button
                       type="button"
+                      variant={selectedGif ? 'secondary' : 'outline'}
+                      size="sm"
+                      className="rounded-full h-8 text-xs font-bold"
+                      onClick={() => setIsGifPickerOpen(true)}
+                      disabled={isPosting}
+                    >
+                      <span className="inline-flex items-center justify-center rounded bg-primary/15 px-1 py-0.2 mr-1 text-[10px] font-extrabold tracking-wider text-primary">
+                        GIF
+                      </span>
+                      {selectedGif ? 'Change' : 'GIF'}
+                    </Button>
+                    <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       className="rounded-full h-8 text-xs"
@@ -1691,7 +1768,7 @@ export default function DashboardHomeFeedPage() {
                     type="submit"
                     size="sm"
                     className="schmoopie-cta rounded-full px-5 h-8 text-xs font-semibold"
-                    disabled={isPosting || (!caption.trim() && photoFiles.length === 0 && !sharedLink)}
+                    disabled={isPosting || (!caption.trim() && photoFiles.length === 0 && !sharedLink && !selectedGif)}
                   >
                     {isPosting ? (
                       <>
@@ -1841,6 +1918,24 @@ export default function DashboardHomeFeedPage() {
 
                         {post.sharedLink && <SharedLinkCard link={post.sharedLink} />}
 
+                        {post.gifUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setLightboxUrl(post.gifUrl || null)}
+                            className="relative w-full overflow-hidden rounded-2xl border border-border/60 bg-black/25 flex items-center justify-center group"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={post.gifUrl}
+                              alt="Shared GIF"
+                              className="max-h-[420px] w-auto max-w-full object-contain"
+                            />
+                            <span className="pointer-events-none absolute bottom-2.5 left-2.5 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-extrabold tracking-wider text-white backdrop-blur-sm">
+                              GIF
+                            </span>
+                          </button>
+                        )}
+
                         {post.photoUrls && post.photoUrls.length > 0 && (
                           <div
                             className={cn(
@@ -1852,24 +1947,41 @@ export default function DashboardHomeFeedPage() {
                                   : 'grid-cols-2 sm:grid-cols-3'
                             )}
                           >
-                            {post.photoUrls.map((url, idx) => (
-                              <button
-                                key={idx}
-                                type="button"
-                                onClick={() => setLightboxUrl(url)}
-                                className={cn(
-                                  'relative overflow-hidden rounded-2xl border border-border/60 bg-muted/40 group',
-                                  post.photoUrls.length === 1 ? 'aspect-[16/10]' : 'aspect-square'
-                                )}
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={url}
-                                  alt="Moment photo"
-                                  className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                />
-                              </button>
-                            ))}
+                            {post.photoUrls.map((url, idx) => {
+                              const isGif = isAnimatedGifUrl(url);
+                              const isSingleGif = isGif && post.photoUrls.length === 1;
+                              return (
+                                <button
+                                  key={idx}
+                                  type="button"
+                                  onClick={() => setLightboxUrl(url)}
+                                  className={cn(
+                                    'relative overflow-hidden rounded-2xl border border-border/60 group',
+                                    isSingleGif
+                                      ? 'bg-black/25 flex items-center justify-center'
+                                      : post.photoUrls.length === 1
+                                        ? 'aspect-[16/10] bg-muted/40'
+                                        : 'aspect-square bg-muted/40'
+                                  )}
+                                >
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={url}
+                                    alt={isGif ? 'Moment GIF' : 'Moment photo'}
+                                    className={cn(
+                                      isSingleGif
+                                        ? 'max-h-[420px] w-auto max-w-full object-contain'
+                                        : 'h-full w-full object-cover transition-transform duration-500 group-hover:scale-105'
+                                    )}
+                                  />
+                                  {isGif && (
+                                    <span className="pointer-events-none absolute bottom-2 left-2 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-extrabold tracking-wider text-white backdrop-blur-sm">
+                                      GIF
+                                    </span>
+                                  )}
+                                </button>
+                              );
+                            })}
                           </div>
                         )}
 
@@ -2199,6 +2311,14 @@ export default function DashboardHomeFeedPage() {
         onCapture={addCapturedPhotoFile}
         title="Snap a Moment"
         description="Take a photo right into your Schmoopie feed."
+      />
+      <GifPickerDialog
+        open={isGifPickerOpen}
+        onOpenChange={setIsGifPickerOpen}
+        onSelectGif={(gif) => {
+          setSelectedGif(gif);
+          setShowComposerExtras(true);
+        }}
       />
     </main>
   );

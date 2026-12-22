@@ -14,6 +14,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   writeBatch,
@@ -55,6 +56,7 @@ import { useErrorLogger } from '@/hooks/use-error-logger';
 import { detectPlanInMessage, type EventDraft } from '@/lib/calendar-sync';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
 import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
+import { GifPickerDialog, type SelectedGif } from '@/components/shared/gif-picker-dialog';
 import { sendPartnerPushNotification } from '@/lib/notifications';
 import { trackEvent } from '@/lib/analytics';
 
@@ -73,6 +75,7 @@ interface ChatMessage {
   senderName: string;
   text: string;
   imageUrl?: string | null;
+  gifUrl?: string | null;
   linkedMoment?: LinkedMoment | null;
   reactions?: Record<string, string>; // { [uid]: emoji }
   readBy?: string[];
@@ -94,9 +97,12 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [selectedGif, setSelectedGif] = useState<SelectedGif | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
+  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
   const [selectedMoment, setSelectedMoment] = useState<LinkedMoment | null>(null);
   const [isSending, setIsSending] = useState(false);
+  const isSendingRef = useRef(false);
 
   // Moment Picker Modal
   const [isMomentPickerOpen, setIsMomentPickerOpen] = useState(false);
@@ -253,12 +259,23 @@ export default function MessagesPage() {
   const clearAttachments = () => {
     setPhotoFile(null);
     setPhotoPreview(null);
+    setSelectedGif(null);
     setSelectedMoment(null);
     if (photoInputRef.current) photoInputRef.current.value = '';
   };
 
+  const handleInputPaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pastedImage = Array.from(e.clipboardData?.files || []).find((f) =>
+      f.type.startsWith('image/')
+    );
+    if (!pastedImage) return;
+    e.preventDefault();
+    attachPhotoFile(pastedImage);
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSendingRef.current) return;
     if (!user?.uid || !user.partnerUid) {
       toast({
         variant: 'destructive',
@@ -268,8 +285,9 @@ export default function MessagesPage() {
       return;
     }
     const trimmed = draft.trim();
-    if (!trimmed && !photoFile && !selectedMoment) return;
+    if (!trimmed && !photoFile && !selectedMoment && !selectedGif) return;
 
+    isSendingRef.current = true;
     setIsSending(true);
     try {
       let imageUrl: string | null = null;
@@ -281,11 +299,12 @@ export default function MessagesPage() {
       }
 
       const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
-      await addDoc(collection(db, 'messages'), {
+      await setDoc(doc(collection(db, 'messages')), {
         senderUid: user.uid,
         senderName: user.name || user.email || 'You',
         text: trimmed,
         imageUrl,
+        gifUrl: selectedGif?.url || null,
         linkedMoment: selectedMoment,
         reactions: {},
         readBy: [user.uid],
@@ -296,10 +315,17 @@ export default function MessagesPage() {
 
       sendPartnerPushNotification({
         title: `${user.name || 'Your Schmoopie'} sent a message`,
-        body: trimmed ? trimmed.slice(0, 120) : 'Sent a photo or shared moment',
+        body: trimmed
+          ? trimmed.slice(0, 120)
+          : selectedGif
+            ? 'Sent a GIF'
+            : 'Sent a photo or shared moment',
         href: '/dashboard/messages',
       });
-      trackEvent('chat_message_sent', { has_photo: Boolean(imageUrl) });
+      trackEvent('chat_message_sent', {
+        has_photo: Boolean(imageUrl),
+        has_gif: Boolean(selectedGif),
+      });
 
       setDraft('');
       clearAttachments();
@@ -309,6 +335,7 @@ export default function MessagesPage() {
         description: 'Please check your connection and try again.',
       });
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -450,8 +477,22 @@ export default function MessagesPage() {
                       <img
                         src={msg.imageUrl}
                         alt="Shared in chat"
-                        className="max-h-64 w-auto rounded-xl object-cover"
+                        className="max-h-64 w-auto rounded-xl object-contain"
                       />
+                    </div>
+                  )}
+
+                  {msg.gifUrl && (
+                    <div className="relative overflow-hidden rounded-xl border border-white/15 bg-black/20">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={msg.gifUrl}
+                        alt="Shared GIF"
+                        className="max-h-60 w-auto max-w-full rounded-xl object-contain"
+                      />
+                      <span className="pointer-events-none absolute bottom-1.5 left-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-extrabold tracking-wider text-white">
+                        GIF
+                      </span>
                     </div>
                   )}
 
@@ -583,7 +624,7 @@ export default function MessagesPage() {
 
       {/* Attachment Preview Strip + Composer */}
       <div className="schmoopie-glass rounded-b-2xl border-t px-4 py-3 space-y-2.5">
-        {(photoPreview || selectedMoment) && (
+        {(photoPreview || selectedGif || selectedMoment) && (
           <div className="flex flex-wrap items-center gap-2">
             {photoPreview && (
               <div className="relative h-14 w-14 overflow-hidden rounded-lg border">
@@ -596,6 +637,26 @@ export default function MessagesPage() {
                     setPhotoPreview(null);
                   }}
                   className="absolute -top-1 -right-1 rounded-full bg-destructive p-0.5 text-destructive-foreground"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+            )}
+            {selectedGif && (
+              <div className="relative h-16 overflow-hidden rounded-lg border border-primary/40 bg-black/25">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={selectedGif.previewUrl || selectedGif.url}
+                  alt="Selected GIF preview"
+                  className="h-full w-auto max-w-[120px] object-contain"
+                />
+                <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[8px] font-extrabold text-white">
+                  GIF
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedGif(null)}
+                  className="absolute top-0.5 right-0.5 rounded-full bg-destructive p-0.5 text-destructive-foreground"
                 >
                   <X className="h-3 w-3" />
                 </button>
@@ -652,6 +713,19 @@ export default function MessagesPage() {
             variant="ghost"
             size="icon"
             className="rounded-full shrink-0"
+            onClick={() => setIsGifPickerOpen(true)}
+            disabled={isSending}
+            title="Send a GIF"
+          >
+            <span className="inline-flex items-center justify-center rounded border border-primary/40 bg-primary/10 px-1 py-0.5 text-[10px] font-extrabold tracking-tight text-primary">
+              GIF
+            </span>
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="rounded-full shrink-0"
             onClick={handleOpenMomentPicker}
             disabled={isSending}
             title="Share a Wine, Cocktail, or Restaurant"
@@ -675,6 +749,7 @@ export default function MessagesPage() {
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
+            onPaste={handleInputPaste}
             placeholder={
               partner
                 ? `Message ${partner.name?.split(' ')[0] || 'your partner'}...`
@@ -687,7 +762,7 @@ export default function MessagesPage() {
             type="submit"
             size="icon"
             className="schmoopie-cta rounded-full shrink-0"
-            disabled={isSending || (!draft.trim() && !photoFile && !selectedMoment)}
+            disabled={isSending || (!draft.trim() && !photoFile && !selectedMoment && !selectedGif)}
           >
             {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
           </Button>
@@ -780,6 +855,11 @@ export default function MessagesPage() {
         onCapture={attachPhotoFile}
         title="Snap a Photo for Chat"
         description="Take a photo to send right into your private chat."
+      />
+      <GifPickerDialog
+        open={isGifPickerOpen}
+        onOpenChange={setIsGifPickerOpen}
+        onSelectGif={(gif) => setSelectedGif(gif)}
       />
     </main>
   );
