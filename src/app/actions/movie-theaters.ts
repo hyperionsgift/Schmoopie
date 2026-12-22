@@ -212,13 +212,22 @@ export async function detectMovieTheaterStatus(
     return { status: 'unknown', canonicalTitle: '', checkedAt: nowIso };
   }
 
+  const fetchWithTimeout = async (url: string, init: RequestInit = {}, timeoutMs = 4500) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...init, signal: controller.signal, cache: 'no-store' });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   // Optional TMDB integration if user configures TMDB_API_KEY in .env
   const tmdbKey = process.env.TMDB_API_KEY;
   if (tmdbKey) {
     try {
-      const tmdbRes = await fetch(
-        `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}&include_adult=false&language=en-US&page=1`,
-        { cache: 'no-store' }
+      const tmdbRes = await fetchWithTimeout(
+        `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(tmdbKey)}&query=${encodeURIComponent(title)}&include_adult=false&language=en-US&page=1`
       );
       if (tmdbRes.ok) {
         const tmdbData = await tmdbRes.json();
@@ -245,9 +254,8 @@ export async function detectMovieTheaterStatus(
     const searchUrl =
       `https://en.wikipedia.org/w/api.php?action=query&list=search` +
       `&srsearch=${encodeURIComponent(`${title} film`)}&srlimit=5&format=json`;
-    const searchRes = await fetch(searchUrl, {
+    const searchRes = await fetchWithTimeout(searchUrl, {
       headers: { 'User-Agent': USER_AGENT },
-      cache: 'no-store',
     });
 
     if (!searchRes.ok) {
@@ -275,9 +283,8 @@ export async function detectMovieTheaterStatus(
     const detailUrl =
       `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(bestHit.title)}` +
       `&prop=revisions|extracts|info&rvprop=content&rvsection=0&exintro=1&explaintext=1&inprop=url&format=json`;
-    const detailRes = await fetch(detailUrl, {
+    const detailRes = await fetchWithTimeout(detailUrl, {
       headers: { 'User-Agent': USER_AGENT },
-      cache: 'no-store',
     });
 
     if (!detailRes.ok) {

@@ -27,16 +27,14 @@ import {
   Star,
   Ticket,
 } from 'lucide-react';
-import {
-  findNearbyTheaters,
-  getTheaterShowtimes,
-  type MovieTheaterInfo,
-  type NearbyTheater,
-  type TheaterShowtimesResult,
+import type {
+  MovieTheaterInfo,
+  NearbyTheater,
+  TheaterShowtimesResult,
 } from '@/app/actions/movie-theaters';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
-import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 const LOCATION_STORAGE_KEY = 'schmoopie-theater-location';
@@ -111,17 +109,40 @@ export function MovieShowtimesModal({
     let cancelled = false;
     setIsLoadingShowtimes(true);
 
-    getTheaterShowtimes({
-      movieTitle: displayTitle,
-      theaterName: selectedTheater.name,
-      theaterAddress: selectedTheater.address,
-      theaterWebsite: selectedTheater.websiteUri,
-      locationQuery: locationQuery || undefined,
-      dateIso: activeDate.iso,
-      dateLabel: activeDate.queryLabel,
+    fetch('/api/movies/showtimes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        movieTitle: displayTitle,
+        theaterName: selectedTheater.name,
+        theaterAddress: selectedTheater.address,
+        theaterWebsite: selectedTheater.websiteUri,
+        locationQuery: locationQuery || undefined,
+        dateIso: activeDate.iso,
+        dateLabel: activeDate.queryLabel,
+      }),
     })
+      .then(async (r) => {
+        if (!r.ok) throw new Error('Showtimes request failed');
+        return (await r.json()) as TheaterShowtimesResult;
+      })
       .then((res) => {
         if (!cancelled) setShowtimesResult(res);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setShowtimesResult({
+            source: 'links-only',
+            showtimes: [],
+            links: {
+              googleShowtimesUrl: `https://www.google.com/search?q=${encodeURIComponent(`${displayTitle} ${selectedTheater.name} showtimes ${activeDate.queryLabel}`)}`,
+              fandangoUrl: `https://www.fandango.com/search?q=${encodeURIComponent(displayTitle)}&mode=all`,
+              atomUrl: `https://www.atomtickets.com/search?query=${encodeURIComponent(displayTitle)}`,
+              ...(selectedTheater.websiteUri ? { theaterWebsiteUrl: selectedTheater.websiteUri } : {}),
+            },
+            note: `Tap below to view live seat maps & buy tickets for ${displayTitle} at ${selectedTheater.name}.`,
+          });
+        }
       })
       .finally(() => {
         if (!cancelled) setIsLoadingShowtimes(false);
@@ -146,18 +167,31 @@ export function MovieShowtimesModal({
       // ignore
     }
     try {
-      const res = await findNearbyTheaters({ locationQuery: trimmed });
+      const response = await fetch('/api/movies/theaters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locationQuery: trimmed }),
+      });
+      const res = (await response.json().catch(() => ({}))) as {
+        theaters?: NearbyTheater[];
+        error?: string;
+      };
+      const found = Array.isArray(res.theaters) ? res.theaters : [];
       if (res.error) {
         setTheaterError(res.error);
         setTheaters([]);
         setSelectedTheater(null);
       } else {
-        setTheaters(res.theaters);
-        setSelectedTheater(res.theaters[0] ?? null);
-        if (res.theaters.length === 0) {
+        setTheaters(found);
+        setSelectedTheater(found[0] ?? null);
+        if (found.length === 0) {
           setTheaterError('No movie theaters found near that location. Try a nearby city or ZIP.');
         }
       }
+    } catch {
+      setTheaterError('Could not search theaters right now. Please try again.');
+      setTheaters([]);
+      setSelectedTheater(null);
     } finally {
       setIsSearchingTheaters(false);
     }
@@ -173,21 +207,34 @@ export function MovieShowtimesModal({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
-          const res = await findNearbyTheaters({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
+          const response = await fetch('/api/movies/theaters', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+            }),
           });
+          const res = (await response.json().catch(() => ({}))) as {
+            theaters?: NearbyTheater[];
+            error?: string;
+          };
+          const found = Array.isArray(res.theaters) ? res.theaters : [];
           if (res.error) {
             setTheaterError(res.error);
             setTheaters([]);
             setSelectedTheater(null);
           } else {
-            setTheaters(res.theaters);
-            setSelectedTheater(res.theaters[0] ?? null);
-            if (res.theaters.length === 0) {
+            setTheaters(found);
+            setSelectedTheater(found[0] ?? null);
+            if (found.length === 0) {
               setTheaterError('No theaters found within 15 miles. Try searching by city or ZIP.');
             }
           }
+        } catch {
+          setTheaterError('Could not search nearby theaters right now. Try entering your ZIP code.');
+          setTheaters([]);
+          setSelectedTheater(null);
         } finally {
           setIsLocating(false);
         }
@@ -211,7 +258,7 @@ export function MovieShowtimesModal({
         '';
       const text = `🍿 Movie night idea: Let's see "${displayTitle}" at ${selectedTheater.name} (${activeDate.label})!${ticketLink ? `\nShowtimes & tickets: ${ticketLink}` : ''}`;
 
-      await addDoc(collection(db, 'messages'), {
+      await setDoc(doc(collection(db, 'messages')), {
         text,
         senderUid: user.uid,
         senderName: user.name || user.email || user.phoneNumber || 'Your partner',

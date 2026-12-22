@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import type { z } from 'zod';
@@ -13,6 +13,7 @@ import {
   where,
   onSnapshot,
   addDoc,
+  setDoc,
   serverTimestamp,
   doc,
   updateDoc,
@@ -24,7 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { MovieList, type Movie } from '@/components/movie/movie-list';
 import { MovieShowtimesModal } from '@/components/movie/movie-showtimes-modal';
-import { detectMovieTheaterStatus } from '@/app/actions/movie-theaters';
+import type { MovieTheaterInfo } from '@/app/actions/movie-theaters';
 import { MovieSchema } from '@/lib/schemas';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -33,9 +34,75 @@ import { sendPartnerPushNotification } from '@/lib/notifications';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { EditMovieForm } from '@/components/movie/edit-movie-form';
 
+function sanitizeTheaterInfo(
+  raw: Partial<MovieTheaterInfo> | null | undefined,
+  fallbackTitle: string
+): MovieTheaterInfo {
+  const status =
+    raw?.status === 'in_theaters' ||
+    raw?.status === 'coming_soon' ||
+    raw?.status === 'home' ||
+    raw?.status === 'unknown'
+      ? raw.status
+      : 'unknown';
+
+  const clean: MovieTheaterInfo = {
+    status,
+    canonicalTitle:
+      typeof raw?.canonicalTitle === 'string' && raw.canonicalTitle.trim()
+        ? raw.canonicalTitle.trim()
+        : fallbackTitle,
+    checkedAt:
+      typeof raw?.checkedAt === 'string' && raw.checkedAt
+        ? raw.checkedAt
+        : new Date().toISOString(),
+  };
+
+  if (typeof raw?.releaseDate === 'string' && raw.releaseDate) {
+    clean.releaseDate = raw.releaseDate;
+  }
+  if (typeof raw?.releaseDateLabel === 'string' && raw.releaseDateLabel) {
+    clean.releaseDateLabel = raw.releaseDateLabel;
+  }
+  if (typeof raw?.runtimeMinutes === 'number' && Number.isFinite(raw.runtimeMinutes)) {
+    clean.runtimeMinutes = raw.runtimeMinutes;
+  }
+  if (typeof raw?.overview === 'string' && raw.overview) {
+    clean.overview = raw.overview;
+  }
+  if (typeof raw?.wikipediaUrl === 'string' && raw.wikipediaUrl) {
+    clean.wikipediaUrl = raw.wikipediaUrl;
+  }
+  return clean;
+}
+
+async function fetchTheaterStatus(rawTitle: string): Promise<MovieTheaterInfo> {
+  const title = rawTitle.trim();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const res = await fetch('/api/movies/theater-status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return sanitizeTheaterInfo(null, title);
+    }
+    const data = await res.json().catch(() => ({}));
+    return sanitizeTheaterInfo(data?.theaterInfo, title);
+  } catch {
+    return sanitizeTheaterInfo(null, title);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export default function MoviesPage() {
   const [movies, setMovies] = useState<Movie[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [editingMovie, setEditingMovie] = useState<Movie | null>(null);
   const [showtimesMovie, setShowtimesMovie] = useState<Movie | null>(null);
   const [checkingMovieId, setCheckingMovieId] = useState<string | null>(null);
@@ -79,16 +146,21 @@ export default function MoviesPage() {
       toast({ variant: 'destructive', title: 'You must be logged in to add a movie.' });
       return;
     }
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
+      const cleanTitle = values.title.trim();
       const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
 
-      // Auto-detect whether the movie is currently in theaters, coming soon, or home/streaming
-      const theaterInfo = await detectMovieTheaterStatus(values.title);
+      // Auto-detect whether the movie is currently in theaters, coming soon, or home/streaming.
+      // Always resolves to a sanitized, non-undefined MovieTheaterInfo object via version-stable REST API.
+      const theaterInfo = await fetchTheaterStatus(cleanTitle);
 
-      await addDoc(collection(db, 'movies'), {
-        title: values.title,
+      const newMovieRef = doc(collection(db, 'movies'));
+      await setDoc(newMovieRef, {
+        title: cleanTitle,
         watched: false,
         theaterInfo,
         addedBy: user.name || user.email || user.phoneNumber || 'Partner',
@@ -107,15 +179,15 @@ export default function MoviesPage() {
           type: 'movie',
           message:
             theaterInfo.status === 'in_theaters'
-              ? `added "${values.title}" (In Theaters Now!) to the watchlist`
-              : `added "${values.title}" to the watchlist`,
+              ? `added "${cleanTitle}" (In Theaters Now!) to the watchlist`
+              : `added "${cleanTitle}" to the watchlist`,
           link: `/dashboard/movies`,
           isRead: false,
           createdAt: serverTimestamp(),
-        });
+        }).catch(() => {});
         sendPartnerPushNotification({
           title: `${senderLabel} added a movie 🎬`,
-          body: values.title,
+          body: cleanTitle,
           href: '/dashboard/movies',
         });
       }
@@ -123,17 +195,17 @@ export default function MoviesPage() {
       if (theaterInfo.status === 'in_theaters') {
         toast({
           title: '🍿 In Theaters Now!',
-          description: `"${values.title}" is playing in theaters—tap Showtimes & Tickets to pick a nearby cinema.`,
+          description: `"${cleanTitle}" is playing in theaters—tap Showtimes & Tickets to pick a nearby cinema.`,
         });
       } else if (theaterInfo.status === 'coming_soon' && theaterInfo.releaseDateLabel) {
         toast({
           title: 'Movie Added (Coming Soon)',
-          description: `"${values.title}" opens ${theaterInfo.releaseDateLabel}.`,
+          description: `"${cleanTitle}" opens ${theaterInfo.releaseDateLabel}.`,
         });
       } else {
         toast({
           title: 'Movie Added!',
-          description: `"${values.title}" has been added to your watchlist.`,
+          description: `"${cleanTitle}" has been added to your watchlist.`,
         });
       }
 
@@ -141,6 +213,7 @@ export default function MoviesPage() {
     } catch (error) {
       logAndToastError(error, 'onSubmit:addMovie', { title: 'Failed to add movie' });
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   }
@@ -148,7 +221,7 @@ export default function MoviesPage() {
   const handleCheckTheaterStatus = async (movie: Movie) => {
     setCheckingMovieId(movie.id);
     try {
-      const theaterInfo = await detectMovieTheaterStatus(movie.title);
+      const theaterInfo = await fetchTheaterStatus(movie.title);
       await updateDoc(doc(db, 'movies', movie.id), { theaterInfo });
       if (theaterInfo.status === 'in_theaters') {
         toast({

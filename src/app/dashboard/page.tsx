@@ -14,6 +14,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   type Timestamp,
@@ -227,6 +228,7 @@ function PostComments({
   const [comments, setComments] = useState<FeedComment[]>([]);
   const [draft, setDraft] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const isSendingRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -266,10 +268,11 @@ function PostComments({
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    if (!text || isSendingRef.current) return;
+    isSendingRef.current = true;
     setIsSending(true);
     try {
-      await addDoc(collection(db, 'posts', postId, 'comments'), {
+      await setDoc(doc(collection(db, 'posts', postId, 'comments')), {
         authorUid: userUid,
         authorName: userName,
         text,
@@ -278,6 +281,7 @@ function PostComments({
       await updateDoc(doc(db, 'posts', postId), { commentCount: increment(1) }).catch(() => {});
       setDraft('');
     } finally {
+      isSendingRef.current = false;
       setIsSending(false);
     }
   };
@@ -410,6 +414,7 @@ export default function DashboardHomeFeedPage() {
   const [linkDraft, setLinkDraft] = useState('');
   const [isLoadingLinkPreview, setIsLoadingLinkPreview] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
+  const isPostingRef = useRef(false);
   const [showComposerExtras, setShowComposerExtras] = useState(false);
 
   const isPaired = Boolean(user?.partnerUid);
@@ -1097,13 +1102,14 @@ export default function DashboardHomeFeedPage() {
 
   const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.uid) return;
+    if (!user?.uid || isPostingRef.current) return;
     const trimmedCaption = caption.trim();
     if (!trimmedCaption && photoFiles.length === 0 && !sharedLink) {
       toast({ variant: 'destructive', title: 'Write something, attach a link, or add a photo first.' });
       return;
     }
 
+    isPostingRef.current = true;
     setIsPosting(true);
     try {
       const uploadedUrls: string[] = [];
@@ -1121,13 +1127,22 @@ export default function DashboardHomeFeedPage() {
       const chosenAlbum =
         selectedAlbumId !== 'NONE' ? albums.find((a) => a.id === selectedAlbumId) : null;
 
-      await addDoc(collection(db, 'posts'), {
+      const cleanSharedLink = sharedLink
+        ? Object.fromEntries(
+            Object.entries(sharedLink).filter(([, value]) => value !== undefined)
+          )
+        : null;
+
+      // Use setDoc with a freshly generated doc ref instead of addDoc so network retries
+      // after a dropped ACK are idempotent and never throw "Document already exists".
+      const newPostRef = doc(collection(db, 'posts'));
+      await setDoc(newPostRef, {
         authorUid: user.uid,
         authorName: user.name || 'Schmoopie',
         authorPhotoUrl: user.profilePictureUrl || null,
         caption: trimmedCaption,
         photoUrls: uploadedUrls,
-        sharedLink: sharedLink || null,
+        sharedLink: cleanSharedLink,
         tag: selectedTag || null,
         location: location.trim() || null,
         albumId: chosenAlbum?.id || null,
@@ -1142,13 +1157,13 @@ export default function DashboardHomeFeedPage() {
 
       if (chosenAlbum && uploadedUrls.length > 0) {
         for (const url of uploadedUrls) {
-          await addDoc(collection(db, 'albums', chosenAlbum.id, 'photos'), {
+          await setDoc(doc(collection(db, 'albums', chosenAlbum.id, 'photos')), {
             url,
             caption: trimmedCaption || null,
             uploadedByUid: user.uid,
             uploadedByName: user.name || 'Schmoopie',
             createdAt: serverTimestamp(),
-          });
+          }).catch(() => {});
         }
         await updateDoc(doc(db, 'albums', chosenAlbum.id), {
           photoCount: increment(uploadedUrls.length),
@@ -1209,6 +1224,7 @@ export default function DashboardHomeFeedPage() {
     } catch (err) {
       logAndToastError(err, 'publishFeedPost', { title: 'Could not publish post' });
     } finally {
+      isPostingRef.current = false;
       setIsPosting(false);
     }
   };
