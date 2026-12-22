@@ -157,6 +157,7 @@ interface FeedComment {
   authorUid: string;
   authorName: string;
   text: string;
+  gifUrl?: string | null;
   createdAt?: Timestamp;
 }
 
@@ -223,13 +224,17 @@ function PostComments({
   postId,
   userUid,
   userName,
+  onExpandMedia,
 }: {
   postId: string;
   userUid: string;
   userName: string;
+  onExpandMedia?: (url: string) => void;
 }) {
   const [comments, setComments] = useState<FeedComment[]>([]);
   const [draft, setDraft] = useState('');
+  const [selectedGif, setSelectedGif] = useState<SelectedGif | null>(null);
+  const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const isSendingRef = useRef(false);
 
@@ -271,7 +276,7 @@ function PostComments({
   const handleAddComment = async (e: React.FormEvent) => {
     e.preventDefault();
     const text = draft.trim();
-    if (!text || isSendingRef.current) return;
+    if ((!text && !selectedGif) || isSendingRef.current) return;
     isSendingRef.current = true;
     setIsSending(true);
     try {
@@ -279,10 +284,12 @@ function PostComments({
         authorUid: userUid,
         authorName: userName,
         text,
+        gifUrl: selectedGif?.url || null,
         createdAt: serverTimestamp(),
       });
       await updateDoc(doc(db, 'posts', postId), { commentCount: increment(1) }).catch(() => {});
       setDraft('');
+      setSelectedGif(null);
     } finally {
       isSendingRef.current = false;
       setIsSending(false);
@@ -307,9 +314,33 @@ function PostComments({
               key={c.id}
               className="group flex items-start justify-between gap-2 rounded-xl bg-muted/35 px-3 py-2 text-xs"
             >
-              <div className="min-w-0">
-                <span className="font-semibold text-foreground">{c.authorName}</span>{' '}
-                <span className="text-foreground/90 whitespace-pre-wrap break-words">{c.text}</span>
+              <div className="min-w-0 space-y-1.5">
+                <div>
+                  <span className="font-semibold text-foreground">{c.authorName}</span>
+                  {c.text && (
+                    <>
+                      {' '}
+                      <span className="text-foreground/90 whitespace-pre-wrap break-words">{c.text}</span>
+                    </>
+                  )}
+                </div>
+                {c.gifUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onExpandMedia?.(c.gifUrl!)}
+                    className="relative block overflow-hidden rounded-xl border border-border/60 bg-black/25 max-w-[220px]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={c.gifUrl}
+                      alt="Comment GIF"
+                      className="max-h-40 w-auto max-w-full object-contain"
+                    />
+                    <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 py-0.5 text-[8px] font-extrabold tracking-wider text-white">
+                      GIF
+                    </span>
+                  </button>
+                )}
                 {c.createdAt?.toDate && (
                   <p className="text-[10px] text-muted-foreground mt-0.5">
                     {formatDistanceToNow(c.createdAt.toDate(), { addSuffix: true })}
@@ -331,11 +362,46 @@ function PostComments({
         </div>
       )}
 
-      <form onSubmit={handleAddComment} className="flex items-center gap-2">
+      {selectedGif && (
+        <div className="relative inline-block overflow-hidden rounded-xl border border-primary/40 bg-black/25">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={selectedGif.previewUrl || selectedGif.url}
+            alt="Selected comment GIF"
+            className="max-h-28 w-auto max-w-[180px] object-contain"
+          />
+          <span className="pointer-events-none absolute bottom-1 left-1 rounded bg-black/70 px-1 text-[8px] font-extrabold text-white">
+            GIF
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedGif(null)}
+            className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-destructive"
+            aria-label="Remove GIF"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
+      <form onSubmit={handleAddComment} className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 rounded-full shrink-0"
+          onClick={() => setIsGifPickerOpen(true)}
+          disabled={isSending}
+          title="Add a GIF to your comment"
+        >
+          <span className="inline-flex items-center justify-center rounded border border-primary/40 bg-primary/10 px-1 py-0.5 text-[9px] font-extrabold tracking-tight text-primary">
+            GIF
+          </span>
+        </Button>
         <Input
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          placeholder="Write a comment..."
+          placeholder="Write a comment or drop a GIF..."
           className="h-9 rounded-full text-xs bg-background/60"
           disabled={isSending}
         />
@@ -344,11 +410,17 @@ function PostComments({
           size="icon"
           variant="ghost"
           className="h-9 w-9 rounded-full shrink-0 text-primary"
-          disabled={isSending || !draft.trim()}
+          disabled={isSending || (!draft.trim() && !selectedGif)}
         >
           {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
         </Button>
       </form>
+
+      <GifPickerDialog
+        open={isGifPickerOpen}
+        onOpenChange={setIsGifPickerOpen}
+        onSelectGif={(gif) => setSelectedGif(gif)}
+      />
     </div>
   );
 }
@@ -662,13 +734,14 @@ export default function DashboardHomeFeedPage() {
     return () => unsubs.forEach((u) => u());
   }, [user?.uid, user?.coupleId, isUserLoading]);
 
-  // Gather all collected photos for the Desktop Digital Picture Frame
+  // Gather collected personal/couple photos for the Desktop Digital Picture Frame
+  // (intentionally excludes wine, cocktail, and restaurant/food log photos as well as animated GIFs)
   const deskPhotos = useMemo<DeskFramePhoto[]>(() => {
     const out: DeskFramePhoto[] = [];
     const seenUrls = new Set<string>();
 
     const pushPhoto = (item: DeskFramePhoto) => {
-      if (!item.url || seenUrls.has(item.url)) return;
+      if (!item.url || seenUrls.has(item.url) || isAnimatedGifUrl(item.url)) return;
       seenUrls.add(item.url);
       out.push(item);
     };
@@ -710,21 +783,8 @@ export default function DashboardHomeFeedPage() {
       }
     }
 
-    for (const m of [...restaurantItems, ...wineItems, ...cocktailItems]) {
-      if (m.photoUrl) {
-        pushPhoto({
-          id: m.id,
-          url: m.photoUrl,
-          title: m.title,
-          subtitle: m.subtitle,
-          dateLabel: m.createdLabel,
-          href: m.href,
-        });
-      }
-    }
-
     return out;
-  }, [posts, checkins, albums, restaurantItems, wineItems, cocktailItems]);
+  }, [posts, checkins, albums]);
 
   // Compute Taste DNA profile from user's activity
   const tasteDna = useMemo<TasteDnaSummary>(() => {
@@ -2021,6 +2081,7 @@ export default function DashboardHomeFeedPage() {
                             postId={post.id}
                             userUid={user.uid}
                             userName={user.name || 'Schmoopie'}
+                            onExpandMedia={(url) => setLightboxUrl(url)}
                           />
                         )}
                       </CardContent>

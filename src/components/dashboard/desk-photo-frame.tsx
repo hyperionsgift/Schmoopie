@@ -41,7 +41,7 @@ export function DeskPhotoFrame({ photos, onExpandPhoto }: DeskPhotoFrameProps) {
     if (photos.length <= 1 || isPaused) return;
     const timer = setInterval(() => {
       setIndex((prev) => (prev + 1) % photos.length);
-    }, 7000);
+    }, 14000);
     return () => clearInterval(timer);
   }, [photos.length, isPaused]);
 
@@ -90,7 +90,7 @@ export function DeskPhotoFrame({ photos, onExpandPhoto }: DeskPhotoFrameProps) {
                   src={current.url}
                   alt={current.title}
                   onClick={() => onExpandPhoto?.(current.url)}
-                  className="h-full w-full object-cover cursor-pointer animate-in fade-in duration-700"
+                  className="h-full w-full object-cover cursor-pointer animate-in fade-in duration-1000"
                 />
 
                 {/* Subtle glass sheen */}
