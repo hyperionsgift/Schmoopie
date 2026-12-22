@@ -15,6 +15,32 @@ final class SchmoopieWebViewModel: ObservableObject {
   fileprivate weak var webView: WKWebView?
   private let authSession = SchmoopieAuthSession()
   private var pendingURLBeforeReady: URL?
+  private var cancellables = Set<AnyCancellable>()
+
+  init() {
+    NotificationCenter.default.publisher(for: .schmoopiePushStateDidChange)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] note in
+        guard let self else { return }
+        let permission = (note.userInfo?["permission"] as? String) ?? SchmoopiePushManager.shared.permissionStatus
+        let token = (note.userInfo?["token"] as? String) ?? SchmoopiePushManager.shared.fcmToken
+        let error = note.userInfo?["error"] as? String
+        self.dispatchNativePushState(permission: permission, token: token, error: error)
+      }
+      .store(in: &cancellables)
+
+    NotificationCenter.default.publisher(for: .schmoopieOpenNotificationHref)
+      .receive(on: DispatchQueue.main)
+      .sink { [weak self] note in
+        guard let self,
+              let href = note.userInfo?["href"] as? String,
+              let targetURL = URL(string: "\(self.activeOrigin)\(href)")
+        else { return }
+        self.errorMessage = nil
+        self.load(url: targetURL)
+      }
+      .store(in: &cancellables)
+  }
 
   func loadInitialURL() {
     let target = pendingURLBeforeReady ?? SchmoopieConfig.primaryURL
@@ -51,6 +77,33 @@ final class SchmoopieWebViewModel: ObservableObject {
       self.errorMessage = nil
       self.load(url: resolvedURL)
     }
+  }
+
+  func requestNativePushPermission() {
+    SchmoopiePushManager.shared.requestAuthorization()
+  }
+
+  func dispatchNativePushState(permission: String, token: String, error: String? = nil) {
+    guard let webView else { return }
+    var payload: [String: Any] = [
+      "permission": permission,
+      "token": token,
+    ]
+    if let error, !error.isEmpty {
+      payload["error"] = error
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload),
+          let json = String(data: data, encoding: .utf8)
+    else { return }
+
+    let escapedPerm = permission.replacingOccurrences(of: "'", with: "\\'")
+    let escapedTok = token.replacingOccurrences(of: "'", with: "\\'")
+    let js = """
+    window.__schmoopiePushStatus = '\(escapedPerm)';
+    window.__schmoopiePushToken = '\(escapedTok)';
+    window.dispatchEvent(new CustomEvent('schmoopie:native-push-token', { detail: \(json) }));
+    """
+    webView.evaluateJavaScript(js, completionHandler: nil)
   }
 
   func attachWebView(_ webView: WKWebView) {
@@ -129,9 +182,14 @@ struct SchmoopieWebView: UIViewRepresentable {
     contentController.add(context.coordinator, name: "SchmoopieIOS")
 
     // Expose window.SchmoopieIOS at document start for mobile-app detection,
-    // native Google Sign-In via ASWebAuthenticationSession, and shared photo handoff.
+    // native Google Sign-In via ASWebAuthenticationSession, shared photo handoff,
+    // and native iOS push notification hooks.
+    let initialPerm = SchmoopiePushManager.shared.permissionStatus.replacingOccurrences(of: "'", with: "\\'")
+    let initialToken = SchmoopiePushManager.shared.fcmToken.replacingOccurrences(of: "'", with: "\\'")
     let bridgeJS = """
     (function() {
+      window.__schmoopiePushStatus = window.__schmoopiePushStatus || '\(initialPerm)';
+      window.__schmoopiePushToken = window.__schmoopiePushToken || '\(initialToken)';
       window.SchmoopieIOS = {
         platform: 'ios',
         startGoogleSignIn: function() {
@@ -143,6 +201,17 @@ struct SchmoopieWebView: UIViewRepresentable {
           var raw = window.__schmoopiePendingSharedPhotos || '[]';
           window.__schmoopiePendingSharedPhotos = '[]';
           return raw;
+        },
+        getNativePushStatus: function() {
+          return window.__schmoopiePushStatus || 'default';
+        },
+        getNativePushToken: function() {
+          return window.__schmoopiePushToken || '';
+        },
+        requestNativePushPermission: function() {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'requestNativePushPermission' });
+          } catch (e) {}
         }
       };
     })();
@@ -211,6 +280,8 @@ struct SchmoopieWebView: UIViewRepresentable {
       Task { @MainActor in
         if action == "startGoogleSignIn" {
           viewModel.startGoogleSignIn()
+        } else if action == "requestNativePushPermission" {
+          viewModel.requestNativePushPermission()
         }
       }
     }

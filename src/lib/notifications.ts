@@ -1,14 +1,43 @@
 import { app, auth, db } from '@/lib/firebase';
 import { arrayUnion, doc, setDoc } from 'firebase/firestore';
 import { getMessaging, getToken, isSupported } from 'firebase/messaging';
+import {
+  getNativePushPermission,
+  getNativePushToken,
+  isNativeMobileApp,
+  requestNativePushPermission,
+} from '@/lib/mobile-app';
 
 export type BrowserNotifPermission = 'default' | 'granted' | 'denied' | 'unsupported';
 
 export function getBrowserNotificationPermission(): BrowserNotifPermission {
-  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+  if (typeof window === 'undefined') return 'unsupported';
+
+  // Prefer native Android/iOS push status when running inside the mobile app
+  const nativePerm = getNativePushPermission();
+  if (nativePerm !== null) {
+    return nativePerm;
+  }
+
+  if (typeof Notification === 'undefined') {
     return 'unsupported';
   }
   return Notification.permission;
+}
+
+/**
+ * Persists a verified FCM device token (from Web, Android, or iOS) to Firestore.
+ */
+export async function saveFcmDeviceToken(uid: string, fcmToken: string | null): Promise<void> {
+  if (!uid) return;
+  await setDoc(
+    doc(db, 'users', uid),
+    {
+      preferences: { enableNotifications: true },
+      ...(fcmToken && fcmToken.length > 10 ? { fcmTokens: arrayUnion(fcmToken) } : {}),
+    },
+    { merge: true }
+  ).catch(() => {});
 }
 
 async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -17,7 +46,6 @@ async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | 
     const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
       scope: '/',
     });
-    // Wait briefly for the service worker to become active so getToken & showNotification succeed
     const ready = await Promise.race<ServiceWorkerRegistration | null>([
       navigator.serviceWorker.ready,
       new Promise((resolve) => setTimeout(() => resolve(registration), 3500)),
@@ -30,14 +58,39 @@ async function registerPushServiceWorker(): Promise<ServiceWorkerRegistration | 
 }
 
 /**
- * Silently registers our push Service Worker and syncs the device's FCM token
- * to Firestore whenever browser notification permission is already granted.
+ * Silently syncs the device's FCM token (native Android/iOS or Web Push SW)
+ * to Firestore whenever notification permission is already granted.
  */
 export async function syncBrowserPushToken(uid: string): Promise<{
   fcmToken: string | null;
   error?: string;
 }> {
-  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+  if (typeof window === 'undefined') {
+    return { fcmToken: null, error: 'unsupported' };
+  }
+
+  // Native Android / iOS mobile app path
+  const nativePerm = getNativePushPermission();
+  if (nativePerm !== null) {
+    if (nativePerm !== 'granted') {
+      return { fcmToken: null, error: 'not_granted' };
+    }
+    const nativeToken = getNativePushToken();
+    if (nativeToken) {
+      await saveFcmDeviceToken(uid, nativeToken);
+      return { fcmToken: nativeToken };
+    }
+    // Ask native shell to fetch/refresh token in background
+    requestNativePushPermission();
+    return {
+      fcmToken: null,
+      error: isNativeMobileApp()
+        ? 'Native push permission granted — syncing device token...'
+        : undefined,
+    };
+  }
+
+  if (typeof Notification === 'undefined') {
     return { fcmToken: null, error: 'unsupported' };
   }
   if (Notification.permission !== 'granted') {
@@ -65,28 +118,73 @@ export async function syncBrowserPushToken(uid: string): Promise<{
     console.warn('[notifications] FCM token sync warning:', err);
   }
 
-  await setDoc(
-    doc(db, 'users', uid),
-    {
-      preferences: { enableNotifications: true },
-      ...(fcmToken ? { fcmTokens: arrayUnion(fcmToken) } : {}),
-    },
-    { merge: true }
-  ).catch(() => {});
-
+  await saveFcmDeviceToken(uid, fcmToken);
   return { fcmToken, error: errorMsg };
 }
 
 /**
- * Requests browser notification permission, registers our push Service Worker,
- * and saves an FCM device token if NEXT_PUBLIC_FIREBASE_VAPID_KEY is configured.
+ * Requests OS/browser notification permission, registers push, and saves the
+ * device's FCM token to Firestore. Works across Web, Android APK, and iOS app.
  */
 export async function enableBrowserNotifications(uid: string): Promise<{
   permission: BrowserNotifPermission;
   fcmToken: string | null;
   error?: string;
 }> {
-  if (typeof window === 'undefined' || typeof Notification === 'undefined') {
+  if (typeof window === 'undefined') {
+    return { permission: 'unsupported', fcmToken: null };
+  }
+
+  // Native Android / iOS path
+  const nativePerm = getNativePushPermission();
+  if (nativePerm !== null) {
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = async (perm: BrowserNotifPermission, token: string | null, err?: string) => {
+        if (settled) return;
+        settled = true;
+        window.removeEventListener('schmoopie:native-push-token', onNativeEvent as EventListener);
+        clearTimeout(timeoutId);
+        if (perm === 'granted') {
+          await saveFcmDeviceToken(uid, token);
+        }
+        resolve({ permission: perm, fcmToken: token, error: err });
+      };
+
+      const onNativeEvent = (ev: CustomEvent<{ permission?: string; token?: string; error?: string }>) => {
+        const p = ev.detail?.permission;
+        const perm: BrowserNotifPermission =
+          p === 'granted' || p === 'denied' || p === 'default'
+            ? p
+            : getNativePushPermission() || 'default';
+        const tok =
+          typeof ev.detail?.token === 'string' && ev.detail.token.length > 10
+            ? ev.detail.token
+            : getNativePushToken();
+        finish(perm, tok, ev.detail?.error);
+      };
+
+      window.addEventListener('schmoopie:native-push-token', onNativeEvent as EventListener);
+      const timeoutId = setTimeout(() => {
+        const latestPerm = getNativePushPermission() || 'default';
+        const latestTok = getNativePushToken();
+        finish(
+          latestPerm,
+          latestTok,
+          latestPerm === 'granted' && !latestTok
+            ? 'Permission enabled! Token will finish syncing once Firebase Messaging is linked.'
+            : undefined
+        );
+      }, 12000);
+
+      const triggered = requestNativePushPermission();
+      if (!triggered) {
+        finish('unsupported', null, 'Native push bridge is not available in this build.');
+      }
+    });
+  }
+
+  if (typeof Notification === 'undefined') {
     return { permission: 'unsupported', fcmToken: null };
   }
 
@@ -101,9 +199,6 @@ export async function enableBrowserNotifications(uid: string): Promise<{
 
 /**
  * Fires an immediate native browser/OS notification when permission is granted.
- * Uses ServiceWorkerRegistration.showNotification when available (required on
- * mobile Chrome & more reliable across modern desktop browsers), falling back to
- * `new Notification(...)`.
  */
 export async function showBrowserNotification({
   title,
@@ -121,7 +216,6 @@ export async function showBrowserNotification({
 
   const uniqueTag = tag || `schmoopie-${Date.now()}`;
 
-  // 1. Prefer active ServiceWorker showNotification (works on Desktop + Mobile Chrome + Android)
   if ('serviceWorker' in navigator) {
     try {
       const reg =
@@ -142,7 +236,6 @@ export async function showBrowserNotification({
     }
   }
 
-  // 2. Fallback to direct Notification constructor
   try {
     const n = new Notification(title, {
       body,
@@ -193,8 +286,8 @@ export async function sendPartnerPushNotification({
 }
 
 /**
- * Sends a real server-side FCM Web Push to the signed-in user's own registered
- * browser/device tokens to verify end-to-end delivery.
+ * Sends a real server-side FCM push to the signed-in user's own registered
+ * web/Android/iOS device tokens to verify end-to-end delivery.
  */
 export async function sendTestSelfPushNotification(): Promise<{
   sent: number;
@@ -215,7 +308,7 @@ export async function sendTestSelfPushNotification(): Promise<{
       body: JSON.stringify({
         testSelf: true,
         title: 'Schmoopie Push Active 💜',
-        body: 'Background Web Push notifications are connected and working!',
+        body: 'Background push notifications are connected and working!',
         href: '/dashboard/account',
       }),
     });

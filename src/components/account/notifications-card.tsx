@@ -7,11 +7,13 @@ import { useToast } from '@/hooks/use-toast';
 import {
   enableBrowserNotifications,
   getBrowserNotificationPermission,
+  saveFcmDeviceToken,
   sendTestSelfPushNotification,
   showBrowserNotification,
   syncBrowserPushToken,
   type BrowserNotifPermission,
 } from '@/lib/notifications';
+import { isNativeMobileApp } from '@/lib/mobile-app';
 import {
   getStoredAnalyticsConsent,
   setStoredAnalyticsConsent,
@@ -64,7 +66,29 @@ export function NotificationsSettingsCard() {
       });
     }
 
-    return subscribeAnalyticsConsent(setConsent);
+    const onNativePush = (
+      ev: CustomEvent<{ permission?: string; token?: string; error?: string }>
+    ) => {
+      const nextPerm = getBrowserNotificationPermission();
+      setPermission(nextPerm);
+      const tok = typeof ev.detail?.token === 'string' && ev.detail.token.length > 10 ? ev.detail.token : null;
+      if (tok) {
+        setPushReady(true);
+        setPushNote(null);
+        if (user?.uid) {
+          saveFcmDeviceToken(user.uid, tok).catch(() => {});
+        }
+      } else if (ev.detail?.error) {
+        setPushNote(ev.detail.error);
+      }
+    };
+
+    window.addEventListener('schmoopie:native-push-token', onNativePush as EventListener);
+    const unsubConsent = subscribeAnalyticsConsent(setConsent);
+    return () => {
+      window.removeEventListener('schmoopie:native-push-token', onNativePush as EventListener);
+      unsubConsent();
+    };
   }, [user?.uid]);
 
   const handleEnable = async () => {
@@ -170,7 +194,7 @@ export function NotificationsSettingsCard() {
                     </Badge>
                     {pushReady === true && (
                       <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px] text-emerald-500 border-emerald-500/30">
-                        Background Push Synced
+                        {isNativeMobileApp() ? 'Native Push Synced' : 'Background Push Synced'}
                       </Badge>
                     )}
                   </>

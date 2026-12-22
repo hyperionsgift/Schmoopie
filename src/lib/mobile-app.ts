@@ -3,6 +3,9 @@
 interface NativeMobileBridge {
   startGoogleSignIn?: () => void;
   consumePendingSharedPhotos?: () => string;
+  getNativePushStatus?: () => string;
+  getNativePushToken?: () => string;
+  requestNativePushPermission?: () => void;
 }
 
 interface NativeMobileWindow extends Window {
@@ -15,6 +18,12 @@ interface NativeMobileWindow extends Window {
       };
     };
   };
+}
+
+function getActiveNativeBridge(): NativeMobileBridge | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as NativeMobileWindow;
+  return win.SchmoopieAndroid || win.SchmoopieIOS || null;
 }
 
 /**
@@ -76,8 +85,62 @@ export function consumeNativeSharedPhotos(): string[] {
   if (!raw) return [];
   try {
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is string => typeof item === 'string')
+      : [];
   } catch {
     return [];
   }
+}
+
+/**
+ * Returns native OS push permission ('granted' | 'default' | 'denied') when the
+ * installed native Android/iOS build supports native push notifications, or null
+ * on web browsers / older native builds without the push bridge.
+ */
+export function getNativePushPermission(): 'granted' | 'default' | 'denied' | null {
+  const bridge = getActiveNativeBridge();
+  if (!bridge || typeof bridge.getNativePushStatus !== 'function') return null;
+  try {
+    const raw = bridge.getNativePushStatus();
+    if (raw === 'granted' || raw === 'denied' || raw === 'default') {
+      return raw;
+    }
+    return 'default';
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Returns the cached native FCM device token from Android/iOS if available.
+ */
+export function getNativePushToken(): string | null {
+  const bridge = getActiveNativeBridge();
+  if (!bridge || typeof bridge.getNativePushToken !== 'function') return null;
+  try {
+    const token = bridge.getNativePushToken()?.trim();
+    return token && token.length > 10 ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Asks the native Android/iOS shell to show the OS push permission prompt and
+ * emit a `schmoopie:native-push-token` window event with `{ permission, token }`.
+ */
+export function requestNativePushPermission(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+  const bridge = getActiveNativeBridge();
+  if (bridge && typeof bridge.requestNativePushPermission === 'function') {
+    bridge.requestNativePushPermission();
+    return true;
+  }
+  if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+    win.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'requestNativePushPermission' });
+    return true;
+  }
+  return false;
 }

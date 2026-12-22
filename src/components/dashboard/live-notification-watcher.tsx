@@ -8,6 +8,7 @@ import { useUser } from '@/context/user-context';
 import { useToast } from '@/hooks/use-toast';
 import {
   getBrowserNotificationPermission,
+  saveFcmDeviceToken,
   showBrowserNotification,
   syncBrowserPushToken,
 } from '@/lib/notifications';
@@ -30,12 +31,26 @@ export function LiveNotificationWatcher() {
     pathnameRef.current = pathname;
   }, [pathname]);
 
-  // Automatically sync/refresh FCM token on any browser where permission is already granted
+  // Automatically sync/refresh FCM token on any browser or native mobile app where permission is granted
   useEffect(() => {
     if (!user?.uid) return;
     if (getBrowserNotificationPermission() === 'granted') {
       syncBrowserPushToken(user.uid).catch(() => {});
     }
+
+    const onNativePushToken = (
+      ev: CustomEvent<{ permission?: string; token?: string }>
+    ) => {
+      const token = typeof ev.detail?.token === 'string' ? ev.detail.token.trim() : '';
+      if (token.length > 10) {
+        saveFcmDeviceToken(user.uid, token).catch(() => {});
+      }
+    };
+
+    window.addEventListener('schmoopie:native-push-token', onNativePushToken as EventListener);
+    return () => {
+      window.removeEventListener('schmoopie:native-push-token', onNativePushToken as EventListener);
+    };
   }, [user?.uid]);
 
   useEffect(() => {

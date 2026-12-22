@@ -67,6 +67,29 @@ export async function POST(request: Request) {
         body: messageBody,
         tag: `schmoopie-${Date.now()}`,
       },
+      android: {
+        priority: 'high',
+        notification: {
+          channelId: 'schmoopie_alerts',
+          sound: 'default',
+          color: '#A855F7',
+        },
+      },
+      apns: {
+        headers: {
+          'apns-priority': '10',
+        },
+        payload: {
+          aps: {
+            alert: {
+              title,
+              body: messageBody,
+            },
+            sound: 'default',
+            badge: 1,
+          },
+        },
+      },
       webpush: {
         notification: {
           title,

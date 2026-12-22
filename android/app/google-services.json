@@ -1,0 +1,46 @@
+{
+  "project_info": {
+    "project_number": "56774705708",
+    "project_id": "schmoopie-shared-moments",
+    "storage_bucket": "schmoopie-shared-moments.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:56774705708:android:917369e181cdfd5d980789",
+        "android_client_info": {
+          "package_name": "app.schmoopie.android"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "56774705708-vi43vk5lta90k5r3e8fogiorpko4utks.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAJIaAiOyc1823GXyTolKCanmSgd170wHo"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "56774705708-vi43vk5lta90k5r3e8fogiorpko4utks.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "56774705708-fcdonb5m2t1rur3mlcf5nf28o838d0oe.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "app.schmoopie.ios"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

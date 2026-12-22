@@ -67,12 +67,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.schmoopie.android.ui.theme.SchmoopieTheme
+import com.google.firebase.messaging.FirebaseMessaging
 import java.io.ByteArrayOutputStream
 import java.io.File
 import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : ComponentActivity() {
 
@@ -170,8 +173,27 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+  private val notificationPermissionLauncher =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      if (granted) {
+        fetchAndBroadcastFcmToken()
+      } else {
+        dispatchNativePushEvent(permission = "denied", token = "")
+      }
+    }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+
+    SchmoopieFirebaseMessagingService.ensureNotificationChannel(this)
+    SchmoopieFirebaseMessagingService.onTokenRefreshedListener = { refreshedToken ->
+      runOnUiThread {
+        dispatchNativePushEvent(permission = getCurrentNotificationStatus(), token = refreshedToken)
+      }
+    }
+    if (getCurrentNotificationStatus() == "granted") {
+      fetchAndBroadcastFcmToken()
+    }
 
     enableEdgeToEdge(
       statusBarStyle = SystemBarStyle.dark(AndroidColor.parseColor("#0A0A12")),
@@ -213,6 +235,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    SchmoopieFirebaseMessagingService.onTokenRefreshedListener = null
     filePathCallback?.onReceiveValue(null)
     filePathCallback = null
     webView?.destroy()
@@ -237,6 +260,12 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun resolveIncomingAuthOrDeepLink(intent: Intent?): String? {
+    val notifHref = intent?.getStringExtra(SchmoopieFirebaseMessagingService.EXTRA_NOTIFICATION_HREF)
+      ?: intent?.getStringExtra("href")
+    if (!notifHref.isNullOrBlank() && notifHref.startsWith("/")) {
+      return "${getActiveOrigin()}$notifHref"
+    }
+
     val shareUrl = resolveIncomingShareIntent(intent)
     if (!shareUrl.isNullOrBlank()) {
       return shareUrl
@@ -395,6 +424,57 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun getCurrentNotificationStatus(): String {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val granted = ContextCompat.checkSelfPermission(
+        this,
+        Manifest.permission.POST_NOTIFICATIONS
+      ) == PackageManager.PERMISSION_GRANTED
+      if (granted) {
+        return if (NotificationManagerCompat.from(this).areNotificationsEnabled()) "granted" else "denied"
+      }
+      return if (shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+        "default"
+      } else {
+        "default"
+      }
+    }
+    return if (NotificationManagerCompat.from(this).areNotificationsEnabled()) "granted" else "denied"
+  }
+
+  private fun fetchAndBroadcastFcmToken() {
+    try {
+      FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+        val token = if (task.isSuccessful) task.result.orEmpty() else ""
+        if (token.isNotBlank()) {
+          SchmoopieFirebaseMessagingService.saveCachedToken(applicationContext, token)
+        }
+        runOnUiThread {
+          dispatchNativePushEvent(
+            permission = getCurrentNotificationStatus(),
+            token = token.ifBlank { SchmoopieFirebaseMessagingService.getCachedToken(applicationContext) }
+          )
+        }
+      }
+    } catch (_: Exception) {
+      dispatchNativePushEvent(
+        permission = getCurrentNotificationStatus(),
+        token = SchmoopieFirebaseMessagingService.getCachedToken(applicationContext)
+      )
+    }
+  }
+
+  private fun dispatchNativePushEvent(permission: String, token: String) {
+    val payload = JSONObject().apply {
+      put("permission", permission)
+      put("token", token)
+    }.toString()
+    val js = "window.dispatchEvent(new CustomEvent('schmoopie:native-push-token', { detail: $payload }));"
+    webView?.post {
+      webView?.evaluateJavascript(js, null)
+    }
+  }
+
   private inner class SchmoopieAndroidBridge {
     @JavascriptInterface
     fun startGoogleSignIn() {
@@ -412,6 +492,35 @@ class MainActivity : ComponentActivity() {
         }
         pendingSharedPhotos.clear()
         return arr.toString()
+      }
+    }
+
+    @JavascriptInterface
+    fun getNativePushStatus(): String {
+      return getCurrentNotificationStatus()
+    }
+
+    @JavascriptInterface
+    fun getNativePushToken(): String {
+      return SchmoopieFirebaseMessagingService.getCachedToken(applicationContext)
+    }
+
+    @JavascriptInterface
+    fun requestNativePushPermission() {
+      runOnUiThread {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          val granted = ContextCompat.checkSelfPermission(
+            this@MainActivity,
+            Manifest.permission.POST_NOTIFICATIONS
+          ) == PackageManager.PERMISSION_GRANTED
+          if (granted) {
+            fetchAndBroadcastFcmToken()
+          } else {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+          }
+        } else {
+          fetchAndBroadcastFcmToken()
+        }
       }
     }
   }
