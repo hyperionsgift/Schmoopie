@@ -14,6 +14,7 @@
       ".next",
       ".agents",
       "android",
+      "*.apk",
       ".env",
       ".env.*",
       ".schmoopie-admin.local.json",
