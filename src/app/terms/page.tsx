@@ -30,14 +30,25 @@ export default function TermsOfServicePage() {
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         <div className="space-y-2">
           <h1 className="font-headline text-3xl sm:text-4xl font-bold">Terms of Service</h1>
-          <p className="text-sm text-muted-foreground">Effective Date: December 21, 2026</p>
+          <p className="text-sm text-muted-foreground">
+            Effective Date: December 21, 2026 · Operated by The Arx Group LLC
+          </p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-foreground/90">
           <section className="space-y-2">
             <h2 className="font-headline text-xl font-bold text-foreground">1. Acceptance of Terms</h2>
             <p>
-              By creating an account or using Schmoopie: Shared Moments (&ldquo;Schmoopie&rdquo;), you agree to these Terms of Service and our{' '}
+              By creating an account or using Schmoopie: Shared Moments (&ldquo;Schmoopie&rdquo;), operated by{' '}
+              <a
+                href="https://arxgroup.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                The Arx Group LLC
+              </a>
+              , you agree to these Terms of Service and our{' '}
               <Link href="/privacy" className="text-primary underline">
                 Privacy Policy
               </Link>
@@ -69,10 +80,14 @@ export default function TermsOfServicePage() {
           <section className="space-y-2">
             <h2 className="font-headline text-xl font-bold text-foreground">5. Disclaimers &amp; Contact</h2>
             <p>
-              Schmoopie is provided &ldquo;as is&rdquo; without warranties of uninterrupted availability. We recommend using the built-in JSON or Google Drive Backup feature to keep personal copies of treasured memories. For support, visit our{' '}
+              Schmoopie is provided &ldquo;as is&rdquo; by The Arx Group LLC without warranties of uninterrupted availability. We recommend using the built-in JSON or Google Drive Backup feature to keep personal copies of treasured memories. For support, visit our{' '}
               <Link href="/support" className="text-primary underline">
                 Support Page
-              </Link>
+              </Link>{' '}
+              or email{' '}
+              <a href="mailto:info@arxgroup.co" className="text-primary underline">
+                info@arxgroup.co
+              </a>
               .
             </p>
           </section>

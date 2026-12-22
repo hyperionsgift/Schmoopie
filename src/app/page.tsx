@@ -65,7 +65,18 @@ export default function Home() {
             Delete Account
           </Link>
         </div>
-        <p>&copy; {new Date().getFullYear()} Schmoopie. All rights reserved.</p>
+        <p>
+          &copy; {new Date().getFullYear()} Schmoopie · Operated by{' '}
+          <a
+            href="https://arxgroup.co"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-foreground underline underline-offset-4 transition-colors"
+          >
+            The Arx Group LLC
+          </a>
+          . All rights reserved.
+        </p>
       </footer>
     </div>
   );

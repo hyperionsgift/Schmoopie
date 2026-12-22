@@ -47,12 +47,24 @@ export default function SupportPage() {
                 Questions, feedback, or bug reports—reach us directly by email.
               </CardDescription>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-2.5">
               <Button asChild className="schmoopie-cta rounded-full">
-                <a href="mailto:hyperions.gift@gmail.com?subject=Schmoopie%20Support">
-                  Email hyperions.gift@gmail.com
+                <a href="mailto:info@arxgroup.co?subject=Schmoopie%20Support">
+                  Email info@arxgroup.co
                 </a>
               </Button>
+              <p className="text-xs text-muted-foreground">
+                Operated by{' '}
+                <a
+                  href="https://arxgroup.co"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-primary underline"
+                >
+                  The Arx Group LLC
+                </a>{' '}
+                · (414) 455-4949
+              </p>
             </CardContent>
           </Card>
 

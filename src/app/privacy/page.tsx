@@ -30,14 +30,25 @@ export default function PrivacyPolicyPage() {
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8">
         <div className="space-y-2">
           <h1 className="font-headline text-3xl sm:text-4xl font-bold">Privacy Policy</h1>
-          <p className="text-sm text-muted-foreground">Effective Date: December 21, 2026</p>
+          <p className="text-sm text-muted-foreground">
+            Effective Date: December 21, 2026 · Operated by The Arx Group LLC
+          </p>
         </div>
 
         <div className="space-y-6 text-sm leading-relaxed text-foreground/90">
           <section className="space-y-2">
             <h2 className="font-headline text-xl font-bold text-foreground">1. Private by Design</h2>
             <p>
-              Schmoopie: Shared Moments (&ldquo;Schmoopie&rdquo;) is built as a private space for you and your paired partner. Your posts, photos, albums, wine/cocktail/restaurant logs, games, calendar events, and messages are stored securely in Google Firebase and restricted via strict access rules so only you and your explicitly linked partner can view them.
+              Schmoopie: Shared Moments (&ldquo;Schmoopie&rdquo;), operated by{' '}
+              <a
+                href="https://arxgroup.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                The Arx Group LLC
+              </a>
+              , is built as a private space for you and your paired partner. Your posts, photos, albums, wine/cocktail/restaurant logs, games, calendar events, and messages are stored securely in Google Firebase and restricted via strict access rules so only you and your explicitly linked partner can view them.
             </p>
           </section>
 
@@ -102,15 +113,24 @@ export default function PrivacyPolicyPage() {
           <section className="space-y-2">
             <h2 className="font-headline text-xl font-bold text-foreground">7. Contact Us</h2>
             <p>
-              Questions about privacy or your data? Reach us anytime via our{' '}
+              Questions about privacy or your data? Reach{' '}
+              <a
+                href="https://arxgroup.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                The Arx Group LLC
+              </a>{' '}
+              anytime via our{' '}
               <Link href="/support" className="text-primary underline">
                 Support Page
-              </Link>{' '}
-              or email{' '}
-              <a href="mailto:hyperions.gift@gmail.com" className="text-primary underline">
-                hyperions.gift@gmail.com
+              </Link>
+              , email{' '}
+              <a href="mailto:info@arxgroup.co" className="text-primary underline">
+                info@arxgroup.co
               </a>
-              .
+              , or write to The Arx Group LLC, 1020 E Land Pl, Milwaukee, WI 53202.
             </p>
           </section>
         </div>

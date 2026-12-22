@@ -80,6 +80,13 @@ const jsonLd = {
   operatingSystem: 'Web, Android, iOS',
   description:
     'A private couples app for shared moments, photo albums, date-night calendars, wine and dining logs, movie nights, game scoreboards, and private chat.',
+  publisher: {
+    '@type': 'Organization',
+    name: 'The Arx Group LLC',
+    url: 'https://arxgroup.co',
+    email: 'info@arxgroup.co',
+    telephone: '+1-414-455-4949',
+  },
   offers: {
     '@type': 'Offer',
     price: '0',

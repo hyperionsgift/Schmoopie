@@ -45,7 +45,7 @@ export default function DeleteAccountPage() {
           </CardHeader>
           <CardContent className="space-y-3 text-sm text-foreground/90">
             <ol className="list-decimal pl-5 space-y-2">
-              <li>Sign in to Schmoopie on the web or Android app.</li>
+              <li>Sign in to Schmoopie on the web, Android, or iOS app.</li>
               <li>Open <strong>Account Settings</strong> (recommended: download a JSON or Google Drive backup first if you want a personal copy).</li>
               <li>Scroll to the <strong>Danger Zone</strong> at the bottom and tap <strong>Delete Account</strong>.</li>
               <li>Confirm deletion—your Firebase Authentication credentials, profile document, and personal notifications are permanently deleted immediately.</li>
@@ -67,11 +67,23 @@ export default function DeleteAccountPage() {
               If you cannot sign in to the app, email us from the address associated with your account and we will verify and permanently delete your account and associated data within 7 days.
             </p>
             <Button asChild variant="outline" className="rounded-full">
-              <a href="mailto:hyperions.gift@gmail.com?subject=Schmoopie%20Account%20Deletion%20Request">
+              <a href="mailto:info@arxgroup.co?subject=Schmoopie%20Account%20Deletion%20Request">
                 <Mail className="h-4 w-4 mr-1.5" />
                 Request Account Deletion
               </a>
             </Button>
+            <p className="text-xs text-muted-foreground pt-1">
+              Operated by{' '}
+              <a
+                href="https://arxgroup.co"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-primary underline"
+              >
+                The Arx Group LLC
+              </a>{' '}
+              · 1020 E Land Pl, Milwaukee, WI 53202
+            </p>
           </CardContent>
         </Card>
       </main>
