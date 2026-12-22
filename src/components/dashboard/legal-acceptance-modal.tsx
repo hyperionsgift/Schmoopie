@@ -133,7 +133,7 @@ export function LegalAcceptanceModal() {
             <ExternalLink className="h-4 w-4 text-primary" />
           </Link>
           <p className="text-xs text-muted-foreground leading-relaxed pt-1">
-            Your moments, photos, and messages stay private between you and your paired partner. You can export or delete your account anytime in Account Settings.
+            Your moments, photos, and messages stay private by default. You can manage notifications, privacy preferences, backups, or delete your account anytime in Settings.
           </p>
         </div>
 

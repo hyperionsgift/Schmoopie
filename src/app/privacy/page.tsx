@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
         <div className="space-y-2">
           <h1 className="font-headline text-3xl sm:text-4xl font-bold">Privacy Policy</h1>
           <p className="text-sm text-muted-foreground">
-            Effective Date: December 21, 2026 · Operated by The Arx Group LLC
+            Effective Date: December 22, 2026 · Operated by The Arx Group LLC
           </p>
         </div>
 
@@ -39,7 +39,7 @@ export default function PrivacyPolicyPage() {
           <section className="space-y-2">
             <h2 className="font-headline text-xl font-bold text-foreground">1. Private by Design</h2>
             <p>
-              Schmoopie: Shared Moments (&ldquo;Schmoopie&rdquo;), operated by{' '}
+              Schmoopie (&ldquo;Schmoopie&rdquo;), operated by{' '}
               <a
                 href="https://arxgroup.co"
                 target="_blank"
@@ -48,7 +48,7 @@ export default function PrivacyPolicyPage() {
               >
                 The Arx Group LLC
               </a>
-              , is built as a private space for you and your paired partner. Your posts, photos, albums, wine/cocktail/restaurant logs, games, calendar events, and messages are stored securely in Google Firebase and restricted via strict access rules so only you and your explicitly linked partner can view them.
+              , is built as a private space for couples—and for solo explorers building their own lifestyle catalog. Your posts, photos, albums, wine/cocktail/restaurant logs, check-ins, games, calendar events, and messages are stored securely in Google Firebase and restricted via strict access rules so only you and your explicitly linked partner can view them.
             </p>
           </section>
 
@@ -56,21 +56,40 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-headline text-xl font-bold text-foreground">2. Information We Collect</h2>
             <ul className="list-disc pl-5 space-y-1.5">
               <li><strong>Account Information:</strong> Your display name, email address, phone number (if using SMS sign-in or partner invites), and optional profile photo.</li>
-              <li><strong>User-Created Content:</strong> Moments posts, photo albums, tasting notes, dining logs, movie watchlists, game scores, calendar events, to-dos, and private couple messages.</li>
+              <li><strong>User-Created Content:</strong> Moments posts, photo albums, venue check-ins, tasting notes, dining logs, movie watchlists, game scores, calendar events, to-dos, and private couple messages.</li>
               <li><strong>Optional Device Permissions:</strong>
                 <ul className="list-disc pl-5 mt-1 space-y-1">
-                  <li><em>Camera &amp; Photos:</em> Used only when you choose to upload photos or scan wine labels, menus, or score sheets.</li>
-                  <li><em>Location (Optional):</em> Used only when you tap &ldquo;Use My Location&rdquo; to find nearby restaurants, venues, or movie theaters. We do not track background location.</li>
+                  <li><em>Camera &amp; Photos:</em> Used only when you choose to take or upload photos or scan wine labels, menus, or score sheets.</li>
+                  <li><em>Location (Optional):</em> Used only when you tap &ldquo;Use My Location&rdquo; to find nearby restaurants, venues, movie theaters, or—if you opt into Find My Schmoopie—to approximate general distance/city for matches. We do not track continuous background location.</li>
                   <li><em>Contacts (Optional):</em> Used only if you choose a partner from your phone&apos;s native Contact Picker; we never upload your address book.</li>
-                  <li><em>Notifications (Optional):</em> Used only when enabled to alert you to partner messages, calendar invites, and shared moments.</li>
+                  <li><em>Notifications (Optional):</em> Used only when switched on in <strong>Settings</strong> to deliver push or browser alerts for partner messages, calendar invites, and shared moments.</li>
                 </ul>
               </li>
-              <li><strong>Analytics:</strong> We use privacy-safe Google Analytics 4 (with IP anonymization and no personal message content) to understand feature usage and improve app reliability.</li>
+              <li><strong>Analytics:</strong> We use privacy-safe Google Analytics 4 (with no personal message content) to understand feature usage and improve reliability. You can toggle optional analytics off anytime in <strong>Settings</strong>.</li>
             </ul>
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">3. Google API Services (Drive &amp; Calendar)</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">3. Find My Schmoopie (Optional Opt-In Discovery)</h2>
+            <p>
+              If you are unpaired and 18 or older, you may optionally turn on <strong>Find My Schmoopie</strong>. Discovery is off by default:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5">
+              <li>Only your display name, general city/approximate proximity (never your exact street address), opted-in bio/prompts, Taste DNA highlights (such as favorite cuisines, wine styles, and games), and photos you <strong>explicitly opt in</strong> are ever visible to potential matches.</li>
+              <li>Your private moments, personal notes, and non-opted-in photos are never shared with discovery profiles.</li>
+              <li>You can turn discovery off, remove opted-in photos, or block/report users at any time—and discovery is automatically hidden and disabled the moment you pair with a partner.</li>
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="font-headline text-xl font-bold text-foreground">4. Safe Unpair &amp; 90-Day Decoupled Media Vault</h2>
+            <p>
+              If a paired couple unpairs, shared photos, albums, posts, and messages are immediately decoupled (all previous storage download URLs are revoked so old links stop working right away) and stored in a locked server vault for up to 90 days. Restoring a vault requires mutual confirmation after both users reunite; otherwise it is automatically deleted after 90 days. Either user can permanently erase the vault immediately at any time, and deleting your account irreversibly purges your archived vaults. Personal data backups intentionally exclude private chat messages and shared photo albums.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="font-headline text-xl font-bold text-foreground">5. Google API Services (Drive &amp; Calendar)</h2>
             <p>
               If you choose to back up your data to Google Drive or post a Schmoopie date-night event to Google Calendar, Schmoopie accesses only the specific files it creates (<code>drive.file</code>) or events you explicitly push (<code>calendar.events</code>). Schmoopie&apos;s use and transfer of information received from Google APIs adheres to the{' '}
               <a
@@ -86,16 +105,16 @@ export default function PrivacyPolicyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">4. AI Features</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">6. AI Features</h2>
             <p>
               When you choose to scan a wine label, cocktail menu, restaurant photo, or Gin Rummy score sheet, that image is processed via Google Gemini AI solely to extract the structured text fields for your log.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">5. Data Retention &amp; Account Deletion</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">7. Data Retention &amp; Account Deletion</h2>
             <p>
-              You can export a full JSON backup or permanently delete your account and associated personal data at any time from <strong>Account Settings</strong> inside the app, or view our{' '}
+              You can export a full JSON backup or permanently delete your account and associated personal data at any time from <strong>Settings &rarr; Danger Zone</strong> inside the app, or view our{' '}
               <Link href="/delete-account" className="text-primary underline">
                 Account Deletion Guide
               </Link>
@@ -104,14 +123,14 @@ export default function PrivacyPolicyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">6. Children&apos;s Privacy</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">8. Children&apos;s Privacy &amp; Age Requirements</h2>
             <p>
-              Schmoopie is not directed to individuals under the age of 13 (or 16 where applicable by law), and we do not knowingly collect personal information from children.
+              Schmoopie is not directed to individuals under the age of 13 (or 16 where applicable by law), and we do not knowingly collect personal information from children. Optional Find My Schmoopie discovery features are strictly limited to adults aged 18 and older.
             </p>
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">7. Contact Us</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">9. Contact Us</h2>
             <p>
               Questions about privacy or your data? Reach{' '}
               <a
