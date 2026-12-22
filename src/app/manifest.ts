@@ -17,10 +17,24 @@ export default function manifest(): MetadataRoute.Manifest {
         type: 'image/svg+xml',
       },
       {
+        src: '/icon-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+      },
+      {
         src: '/apple-icon.svg',
         sizes: '180x180',
         type: 'image/svg+xml',
       },
     ],
+    share_target: {
+      action: '/dashboard',
+      method: 'GET',
+      params: {
+        title: 'shareTitle',
+        text: 'shareText',
+        url: 'shareUrl',
+      },
+    },
   };
 }

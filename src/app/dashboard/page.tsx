@@ -36,6 +36,7 @@ import {
   Heart,
   History,
   ImagePlus,
+  Link2,
   Loader2,
   MapPin,
   MapPinCheckInside,
@@ -72,6 +73,7 @@ import { TasteDnaCard, type TasteDnaSummary } from '@/components/dashboard/taste
 import { CheckInDialog } from '@/components/checkins/check-in-dialog';
 import { EventEditorDialog } from '@/components/calendar/event-editor-dialog';
 import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
+import { SharedLinkCard, type SharedLinkData } from '@/components/dashboard/shared-link-card';
 import { EVENT_CATEGORY_META, type CoupleEvent } from '@/lib/calendar-sync';
 import { trackEvent } from '@/lib/analytics';
 import { sendPartnerPushNotification } from '@/lib/notifications';
@@ -103,6 +105,7 @@ interface FeedPost {
   authorPhotoUrl?: string | null;
   caption: string;
   photoUrls: string[];
+  sharedLink?: SharedLinkData | null;
   tag?: string | null;
   location?: string | null;
   albumId?: string | null;
@@ -402,6 +405,10 @@ export default function DashboardHomeFeedPage() {
   const [includePostInDating, setIncludePostInDating] = useState(false);
   const [photoFiles, setPhotoFiles] = useState<File[]>([]);
   const [photoPreviews, setPhotoPreviews] = useState<string[]>([]);
+  const [sharedLink, setSharedLink] = useState<SharedLinkData | null>(null);
+  const [showLinkInput, setShowLinkInput] = useState(false);
+  const [linkDraft, setLinkDraft] = useState('');
+  const [isLoadingLinkPreview, setIsLoadingLinkPreview] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [showComposerExtras, setShowComposerExtras] = useState(false);
 
@@ -970,12 +977,130 @@ export default function DashboardHomeFeedPage() {
     setPhotoPreviews((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const attachLinkFromUrl = async (rawUrl: string, fallbackTitle?: string | null) => {
+    const cleaned = rawUrl.trim();
+    if (!cleaned) return;
+    setIsLoadingLinkPreview(true);
+    try {
+      const res = await fetch('/api/link-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: cleaned }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.preview) {
+        setSharedLink({
+          ...data.preview,
+          title:
+            data.preview.title && data.preview.title !== data.preview.domain
+              ? data.preview.title
+              : fallbackTitle || data.preview.title || cleaned,
+        });
+      } else {
+        const normalized = cleaned.startsWith('http') ? cleaned : `https://${cleaned}`;
+        setSharedLink({
+          url: normalized,
+          title: fallbackTitle || normalized,
+          kind: /(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|vimeo\.com)/i.test(normalized)
+            ? 'video'
+            : 'article',
+        });
+      }
+      setLinkDraft('');
+      setShowLinkInput(false);
+      setShowComposerExtras(true);
+    } catch {
+      const normalized = cleaned.startsWith('http') ? cleaned : `https://${cleaned}`;
+      setSharedLink({ url: normalized, title: fallbackTitle || normalized, kind: 'article' });
+    } finally {
+      setIsLoadingLinkPreview(false);
+    }
+  };
+
+  // Handle incoming shares from Android System Share Sheet & PWA Web Share Target
+  useEffect(() => {
+    if (typeof window === 'undefined' || !user?.uid) return;
+    const params = new URLSearchParams(window.location.search);
+    const shareUrl = params.get('shareUrl') || '';
+    const shareTitle = params.get('shareTitle') || '';
+    const shareText = params.get('shareText') || '';
+    const sharePhotos = params.get('sharePhotos') === '1';
+    const shareIncoming =
+      params.get('shareIncoming') === '1' ||
+      Boolean(shareUrl || shareTitle || shareText || sharePhotos);
+
+    if (!shareIncoming) return;
+
+    // Pull any URL embedded inside shareText if shareUrl wasn't passed separately
+    let targetUrl = shareUrl.trim();
+    let cleanText = shareText.trim();
+    if (!targetUrl && cleanText) {
+      const match = cleanText.match(/https?:\/\/[^\s<>"'()]+/i);
+      if (match?.[0]) {
+        targetUrl = match[0].replace(/[.,;!?]+$/, '');
+        cleanText = cleanText.replace(match[0], '').trim();
+      }
+    }
+
+    if (cleanText) {
+      setCaption(cleanText);
+    } else if (shareTitle && !targetUrl) {
+      setCaption(shareTitle);
+    }
+
+    if (targetUrl) {
+      attachLinkFromUrl(targetUrl, shareTitle || null);
+    }
+
+    // Consume any photos handed over via SchmoopieAndroid JS bridge
+    try {
+      const androidBridge = (
+        window as unknown as {
+          SchmoopieAndroid?: { consumePendingSharedPhotos?: () => string };
+        }
+      ).SchmoopieAndroid;
+      if (androidBridge && typeof androidBridge.consumePendingSharedPhotos === 'function') {
+        const rawJson = androidBridge.consumePendingSharedPhotos();
+        const dataUris = JSON.parse(rawJson || '[]') as string[];
+        if (Array.isArray(dataUris) && dataUris.length > 0) {
+          Promise.all(
+            dataUris.slice(0, 6).map(async (dataUri, idx) => {
+              const resp = await fetch(dataUri);
+              const blob = await resp.blob();
+              return {
+                file: new File([blob], `shared-photo-${Date.now()}-${idx}.jpg`, {
+                  type: blob.type || 'image/jpeg',
+                }),
+                preview: dataUri,
+              };
+            })
+          )
+            .then((items) => {
+              setPhotoFiles((prev) => [...prev, ...items.map((i) => i.file)].slice(0, 6));
+              setPhotoPreviews((prev) => [...prev, ...items.map((i) => i.preview)].slice(0, 6));
+            })
+            .catch(() => {});
+        }
+      }
+    } catch {
+      // ignore bridge errors
+    }
+
+    setShowComposerExtras(true);
+    window.history.replaceState({}, '', '/dashboard');
+    toast({
+      title: 'Ready to Post!',
+      description: 'Review your shared item above and tap Post Moment.',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
+
   const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.uid) return;
     const trimmedCaption = caption.trim();
-    if (!trimmedCaption && photoFiles.length === 0) {
-      toast({ variant: 'destructive', title: 'Write something or add a photo first.' });
+    if (!trimmedCaption && photoFiles.length === 0 && !sharedLink) {
+      toast({ variant: 'destructive', title: 'Write something, attach a link, or add a photo first.' });
       return;
     }
 
@@ -1002,6 +1127,7 @@ export default function DashboardHomeFeedPage() {
         authorPhotoUrl: user.profilePictureUrl || null,
         caption: trimmedCaption,
         photoUrls: uploadedUrls,
+        sharedLink: sharedLink || null,
         tag: selectedTag || null,
         location: location.trim() || null,
         albumId: chosenAlbum?.id || null,
@@ -1035,7 +1161,9 @@ export default function DashboardHomeFeedPage() {
         const senderLabel = user.name || 'Your Schmoopie';
         const notifBody = trimmedCaption
           ? `posted a moment: "${trimmedCaption.slice(0, 90)}"`
-          : `shared ${uploadedUrls.length} ${uploadedUrls.length === 1 ? 'photo' : 'photos'} on Moments Feed`;
+          : sharedLink
+            ? `shared a ${sharedLink.kind === 'video' ? 'video' : 'link'}: "${sharedLink.title.slice(0, 80)}"`
+            : `shared ${uploadedUrls.length} ${uploadedUrls.length === 1 ? 'photo' : 'photos'} on Moments Feed`;
         await addDoc(collection(db, 'notifications'), {
           recipientUid: user.partnerUid,
           senderUid: user.uid,
@@ -1048,12 +1176,16 @@ export default function DashboardHomeFeedPage() {
         }).catch(() => {});
         sendPartnerPushNotification({
           title: `${senderLabel} shared a moment`,
-          body: trimmedCaption ? trimmedCaption.slice(0, 120) : notifBody,
+          body: trimmedCaption
+            ? trimmedCaption.slice(0, 120)
+            : sharedLink
+              ? sharedLink.title.slice(0, 120)
+              : notifBody,
           href: '/dashboard',
         });
       }
 
-      trackEvent('moment_posted', { photo_count: uploadedUrls.length });
+      trackEvent('moment_posted', { photo_count: uploadedUrls.length, has_link: Boolean(sharedLink) });
 
       setCaption('');
       setSelectedTag('');
@@ -1062,6 +1194,9 @@ export default function DashboardHomeFeedPage() {
       setIncludePostInDating(false);
       setPhotoFiles([]);
       setPhotoPreviews([]);
+      setSharedLink(null);
+      setShowLinkInput(false);
+      setLinkDraft('');
       setShowComposerExtras(false);
       toast({
         title: 'Moment Posted!',
@@ -1393,7 +1528,50 @@ export default function DashboardHomeFeedPage() {
                   </div>
                 )}
 
-                {(showComposerExtras || photoPreviews.length > 0 || caption.length > 0) && (
+                {isLoadingLinkPreview && (
+                  <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-background/50 px-3.5 py-2.5 text-xs text-muted-foreground">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    Fetching link preview...
+                  </div>
+                )}
+
+                {sharedLink && (
+                  <SharedLinkCard
+                    link={sharedLink}
+                    compact
+                    onRemove={() => setSharedLink(null)}
+                  />
+                )}
+
+                {showLinkInput && !sharedLink && (
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={linkDraft}
+                      onChange={(e) => setLinkDraft(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          attachLinkFromUrl(linkDraft);
+                        }
+                      }}
+                      placeholder="Paste an article, YouTube, TikTok, or Reel URL..."
+                      className="h-9 rounded-full text-xs bg-background/60"
+                      disabled={isLoadingLinkPreview}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      className="rounded-full h-9 text-xs shrink-0"
+                      onClick={() => attachLinkFromUrl(linkDraft)}
+                      disabled={isLoadingLinkPreview || !linkDraft.trim()}
+                    >
+                      Attach
+                    </Button>
+                  </div>
+                )}
+
+                {(showComposerExtras || photoPreviews.length > 0 || caption.length > 0 || Boolean(sharedLink)) && (
                   <div className="space-y-3 pt-1">
                     <div className="flex flex-wrap gap-1.5">
                       {POST_TAGS.map((tag) => (
@@ -1464,7 +1642,7 @@ export default function DashboardHomeFeedPage() {
                     className="hidden"
                     onChange={handleSelectPhotos}
                   />
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <Button
                       type="button"
                       variant="outline"
@@ -1487,13 +1665,24 @@ export default function DashboardHomeFeedPage() {
                       <ImagePlus className="h-3.5 w-3.5 mr-1.5 text-primary" />
                       Photos {photoFiles.length > 0 ? `(${photoFiles.length}/6)` : ''}
                     </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="rounded-full h-8 text-xs"
+                      onClick={() => setShowLinkInput((v) => !v)}
+                      disabled={isPosting || Boolean(sharedLink)}
+                    >
+                      <Link2 className="h-3.5 w-3.5 mr-1.5 text-primary" />
+                      Link
+                    </Button>
                   </div>
 
                   <Button
                     type="submit"
                     size="sm"
                     className="schmoopie-cta rounded-full px-5 h-8 text-xs font-semibold"
-                    disabled={isPosting || (!caption.trim() && photoFiles.length === 0)}
+                    disabled={isPosting || (!caption.trim() && photoFiles.length === 0 && !sharedLink)}
                   >
                     {isPosting ? (
                       <>
@@ -1640,6 +1829,8 @@ export default function DashboardHomeFeedPage() {
                             {post.caption}
                           </p>
                         )}
+
+                        {post.sharedLink && <SharedLinkCard link={post.sharedLink} />}
 
                         {post.photoUrls && post.photoUrls.length > 0 && (
                           <div

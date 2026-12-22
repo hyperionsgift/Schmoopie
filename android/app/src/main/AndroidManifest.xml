@@ -46,6 +46,27 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="schmoopie" android:host="auth-callback" />
             </intent-filter>
+
+            <!-- Android System Share Target: Articles, Videos, Links & Text -->
+            <intent-filter android:label="Share to Schmoopie">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- Android System Share Target: Single Photo -->
+            <intent-filter android:label="Share Photo to Schmoopie">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+
+            <!-- Android System Share Target: Multiple Photos -->
+            <intent-filter android:label="Share Photos to Schmoopie">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
         </activity>
 
         <provider

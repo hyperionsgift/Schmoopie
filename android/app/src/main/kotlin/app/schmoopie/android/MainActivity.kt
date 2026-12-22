@@ -4,11 +4,15 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.util.Base64
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -66,7 +70,9 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import app.schmoopie.android.ui.theme.SchmoopieTheme
+import java.io.ByteArrayOutputStream
 import java.io.File
+import org.json.JSONArray
 
 class MainActivity : ComponentActivity() {
 
@@ -78,6 +84,7 @@ class MainActivity : ComponentActivity() {
   private var pendingWebPermissionRequest: PermissionRequest? = null
   private var pendingFileChooserCallback: ValueCallback<Array<Uri>>? = null
   private var pendingFileChooserParams: WebChromeClient.FileChooserParams? = null
+  private val pendingSharedPhotos = mutableListOf<String>()
 
   private var isPageLoading by mutableStateOf(true)
   private var hasInitialLoadCompleted by mutableStateOf(false)
@@ -230,6 +237,11 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun resolveIncomingAuthOrDeepLink(intent: Intent?): String? {
+    val shareUrl = resolveIncomingShareIntent(intent)
+    if (!shareUrl.isNullOrBlank()) {
+      return shareUrl
+    }
+
     val data = intent?.data ?: return null
     if (data.scheme.equals("schmoopie", ignoreCase = true) &&
       data.host.equals("auth-callback", ignoreCase = true)
@@ -246,6 +258,125 @@ class MainActivity : ComponentActivity() {
       return raw
     }
     return null
+  }
+
+  @Suppress("DEPRECATION")
+  private fun resolveIncomingShareIntent(intent: Intent?): String? {
+    if (intent == null) return null
+    val action = intent.action ?: return null
+    val type = intent.type ?: return null
+
+    if (action == Intent.ACTION_SEND && type.startsWith("text/")) {
+      val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+      val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+      if (sharedText.isBlank() && sharedSubject.isBlank()) return null
+
+      val urlRegex = Regex("https?://[^\\s<>\"'()]+", RegexOption.IGNORE_CASE)
+      val match = urlRegex.find(sharedText)
+      val extractedUrl = match?.value?.trimEnd('.', ',', ';', '!', '?').orEmpty()
+      val remainingText = if (extractedUrl.isNotBlank()) {
+        sharedText.replace(extractedUrl, "").trim()
+      } else {
+        sharedText
+      }
+
+      val uriBuilder = Uri.parse("${getActiveOrigin()}/dashboard").buildUpon()
+        .appendQueryParameter("shareIncoming", "1")
+      if (extractedUrl.isNotBlank()) {
+        uriBuilder.appendQueryParameter("shareUrl", extractedUrl)
+      }
+      if (sharedSubject.isNotBlank()) {
+        uriBuilder.appendQueryParameter("shareTitle", sharedSubject.take(240))
+      }
+      if (remainingText.isNotBlank()) {
+        uriBuilder.appendQueryParameter("shareText", remainingText.take(1000))
+      }
+      return uriBuilder.build().toString()
+    }
+
+    if ((action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE) &&
+      type.startsWith("image/")
+    ) {
+      val uris = mutableListOf<Uri>()
+      if (action == Intent.ACTION_SEND) {
+        val singleUri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
+        if (singleUri != null) uris.add(singleUri)
+      } else {
+        val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+          intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)
+        }
+        if (list != null) uris.addAll(list)
+      }
+
+      if (uris.isEmpty()) return null
+
+      synchronized(pendingSharedPhotos) {
+        pendingSharedPhotos.clear()
+        for (uri in uris.take(6)) {
+          encodeSharedImageUri(uri)?.let { pendingSharedPhotos.add(it) }
+        }
+      }
+
+      val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+      val sharedText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+      val uriBuilder = Uri.parse("${getActiveOrigin()}/dashboard").buildUpon()
+        .appendQueryParameter("shareIncoming", "1")
+        .appendQueryParameter("sharePhotos", "1")
+      if (sharedSubject.isNotBlank()) {
+        uriBuilder.appendQueryParameter("shareTitle", sharedSubject.take(240))
+      }
+      if (sharedText.isNotBlank()) {
+        uriBuilder.appendQueryParameter("shareText", sharedText.take(1000))
+      }
+      return uriBuilder.build().toString()
+    }
+
+    return null
+  }
+
+  private fun encodeSharedImageUri(uri: Uri): String? {
+    return try {
+      val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, boundsOpts)
+      }
+      var sampleSize = 1
+      val maxDim = 1600
+      while (boundsOpts.outWidth / sampleSize > maxDim * 2 ||
+        boundsOpts.outHeight / sampleSize > maxDim * 2
+      ) {
+        sampleSize *= 2
+      }
+      val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+      val decoded = contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, decodeOpts)
+      } ?: return null
+
+      val scaled = if (decoded.width > maxDim || decoded.height > maxDim) {
+        val ratio = minOf(maxDim.toFloat() / decoded.width, maxDim.toFloat() / decoded.height)
+        val w = (decoded.width * ratio).toInt().coerceAtLeast(1)
+        val h = (decoded.height * ratio).toInt().coerceAtLeast(1)
+        Bitmap.createScaledBitmap(decoded, w, h, true).also {
+          if (it !== decoded) decoded.recycle()
+        }
+      } else {
+        decoded
+      }
+
+      val out = ByteArrayOutputStream()
+      scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
+      scaled.recycle()
+      val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+      "data:image/jpeg;base64,$b64"
+    } catch (_: Exception) {
+      null
+    }
   }
 
   private fun resolveInitialUrl(intent: Intent?): String {
@@ -269,6 +400,18 @@ class MainActivity : ComponentActivity() {
     fun startGoogleSignIn() {
       runOnUiThread {
         launchGoogleSignInCustomTab()
+      }
+    }
+
+    @JavascriptInterface
+    fun consumePendingSharedPhotos(): String {
+      synchronized(pendingSharedPhotos) {
+        val arr = JSONArray()
+        for (item in pendingSharedPhotos) {
+          arr.put(item)
+        }
+        pendingSharedPhotos.clear()
+        return arr.toString()
       }
     }
   }
