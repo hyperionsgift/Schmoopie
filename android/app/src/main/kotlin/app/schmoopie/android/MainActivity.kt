@@ -2,6 +2,7 @@ package app.schmoopie.android
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -13,6 +14,8 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
@@ -70,6 +73,8 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.core.view.inputmethod.InputConnectionCompat
 import app.schmoopie.android.ui.theme.SchmoopieTheme
 import com.google.firebase.messaging.FirebaseMessaging
 import java.io.ByteArrayOutputStream
@@ -629,6 +634,93 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /**
+   * Custom WebView enabling native Android keyboard rich media insertion (e.g., Gboard /
+   * Samsung Keyboard GIFs & stickers) via InputConnectionCompat, forwarding the media to
+   * the web app through the `schmoopie:keyboard-media` CustomEvent.
+   */
+  private inner class SchmoopieWebView(context: Context) : WebView(context) {
+    @Suppress("DEPRECATION")
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+      val baseConnection = super.onCreateInputConnection(outAttrs) ?: return null
+      EditorInfoCompat.setContentMimeTypes(
+        outAttrs,
+        arrayOf("image/gif", "image/png", "image/jpeg", "image/webp")
+      )
+      val callback = InputConnectionCompat.OnCommitContentListener { inputContentInfo, flags, _ ->
+        val needsPermission =
+          (flags and InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION) != 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && needsPermission) {
+          try {
+            inputContentInfo.requestPermission()
+          } catch (_: Exception) {
+            return@OnCommitContentListener false
+          }
+        }
+
+        val contentUri = inputContentInfo.contentUri
+        val linkUri = inputContentInfo.linkUri?.toString()
+        val mimeType = inputContentInfo.description.let { desc ->
+          if (desc.mimeTypeCount > 0) desc.getMimeType(0) else null
+        } ?: contentResolver.getType(contentUri) ?: "image/gif"
+
+        Thread {
+          try {
+            val bytes = contentResolver.openInputStream(contentUri)?.use { input ->
+              val buffer = ByteArrayOutputStream()
+              val chunk = ByteArray(16 * 1024)
+              var total = 0
+              val maxBytes = 12 * 1024 * 1024 // 12 MB safety cap
+              while (true) {
+                val read = input.read(chunk)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                  return@use null
+                }
+                buffer.write(chunk, 0, read)
+              }
+              buffer.toByteArray()
+            }
+
+            if (bytes != null && bytes.isNotEmpty()) {
+              val ext = when {
+                mimeType.contains("gif", ignoreCase = true) -> "gif"
+                mimeType.contains("webp", ignoreCase = true) -> "webp"
+                mimeType.contains("png", ignoreCase = true) -> "png"
+                else -> "jpg"
+              }
+              val b64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+              val dataUri = "data:$mimeType;base64,$b64"
+              val payload = JSONObject().apply {
+                put("dataUri", dataUri)
+                put("mimeType", mimeType)
+                put("fileName", "gboard_${System.currentTimeMillis()}.$ext")
+                if (!linkUri.isNullOrBlank()) put("linkUri", linkUri)
+              }.toString()
+              val js = "window.dispatchEvent(new CustomEvent('schmoopie:keyboard-media', { cancelable: true, detail: $payload }));"
+              post {
+                evaluateJavascript(js, null)
+              }
+            }
+          } catch (_: Exception) {
+            // Ignore unreadable keyboard media URI
+          } finally {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1 && needsPermission) {
+              try {
+                inputContentInfo.releasePermission()
+              } catch (_: Exception) {
+              }
+            }
+          }
+        }.start()
+
+        true
+      }
+      return InputConnectionCompat.createWrapper(baseConnection, outAttrs, callback)
+    }
+  }
+
   private fun openExternalUri(uri: Uri) {
     try {
       startActivity(Intent(Intent.ACTION_VIEW, uri))
@@ -665,7 +757,7 @@ class MainActivity : ComponentActivity() {
       AndroidView(
         modifier = Modifier.fillMaxSize(),
         factory = { context ->
-          WebView(context).apply {
+          SchmoopieWebView(context).apply {
             setBackgroundColor(AndroidColor.parseColor("#0A0A12"))
 
             settings.apply {

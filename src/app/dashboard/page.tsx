@@ -234,9 +234,37 @@ function PostComments({
   const [comments, setComments] = useState<FeedComment[]>([]);
   const [draft, setDraft] = useState('');
   const [selectedGif, setSelectedGif] = useState<SelectedGif | null>(null);
+  const [pendingGifFile, setPendingGifFile] = useState<File | null>(null);
   const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const isSendingRef = useRef(false);
+  const commentInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onKeyboardMedia = async (
+      ev: CustomEvent<{ dataUri?: string; mimeType?: string; fileName?: string }>
+    ) => {
+      if (document.activeElement !== commentInputRef.current) return;
+      const dataUri = ev.detail?.dataUri;
+      if (!dataUri || !dataUri.startsWith('data:image/')) return;
+      ev.preventDefault();
+      try {
+        const res = await fetch(dataUri);
+        const blob = await res.blob();
+        const mime = ev.detail?.mimeType || blob.type || 'image/gif';
+        const ext = mime.includes('gif') ? 'gif' : mime.includes('png') ? 'png' : 'jpg';
+        const file = new File([blob], ev.detail?.fileName || `comment-gif.${ext}`, { type: mime });
+        setPendingGifFile(file);
+        setSelectedGif({ title: 'GIF', url: dataUri, previewUrl: dataUri });
+      } catch {
+        // ignore invalid media
+      }
+    };
+    window.addEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    return () => {
+      window.removeEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -280,16 +308,24 @@ function PostComments({
     isSendingRef.current = true;
     setIsSending(true);
     try {
+      let resolvedGifUrl = selectedGif?.url || null;
+      if (pendingGifFile) {
+        const safeName = pendingGifFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const fileRef = storageRef(storage, `posts/${userUid}/comments/${Date.now()}-${safeName}`);
+        await uploadBytes(fileRef, pendingGifFile);
+        resolvedGifUrl = await getDownloadURL(fileRef);
+      }
       await setDoc(doc(collection(db, 'posts', postId, 'comments')), {
         authorUid: userUid,
         authorName: userName,
         text,
-        gifUrl: selectedGif?.url || null,
+        gifUrl: resolvedGifUrl,
         createdAt: serverTimestamp(),
       });
       await updateDoc(doc(db, 'posts', postId), { commentCount: increment(1) }).catch(() => {});
       setDraft('');
       setSelectedGif(null);
+      setPendingGifFile(null);
     } finally {
       isSendingRef.current = false;
       setIsSending(false);
@@ -375,7 +411,10 @@ function PostComments({
           </span>
           <button
             type="button"
-            onClick={() => setSelectedGif(null)}
+            onClick={() => {
+              setSelectedGif(null);
+              setPendingGifFile(null);
+            }}
             className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black/75 text-white hover:bg-destructive"
             aria-label="Remove GIF"
           >
@@ -399,6 +438,7 @@ function PostComments({
           </span>
         </Button>
         <Input
+          ref={commentInputRef}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           placeholder="Write a comment or drop a GIF..."
@@ -419,7 +459,10 @@ function PostComments({
       <GifPickerDialog
         open={isGifPickerOpen}
         onOpenChange={setIsGifPickerOpen}
-        onSelectGif={(gif) => setSelectedGif(gif)}
+        onSelectGif={(gif) => {
+          setPendingGifFile(null);
+          setSelectedGif(gif);
+        }}
       />
     </div>
   );
@@ -1183,6 +1226,33 @@ export default function DashboardHomeFeedPage() {
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
+
+  // Listen for native Android/iOS keyboard GIF/sticker insertions (e.g. Gboard) for the Moments composer
+  useEffect(() => {
+    const onKeyboardMedia = async (
+      ev: CustomEvent<{ dataUri?: string; mimeType?: string; fileName?: string }>
+    ) => {
+      if (ev.defaultPrevented) return;
+      const dataUri = ev.detail?.dataUri;
+      if (!dataUri || !dataUri.startsWith('data:image/')) return;
+      try {
+        const res = await fetch(dataUri);
+        const blob = await res.blob();
+        const mime = ev.detail?.mimeType || blob.type || 'image/gif';
+        const ext = mime.includes('gif') ? 'gif' : mime.includes('png') ? 'png' : 'jpg';
+        const file = new File([blob], ev.detail?.fileName || `keyboard-gif.${ext}`, { type: mime });
+        setPhotoFiles((prev) => [...prev, file].slice(0, 6));
+        setPhotoPreviews((prev) => [...prev, dataUri].slice(0, 6));
+        setShowComposerExtras(true);
+      } catch {
+        // ignore invalid media payload
+      }
+    };
+    window.addEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    return () => {
+      window.removeEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    };
+  }, []);
 
   const handlePublishPost = async (e: React.FormEvent) => {
     e.preventDefault();
