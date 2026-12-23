@@ -268,10 +268,46 @@ export default function MessagesPage() {
     const pastedImage = Array.from(e.clipboardData?.files || []).find((f) =>
       f.type.startsWith('image/')
     );
-    if (!pastedImage) return;
-    e.preventDefault();
-    attachPhotoFile(pastedImage);
+    if (pastedImage) {
+      e.preventDefault();
+      attachPhotoFile(pastedImage);
+      return;
+    }
+
+    const pastedText = e.clipboardData?.getData('text/plain')?.trim() || '';
+    if (/^https?:\/\/\S+\.gif(\?\S*)?$/i.test(pastedText)) {
+      e.preventDefault();
+      setSelectedGif({
+        title: 'GIF',
+        url: pastedText,
+        previewUrl: pastedText,
+      });
+    }
   };
+
+  // Listen for native Android/iOS keyboard GIF/image insertions (e.g. Gboard commitContent)
+  useEffect(() => {
+    const onKeyboardMedia = async (
+      ev: CustomEvent<{ dataUri?: string; mimeType?: string; fileName?: string }>
+    ) => {
+      const dataUri = ev.detail?.dataUri;
+      if (!dataUri || !dataUri.startsWith('data:image/')) return;
+      try {
+        const res = await fetch(dataUri);
+        const blob = await res.blob();
+        const mime = ev.detail?.mimeType || blob.type || 'image/gif';
+        const ext = mime.includes('gif') ? 'gif' : mime.includes('png') ? 'png' : 'jpg';
+        const file = new File([blob], ev.detail?.fileName || `keyboard-media.${ext}`, { type: mime });
+        attachPhotoFile(file);
+      } catch {
+        // ignore invalid media payload
+      }
+    };
+    window.addEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    return () => {
+      window.removeEventListener('schmoopie:keyboard-media', onKeyboardMedia as unknown as EventListener);
+    };
+  }, []);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -280,7 +316,7 @@ export default function MessagesPage() {
       toast({
         variant: 'destructive',
         title: 'Partner required',
-        description: 'Pair with your Schmoopie in Account Settings to unlock Couple Chat.',
+        description: 'Pair with your Schmoopie in Profile to unlock Couple Chat.',
       });
       return;
     }
@@ -678,94 +714,100 @@ export default function MessagesPage() {
           </div>
         )}
 
-        <form onSubmit={handleSend} className="flex items-center gap-2">
+        <form onSubmit={handleSend} className="space-y-2">
           <input
             ref={photoInputRef}
             type="file"
-            accept="image/*"
+            accept="image/*,image/gif"
             className="hidden"
             onChange={handlePhotoSelect}
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full shrink-0"
-            onClick={() => setIsCameraOpen(true)}
-            disabled={isSending}
-            title="Take photo with camera"
-          >
-            <Camera className="h-5 w-5 text-primary" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full shrink-0"
-            onClick={() => photoInputRef.current?.click()}
-            disabled={isSending}
-            title="Attach photo from library"
-          >
-            <ImagePlus className="h-5 w-5 text-muted-foreground" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full shrink-0"
-            onClick={() => setIsGifPickerOpen(true)}
-            disabled={isSending}
-            title="Send a GIF"
-          >
-            <span className="inline-flex items-center justify-center rounded border border-primary/40 bg-primary/10 px-1 py-0.5 text-[10px] font-extrabold tracking-tight text-primary">
+          <div className="flex items-center gap-2">
+            <Input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onPaste={handleInputPaste}
+              placeholder={
+                partner
+                  ? `Message ${partner.name?.split(' ')[0] || 'your partner'}...`
+                  : 'Write a message or attach a moment...'
+              }
+              className="flex-1 rounded-full bg-background/60 h-11 px-4"
+              disabled={isSending}
+            />
+            <Button
+              type="submit"
+              size="icon"
+              className="schmoopie-cta rounded-full shrink-0 h-11 w-11"
+              disabled={isSending || (!draft.trim() && !photoFile && !selectedMoment && !selectedGif)}
+            >
+              {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </Button>
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              className="h-8 rounded-full px-3 text-xs font-semibold shrink-0 bg-primary/15 text-primary hover:bg-primary/25 border border-primary/25"
+              onClick={() => setIsGifPickerOpen(true)}
+              disabled={isSending}
+              title="Search and send a GIF"
+            >
               GIF
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full shrink-0"
-            onClick={handleOpenMomentPicker}
-            disabled={isSending}
-            title="Share a Wine, Cocktail, or Restaurant"
-          >
-            <Sparkles className="h-5 w-5 text-primary" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-full shrink-0"
-            onClick={() => {
-              setCalendarDraft(null);
-              setIsCalendarDialogOpen(true);
-            }}
-            disabled={isSending}
-            title="Add Event to Couple Calendar"
-          >
-            <CalendarPlus className="h-5 w-5 text-muted-foreground hover:text-primary" />
-          </Button>
-          <Input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onPaste={handleInputPaste}
-            placeholder={
-              partner
-                ? `Message ${partner.name?.split(' ')[0] || 'your partner'}...`
-                : 'Write a message or attach a moment...'
-            }
-            className="rounded-full bg-background/60"
-            disabled={isSending}
-          />
-          <Button
-            type="submit"
-            size="icon"
-            className="schmoopie-cta rounded-full shrink-0"
-            disabled={isSending || (!draft.trim() && !photoFile && !selectedMoment && !selectedGif)}
-          >
-            {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </Button>
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full px-2.5 text-xs shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => setIsCameraOpen(true)}
+              disabled={isSending}
+              title="Take photo with camera"
+            >
+              <Camera className="h-3.5 w-3.5 mr-1 text-primary" />
+              Camera
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full px-2.5 text-xs shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => photoInputRef.current?.click()}
+              disabled={isSending}
+              title="Attach photo or GIF from library"
+            >
+              <ImagePlus className="h-3.5 w-3.5 mr-1" />
+              Photo
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full px-2.5 text-xs shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={handleOpenMomentPicker}
+              disabled={isSending}
+              title="Share a Wine, Cocktail, or Restaurant"
+            >
+              <Sparkles className="h-3.5 w-3.5 mr-1 text-primary" />
+              Moment
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-8 rounded-full px-2.5 text-xs shrink-0 text-muted-foreground hover:text-foreground"
+              onClick={() => {
+                setCalendarDraft(null);
+                setIsCalendarDialogOpen(true);
+              }}
+              disabled={isSending}
+              title="Add Event to Couple Calendar"
+            >
+              <CalendarPlus className="h-3.5 w-3.5 mr-1" />
+              Plan Date
+            </Button>
+          </div>
         </form>
       </div>
 
