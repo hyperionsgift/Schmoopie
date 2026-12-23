@@ -5,6 +5,7 @@ import { BrandHero } from '@/components/shared/brand-hero';
 import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { MobileReturningUserRedirect } from '@/components/shared/mobile-returning-user-redirect';
+import { CookiePreferencesButton } from '@/components/shared/cookie-preferences-button';
 
 export default function Home() {
   return (
@@ -77,6 +78,8 @@ export default function Home() {
           <Link href="/delete-account" className="hover:text-foreground transition-colors">
             Delete Account
           </Link>
+          <span>·</span>
+          <CookiePreferencesButton />
         </div>
         <p>
           &copy; {new Date().getFullYear()} Schmoopie · Operated by{' '}

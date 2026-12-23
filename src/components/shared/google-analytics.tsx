@@ -37,7 +37,9 @@ export function GoogleAnalytics() {
     }).catch(() => {});
   }, [pathname, consent]);
 
-  if (!GA_MEASUREMENT_ID) return null;
+  // Strict EU/UK ePrivacy & GDPR compliance: do NOT load googletagmanager.com
+  // or send any third-party analytics requests until the user explicitly opts in.
+  if (!GA_MEASUREMENT_ID || consent !== 'granted') return null;
 
   return (
     <>
@@ -46,14 +48,8 @@ export function GoogleAnalytics() {
           window.dataLayer = window.dataLayer || [];
           function gtag(){dataLayer.push(arguments);}
           window.gtag = gtag;
-          var storedConsent = 'denied';
-          try {
-            if (localStorage.getItem('schmoopie_analytics_consent_v1') === 'granted') {
-              storedConsent = 'granted';
-            }
-          } catch (e) {}
           gtag('consent', 'default', {
-            analytics_storage: storedConsent,
+            analytics_storage: 'granted',
             ad_storage: 'denied',
             ad_user_data: 'denied',
             ad_personalization: 'denied'

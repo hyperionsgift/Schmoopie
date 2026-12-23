@@ -130,7 +130,20 @@ export default function PrivacyPolicyPage() {
           </section>
 
           <section className="space-y-2">
-            <h2 className="font-headline text-xl font-bold text-foreground">9. Contact Us</h2>
+            <h2 className="font-headline text-xl font-bold text-foreground">9. Regional Privacy Rights (EEA/GDPR, UK, California &amp; International)</h2>
+            <p>
+              Because Schmoopie is available internationally, we apply strict opt-in privacy controls globally:
+            </p>
+            <ul className="list-disc pl-5 space-y-1.5">
+              <li><strong>Cookies &amp; Opt-In Analytics:</strong> Optional analytics (Google Analytics 4) never load or transmit data unless you explicitly choose <strong>Accept Analytics</strong>. We also automatically honor browser <strong>Global Privacy Control (GPC)</strong> signals, and you can withdraw or change your preference anytime in <strong>Settings</strong> or via <strong>Cookie Preferences</strong>.</li>
+              <li><strong>EEA &amp; UK (GDPR / UK GDPR):</strong> We process your core account and shared-journal data to perform our service contract with you, optional analytics and Find My Schmoopie discovery solely on your explicit opt-in consent, and security/crash logs under our legitimate interest in keeping the service safe and reliable. You have the right to access, export (JSON/Google Drive in Settings), correct, delete, or restrict processing of your data, and to lodge a complaint with your local supervisory authority.</li>
+              <li><strong>California (CCPA / CPRA) &amp; US State Privacy Laws:</strong> We do <strong>not</strong> sell your personal information or share it for cross-context behavioral advertising, we honor GPC opt-out signals automatically, and we will never discriminate against you for exercising your privacy rights.</li>
+              <li><strong>International Data Transfers:</strong> Data is hosted on Google Cloud / Firebase infrastructure in the United States, protected by encryption in transit and at rest and Google&apos;s Standard Contractual Clauses (SCCs) for cross-border transfers.</li>
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h2 className="font-headline text-xl font-bold text-foreground">10. Contact Us</h2>
             <p>
               Questions about privacy or your data? Reach{' '}
               <a
