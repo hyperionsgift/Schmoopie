@@ -41,6 +41,8 @@
 	<string>Schmoopie uses your camera to take photos of shared moments, scan wine labels, menus, and Gin Rummy score sheets.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Schmoopie uses your contacts only when you choose to pick a partner's phone number or email to send an invite.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Schmoopie uses Face ID to unlock your private moments and verify biometric sign-in.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Schmoopie uses your location to find nearby movie theaters, restaurants, and venue check-ins.</string>
 	<key>NSMicrophoneUsageDescription</key>

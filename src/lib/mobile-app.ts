@@ -2,10 +2,13 @@
 
 interface NativeMobileBridge {
   startGoogleSignIn?: () => void;
+  startPasskeySignIn?: () => void;
   consumePendingSharedPhotos?: () => string;
   getNativePushStatus?: () => string;
   getNativePushToken?: () => string;
   requestNativePushPermission?: () => void;
+  isBiometricAvailable?: () => string;
+  authenticateBiometrics?: (reason: string) => void;
 }
 
 interface NativeMobileWindow extends Window {
@@ -154,4 +157,102 @@ export function requestNativePushPermission(): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Triggers native system-browser Passkey Sign-In (Chrome Custom Tab on Android,
+ * ASWebAuthenticationSession on iOS) so users can sign in with Google Password
+ * Manager or iCloud Keychain Passkeys from inside the native mobile app.
+ */
+export function startNativePasskeySignIn(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+
+  if (typeof win.SchmoopieAndroid?.startPasskeySignIn === 'function') {
+    win.SchmoopieAndroid.startPasskeySignIn();
+    return true;
+  }
+  if (typeof win.SchmoopieIOS?.startPasskeySignIn === 'function') {
+    win.SchmoopieIOS.startPasskeySignIn();
+    return true;
+  }
+  if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+    win.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startPasskeySignIn' });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns native biometric hardware readiness ('available' | 'none' | 'unavailable')
+ * when running inside a native Android/iOS build that supports native BiometricPrompt/Face ID.
+ */
+export function getNativeBiometricStatus(): 'available' | 'none' | 'unavailable' | null {
+  const bridge = getActiveNativeBridge();
+  if (!bridge || typeof bridge.isBiometricAvailable !== 'function') return null;
+  try {
+    const raw = bridge.isBiometricAvailable();
+    if (raw === 'available' || raw === 'none' || raw === 'unavailable') {
+      return raw;
+    }
+    return 'unavailable';
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Prompts the native Android BiometricPrompt or iOS Face ID / Touch ID dialog
+ * and resolves with `{ success, error }`.
+ */
+export function promptNativeBiometricUnlock(
+  reason = 'Unlock Schmoopie'
+): Promise<{ success: boolean; error?: string }> {
+  if (typeof window === 'undefined') {
+    return Promise.resolve({ success: false, error: 'Not running in browser.' });
+  }
+  const win = window as NativeMobileWindow;
+  const bridge = getActiveNativeBridge();
+  const hasAndroid = typeof bridge?.authenticateBiometrics === 'function';
+  const hasIosHandler = typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function';
+
+  if (!hasAndroid && !hasIosHandler) {
+    return Promise.resolve({
+      success: false,
+      error: 'Native biometric prompt is not available in this build.',
+    });
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (success: boolean, error?: string) => {
+      if (settled) return;
+      settled = true;
+      window.removeEventListener('schmoopie:biometric-result', onResult as EventListener);
+      clearTimeout(timer);
+      resolve({ success, error });
+    };
+
+    const onResult = (ev: CustomEvent<{ success?: boolean; error?: string }>) => {
+      finish(Boolean(ev.detail?.success), ev.detail?.error);
+    };
+
+    window.addEventListener('schmoopie:biometric-result', onResult as EventListener);
+    const timer = setTimeout(() => {
+      finish(false, 'Biometric authentication timed out.');
+    }, 60000);
+
+    try {
+      if (hasAndroid) {
+        bridge!.authenticateBiometrics!(reason);
+      } else {
+        win.webkit!.messageHandlers!.SchmoopieIOS!.postMessage({
+          action: 'authenticateBiometrics',
+          reason,
+        });
+      }
+    } catch (err: any) {
+      finish(false, err?.message || 'Could not start biometric prompt.');
+    }
+  });
 }

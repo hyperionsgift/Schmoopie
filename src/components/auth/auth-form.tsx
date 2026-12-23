@@ -35,14 +35,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LoginSchema, SignUpSchema } from "@/lib/schemas";
-import { Loader2, Mail, Phone, ArrowLeft, ExternalLink } from "lucide-react";
+import { Loader2, Mail, Phone, ArrowLeft, ExternalLink, Fingerprint } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { Separator } from "../ui/separator";
 import { logError } from "@/lib/error-logger";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import { detectInAppBrowser } from "@/lib/account-linking";
 import { CURRENT_LEGAL_VERSION } from "@/lib/releases";
-import { startNativeGoogleSignIn } from "@/lib/mobile-app";
+import { isNativeMobileApp, startNativeGoogleSignIn, startNativePasskeySignIn } from "@/lib/mobile-app";
+import { isWebPasskeySupported, markBiometricSessionUnlocked, signInWithPasskey } from "@/lib/biometrics";
 
 interface AuthFormProps {
   mode: "login" | "signup";
@@ -60,6 +61,8 @@ const GoogleIcon = () => (
 export default function AuthForm({ mode }: AuthFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isBiometricLoading, setIsBiometricLoading] = useState(false);
+  const [canUseBiometricSignIn, setCanUseBiometricSignIn] = useState(false);
   const [isPhoneLoading, setIsPhoneLoading] = useState(false);
   const [isHydrated, setIsHydrated] = useState(false);
   const [inAppBrowser, setInAppBrowser] = useState<string | null>(null);
@@ -146,6 +149,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
     });
     return () => unsubscribe();
   }, [router]);
+
+  useEffect(() => {
+    if (mode !== "login") return;
+    if (isNativeMobileApp()) {
+      setCanUseBiometricSignIn(true);
+      return;
+    }
+    isWebPasskeySupported()
+      .then((ok) => setCanUseBiometricSignIn(ok))
+      .catch(() => setCanUseBiometricSignIn(false));
+  }, [mode]);
 
   const resetRecaptcha = () => {
     if (recaptchaVerifierRef.current) {
@@ -548,7 +562,42 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
-  const anyLoading = isLoading || isGoogleLoading || isPhoneLoading;
+  const handleBiometricSignIn = async () => {
+    // Inside native Android / iOS builds, hand off to Chrome Custom Tab / ASWebAuthenticationSession
+    if (startNativePasskeySignIn()) {
+      return;
+    }
+
+    setIsBiometricLoading(true);
+    try {
+      const { uid } = await signInWithPasskey();
+      markBiometricSessionUnlocked(uid);
+      toast({
+        title: "Welcome Back!",
+        description: "Signed in securely with biometrics.",
+      });
+      router.replace('/dashboard');
+    } catch (error: any) {
+      if (error?.name === "NotAllowedError") {
+        toast({
+          title: "Sign-In Cancelled",
+          description: "Biometric prompt was dismissed.",
+        });
+      } else {
+        toast({
+          variant: "destructive",
+          title: "Biometric Sign-In Unavailable",
+          description:
+            error?.message ||
+            "Make sure you added a Biometric Passkey in Settings first, or sign in with Google, Email, or Phone.",
+        });
+      }
+    } finally {
+      setIsBiometricLoading(false);
+    }
+  };
+
+  const anyLoading = isLoading || isGoogleLoading || isPhoneLoading || isBiometricLoading;
 
   return (
     <div className="space-y-4">
@@ -579,6 +628,25 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </>
         )}
       </Button>
+
+      {mode === "login" && canUseBiometricSignIn && (
+        <Button
+          type="button"
+          variant="secondary"
+          className="w-full h-11 font-medium border border-primary/25 bg-primary/10 hover:bg-primary/15 text-foreground"
+          onClick={handleBiometricSignIn}
+          disabled={!isHydrated || anyLoading}
+        >
+          {isBiometricLoading ? (
+            <Loader2 className="animate-spin" />
+          ) : (
+            <>
+              <Fingerprint className="h-5 w-5 text-primary" />
+              <span>Sign in with Face ID / Fingerprint</span>
+            </>
+          )}
+        </Button>
+      )}
 
       <div className="relative">
         <div className="absolute inset-0 flex items-center">

@@ -15,7 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Cookie, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const AUTH_ROUTES = ['/login', '/signup', '/link-account', '/mobile-google-auth'];
+const AUTH_ROUTES = ['/login', '/signup', '/link-account', '/mobile-google-auth', '/mobile-passkey-auth'];
 
 export function CookieConsentBanner() {
   const pathname = usePathname() || '/';

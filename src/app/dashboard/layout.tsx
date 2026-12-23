@@ -10,6 +10,7 @@ import { EmailVerificationGate } from '@/components/dashboard/email-verification
 import { LegalAcceptanceModal } from '@/components/dashboard/legal-acceptance-modal';
 import { WhatsNewModal } from '@/components/dashboard/whats-new-modal';
 import { LiveNotificationWatcher } from '@/components/dashboard/live-notification-watcher';
+import { BiometricLockGate } from '@/components/dashboard/biometric-lock-gate';
 import { MobileBottomNav } from '@/components/dashboard/mobile-bottom-nav';
 import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
 import { UserProvider, useUser } from '@/context/user-context';
@@ -47,6 +48,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
         <OnboardingModal />
         <LegalAcceptanceModal />
         <WhatsNewModal />
+        <BiometricLockGate />
         <LiveNotificationWatcher />
         <QuickLogModal open={isQuickLogOpen} onOpenChange={setIsQuickLogOpen} />
         {children}

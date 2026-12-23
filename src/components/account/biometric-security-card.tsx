@@ -1,0 +1,399 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { formatDistanceToNow } from 'date-fns';
+import { useUser } from '@/context/user-context';
+import { useToast } from '@/hooks/use-toast';
+import {
+  deleteUserPasskey,
+  getBiometricLockConfig,
+  isWebPasskeySupported,
+  listUserPasskeys,
+  markBiometricSessionUnlocked,
+  registerUserPasskey,
+  setBiometricLockConfig,
+  verifyBiometricUnlock,
+  type BiometricLockConfig,
+  type StoredPasskey,
+} from '@/lib/biometrics';
+import { getNativeBiometricStatus, isNativeMobileApp } from '@/lib/mobile-app';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  CheckCircle2,
+  ExternalLink,
+  Fingerprint,
+  KeyRound,
+  Loader2,
+  Lock,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+
+export function BiometricSecurityCard() {
+  const { user } = useUser();
+  const { toast } = useToast();
+
+  const [passkeys, setPasskeys] = useState<StoredPasskey[]>([]);
+  const [isLoadingPasskeys, setIsLoadingPasskeys] = useState(true);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [webPasskeyReady, setWebPasskeyReady] = useState(false);
+  const [isMobileApp, setIsMobileApp] = useState(false);
+  const [nativeBioStatus, setNativeBioStatus] = useState<'available' | 'none' | 'unavailable' | null>(null);
+
+  const [lockConfig, setLockConfig] = useState<BiometricLockConfig>({
+    enabled: false,
+    timeoutSeconds: 60,
+  });
+  const [isTogglingLock, setIsTogglingLock] = useState(false);
+
+  useEffect(() => {
+    setIsMobileApp(isNativeMobileApp());
+    setNativeBioStatus(getNativeBiometricStatus());
+    isWebPasskeySupported().then(setWebPasskeyReady).catch(() => setWebPasskeyReady(false));
+  }, []);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    setLockConfig(getBiometricLockConfig(user.uid));
+    setIsLoadingPasskeys(true);
+    listUserPasskeys()
+      .then(setPasskeys)
+      .catch(() => setPasskeys([]))
+      .finally(() => setIsLoadingPasskeys(false));
+  }, [user?.uid]);
+
+  const handleRegisterPasskey = async () => {
+    setIsRegistering(true);
+    try {
+      const created = await registerUserPasskey();
+      setPasskeys((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+      toast({
+        title: 'Biometric Sign-In Added!',
+        description: `${created.deviceLabel} can now sign you into Schmoopie with 1 tap.`,
+      });
+    } catch (err: any) {
+      if (err?.name === 'NotAllowedError') {
+        toast({ title: 'Setup Cancelled', description: 'Biometric prompt was dismissed.' });
+      } else {
+        toast({
+          variant: 'destructive',
+          title: 'Could Not Add Passkey',
+          description: err?.message || 'Please try again.',
+        });
+      }
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
+  const handleDeletePasskey = async (id: string) => {
+    setDeletingId(id);
+    try {
+      await deleteUserPasskey(id);
+      const remaining = passkeys.filter((p) => p.id !== id);
+      setPasskeys(remaining);
+
+      // If on web and user removed their last passkey while web App Lock was on, turn App Lock off safely
+      if (user?.uid && !isMobileApp && remaining.length === 0 && lockConfig.enabled) {
+        const next: BiometricLockConfig = { ...lockConfig, enabled: false };
+        setLockConfig(next);
+        setBiometricLockConfig(user.uid, next);
+      }
+
+      toast({ title: 'Passkey Removed' });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could Not Remove Passkey',
+        description: err?.message || 'Please try again.',
+      });
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  const handleToggleAppLock = async (checked: boolean) => {
+    if (!user?.uid || isTogglingLock) return;
+
+    if (!checked) {
+      const next: BiometricLockConfig = { ...lockConfig, enabled: false };
+      setLockConfig(next);
+      setBiometricLockConfig(user.uid, next);
+      toast({
+        title: 'Biometric App Lock Turned Off',
+        description: 'Schmoopie will open directly without asking for Face ID / Fingerprint.',
+      });
+      return;
+    }
+
+    setIsTogglingLock(true);
+    try {
+      // On web browsers without a passkey yet, offer seamless 1-step registration first
+      if (nativeBioStatus === null && passkeys.length === 0) {
+        if (!webPasskeyReady) {
+          toast({
+            variant: 'destructive',
+            title: 'Biometrics Not Available Here',
+            description:
+              isMobileApp
+                ? 'Update to Schmoopie Android v1.2.6+ or iOS for native Face ID / Fingerprint App Lock.'
+                : 'Your current browser does not expose a built-in biometric authenticator.',
+          });
+          return;
+        }
+        const created = await registerUserPasskey();
+        setPasskeys([created]);
+      }
+
+      const result = await verifyBiometricUnlock('Enable Schmoopie Biometric App Lock');
+      if (!result.success) {
+        toast({
+          variant: 'destructive',
+          title: 'Could Not Enable App Lock',
+          description: result.error || 'Biometric verification did not succeed.',
+        });
+        return;
+      }
+
+      const next: BiometricLockConfig = { ...lockConfig, enabled: true };
+      setLockConfig(next);
+      setBiometricLockConfig(user.uid, next);
+      markBiometricSessionUnlocked(user.uid);
+      toast({
+        title: 'Biometric App Lock Enabled',
+        description: 'Schmoopie will now ask for Face ID / Fingerprint when reopened on this device.',
+      });
+    } catch (err: any) {
+      if (err?.name !== 'NotAllowedError') {
+        toast({
+          variant: 'destructive',
+          title: 'Could Not Enable App Lock',
+          description: err?.message || 'Please try again.',
+        });
+      }
+    } finally {
+      setIsTogglingLock(false);
+    }
+  };
+
+  const handleTimeoutChange = (value: string) => {
+    if (!user?.uid) return;
+    const secs = value === '0' ? 0 : value === '300' ? 300 : 60;
+    const next: BiometricLockConfig = { ...lockConfig, timeoutSeconds: secs };
+    setLockConfig(next);
+    setBiometricLockConfig(user.uid, next);
+    toast({
+      title: 'Auto-Lock Timer Updated',
+      description:
+        secs === 0
+          ? 'Schmoopie will lock immediately when leaving the app.'
+          : `Schmoopie will lock after ${secs / 60} minute${secs === 60 ? '' : 's'} away.`,
+    });
+  };
+
+  const canUseAppLock = nativeBioStatus === 'available' || webPasskeyReady;
+
+  return (
+    <Card className="schmoopie-glass rounded-2xl">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 font-headline text-xl">
+          <Fingerprint className="h-5 w-5 text-primary" />
+          Biometrics &amp; App Lock
+        </CardTitle>
+        <CardDescription>
+          Sign in with 1 tap using Face ID, Touch ID, or Fingerprint (Passkeys), and optionally lock Schmoopie when reopened on this device.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {/* Biometric App Lock Switch */}
+        <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="space-y-1 min-w-0">
+              <p className="text-sm font-semibold flex items-center gap-1.5">
+                <Lock className="h-4 w-4 text-primary" />
+                Biometric App Lock (This Device)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Require Face ID, Touch ID, or Fingerprint when opening Schmoopie or returning from the background.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {lockConfig.enabled ? (
+                  <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 gap-1 text-xs">
+                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                    Protected on This Device
+                  </Badge>
+                ) : nativeBioStatus === 'available' ? (
+                  <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
+                    Native Biometrics Ready · Off
+                  </Badge>
+                ) : isMobileApp ? (
+                  <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
+                    Update to v1.2.6+ for Native App Lock
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
+                    Off
+                  </Badge>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 pt-0.5">
+              {isTogglingLock && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+              <Switch
+                aria-label="Toggle Biometric App Lock"
+                checked={lockConfig.enabled}
+                disabled={isTogglingLock || (!lockConfig.enabled && !canUseAppLock)}
+                onCheckedChange={handleToggleAppLock}
+              />
+            </div>
+          </div>
+
+          {lockConfig.enabled && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50">
+              <span className="text-xs text-muted-foreground">Re-lock when returning from background:</span>
+              <Select value={String(lockConfig.timeoutSeconds)} onValueChange={handleTimeoutChange}>
+                <SelectTrigger className="h-8 w-44 text-xs rounded-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="0">Immediately</SelectItem>
+                  <SelectItem value="60">After 1 minute</SelectItem>
+                  <SelectItem value="300">After 5 minutes</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+        </div>
+
+        {/* Passkey Biometric Sign-In Section */}
+        <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-sm font-semibold flex items-center gap-1.5">
+                <KeyRound className="h-4 w-4 text-primary" />
+                Biometric Sign-In (Passkeys)
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Save a passkey to iCloud Keychain, Google Password Manager, or this device for 1-tap login on the sign-in screen.
+              </p>
+            </div>
+
+            {webPasskeyReady ? (
+              <Button
+                type="button"
+                size="sm"
+                className="schmoopie-cta rounded-full shrink-0"
+                onClick={handleRegisterPasskey}
+                disabled={isRegistering}
+              >
+                {isRegistering ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-1.5" />
+                )}
+                Add Passkey
+              </Button>
+            ) : isMobileApp ? (
+              <Button asChild type="button" size="sm" variant="outline" className="rounded-full shrink-0 text-xs">
+                <a
+                  href="https://schmoopie.app/dashboard/settings"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Register in Chrome / Safari
+                  <ExternalLink className="h-3.5 w-3.5 ml-1.5" />
+                </a>
+              </Button>
+            ) : (
+              <Badge variant="outline" className="rounded-full text-xs text-muted-foreground shrink-0">
+                Unsupported Browser
+              </Badge>
+            )}
+          </div>
+
+          {isMobileApp && (
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Tip: Register your passkey once in Chrome or Safari on your phone—Google Password Manager / iCloud Keychain syncs it so <strong>Sign in with Biometrics</strong> works inside the Schmoopie app too.
+            </p>
+          )}
+
+          {isLoadingPasskeys ? (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground py-2">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              Loading registered passkeys...
+            </div>
+          ) : passkeys.length === 0 ? (
+            <p className="text-xs text-muted-foreground py-1">
+              No biometric passkeys registered yet.
+            </p>
+          ) : (
+            <div className="space-y-2 pt-1">
+              {passkeys.map((pk) => (
+                <div
+                  key={pk.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/50 px-3 py-2 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-semibold truncate flex items-center gap-1.5">
+                      <Fingerprint className="h-3.5 w-3.5 text-primary shrink-0" />
+                      {pk.deviceLabel}
+                      {pk.credentialBackedUp && (
+                        <Badge variant="outline" className="rounded-full px-1.5 py-0 text-[10px]">
+                          Synced
+                        </Badge>
+                      )}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      Added{' '}
+                      {pk.createdAtMs
+                        ? formatDistanceToNow(new Date(pk.createdAtMs), { addSuffix: true })
+                        : 'recently'}
+                      {pk.lastUsedAtMs
+                        ? ` · Last used ${formatDistanceToNow(new Date(pk.lastUsedAtMs), {
+                            addSuffix: true,
+                          })}`
+                        : ''}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-muted-foreground hover:text-destructive shrink-0"
+                    onClick={() => handleDeletePasskey(pk.id)}
+                    disabled={deletingId === pk.id}
+                    title="Remove passkey"
+                  >
+                    {deletingId === pk.id ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}

@@ -69,6 +69,7 @@ import {
 } from '@/lib/google-drive';
 import { normalizePhoneNumber } from '@/lib/phone';
 import { ConnectedSignInCard } from '@/components/account/connected-sign-in-card';
+import { BiometricSecurityCard } from '@/components/account/biometric-security-card';
 import { NotificationsSettingsCard } from '@/components/account/notifications-card';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { Badge } from '@/components/ui/badge';
@@ -408,6 +409,8 @@ export default function SettingsPage() {
         </Card>
 
         <ConnectedSignInCard />
+
+        <BiometricSecurityCard />
 
         <Card>
           <CardHeader>

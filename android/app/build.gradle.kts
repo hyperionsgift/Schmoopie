@@ -16,8 +16,8 @@ android {
     applicationId = "app.schmoopie.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 7
-    versionName = "1.2.5"
+    versionCode = 8
+    versionName = "1.2.6"
 
     buildConfigField("String", "PRIMARY_URL", "\"https://schmoopie.app\"")
     buildConfigField(
@@ -89,6 +89,7 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation("androidx.browser:browser:1.8.0")
   implementation("androidx.fragment:fragment-ktx:1.8.6")
+  implementation("androidx.biometric:biometric:1.1.0")
   implementation(platform("com.google.firebase:firebase-bom:33.12.0"))
   implementation("com.google.firebase:firebase-messaging")
 

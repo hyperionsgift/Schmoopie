@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import LocalAuthentication
 import SwiftUI
 import UIKit
 import WebKit
@@ -77,6 +78,58 @@ final class SchmoopieWebViewModel: ObservableObject {
       self.errorMessage = nil
       self.load(url: resolvedURL)
     }
+  }
+
+  func startPasskeySignIn() {
+    authSession.startPasskeySignIn(activeOrigin: activeOrigin) { [weak self] resolvedURL in
+      guard let self else { return }
+      self.errorMessage = nil
+      self.load(url: resolvedURL)
+    }
+  }
+
+  static func currentBiometricAvailability() -> String {
+    let context = LAContext()
+    var error: NSError?
+    if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) {
+      return "available"
+    }
+    if let laError = error as? LAError,
+       laError.code == .biometryNotEnrolled || laError.code == .passcodeNotSet
+    {
+      return "none"
+    }
+    return "unavailable"
+  }
+
+  func authenticateBiometrics(reason: String) {
+    let context = LAContext()
+    var error: NSError?
+    guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+      dispatchBiometricResult(success: false, error: error?.localizedDescription ?? "Biometrics unavailable.")
+      return
+    }
+    context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason.isEmpty ? "Unlock Schmoopie" : reason) { [weak self] success, evalError in
+      Task { @MainActor in
+        self?.dispatchBiometricResult(
+          success: success,
+          error: success ? nil : (evalError?.localizedDescription ?? "Authentication cancelled.")
+        )
+      }
+    }
+  }
+
+  private func dispatchBiometricResult(success: Bool, error: String? = nil) {
+    guard let webView else { return }
+    var payload: [String: Any] = ["success": success]
+    if let error, !error.isEmpty {
+      payload["error"] = error
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload),
+          let json = String(data: data, encoding: .utf8)
+    else { return }
+    let js = "window.dispatchEvent(new CustomEvent('schmoopie:biometric-result', { detail: \(json) }));"
+    webView.evaluateJavaScript(js, completionHandler: nil)
   }
 
   func requestNativePushPermission() {
@@ -186,15 +239,30 @@ struct SchmoopieWebView: UIViewRepresentable {
     // and native iOS push notification hooks.
     let initialPerm = SchmoopiePushManager.shared.permissionStatus.replacingOccurrences(of: "'", with: "\\'")
     let initialToken = SchmoopiePushManager.shared.fcmToken.replacingOccurrences(of: "'", with: "\\'")
+    let initialBio = SchmoopieWebViewModel.currentBiometricAvailability()
     let bridgeJS = """
     (function() {
       window.__schmoopiePushStatus = window.__schmoopiePushStatus || '\(initialPerm)';
       window.__schmoopiePushToken = window.__schmoopiePushToken || '\(initialToken)';
+      window.__schmoopieBiometricStatus = '\(initialBio)';
       window.SchmoopieIOS = {
         platform: 'ios',
         startGoogleSignIn: function() {
           try {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startGoogleSignIn' });
+          } catch (e) {}
+        },
+        startPasskeySignIn: function() {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startPasskeySignIn' });
+          } catch (e) {}
+        },
+        isBiometricAvailable: function() {
+          return window.__schmoopieBiometricStatus || 'unavailable';
+        },
+        authenticateBiometrics: function(reason) {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'authenticateBiometrics', reason: reason || 'Unlock Schmoopie' });
           } catch (e) {}
         },
         consumePendingSharedPhotos: function() {
@@ -280,8 +348,13 @@ struct SchmoopieWebView: UIViewRepresentable {
       Task { @MainActor in
         if action == "startGoogleSignIn" {
           viewModel.startGoogleSignIn()
+        } else if action == "startPasskeySignIn" {
+          viewModel.startPasskeySignIn()
         } else if action == "requestNativePushPermission" {
           viewModel.requestNativePushPermission()
+        } else if action == "authenticateBiometrics" {
+          let reason = (payload["reason"] as? String) ?? "Unlock Schmoopie"
+          viewModel.authenticateBiometrics(reason: reason)
         }
       }
     }

@@ -275,8 +275,14 @@ service cloud.firestore {
       allow read, delete: if isUserAdmin();
     }
 
-    // Server-only account link/merge verification tokens (Admin SDK only)
+    // Server-only account link/merge verification tokens & WebAuthn passkeys (Admin SDK only)
     match /account_link_requests/{requestId} {
+      allow read, write: if false;
+    }
+    match /passkeys/{credentialId} {
+      allow read, write: if false;
+    }
+    match /passkey_challenges/{challengeId} {
       allow read, write: if false;
     }
   }

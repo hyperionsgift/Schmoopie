@@ -7,7 +7,15 @@ final class SchmoopieAuthSession: NSObject, ASWebAuthenticationPresentationConte
   private var activeSession: ASWebAuthenticationSession?
 
   func startGoogleSignIn(activeOrigin: String, onComplete: @escaping (URL) -> Void) {
-    guard let authURL = URL(string: "\(activeOrigin)/mobile-google-auth") else { return }
+    startWebAuth(path: "/mobile-google-auth", activeOrigin: activeOrigin, onComplete: onComplete)
+  }
+
+  func startPasskeySignIn(activeOrigin: String, onComplete: @escaping (URL) -> Void) {
+    startWebAuth(path: "/mobile-passkey-auth", activeOrigin: activeOrigin, onComplete: onComplete)
+  }
+
+  private func startWebAuth(path: String, activeOrigin: String, onComplete: @escaping (URL) -> Void) {
+    guard let authURL = URL(string: "\(activeOrigin)\(path)") else { return }
 
     activeSession?.cancel()
     let session = ASWebAuthenticationSession(

@@ -28,12 +28,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -82,7 +84,7 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
   private var webView: WebView? = null
   private var filePathCallback: ValueCallback<Array<Uri>>? = null
@@ -429,6 +431,78 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  private fun launchPasskeySignInCustomTab() {
+    val authUrl = Uri.parse("${getActiveOrigin()}/mobile-passkey-auth")
+    try {
+      val customTabsIntent = CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .build()
+      customTabsIntent.launchUrl(this, authUrl)
+    } catch (_: Exception) {
+      openExternalUri(authUrl)
+    }
+  }
+
+  private fun getBiometricAvailabilityStatus(): String {
+    val authenticators =
+      BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+        BiometricManager.Authenticators.DEVICE_CREDENTIAL
+    return when (BiometricManager.from(this).canAuthenticate(authenticators)) {
+      BiometricManager.BIOMETRIC_SUCCESS -> "available"
+      BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "none"
+      else -> "unavailable"
+    }
+  }
+
+  private fun dispatchBiometricResult(success: Boolean, error: String? = null) {
+    val payload = JSONObject().apply {
+      put("success", success)
+      if (!error.isNullOrBlank()) put("error", error)
+    }.toString()
+    val js = "window.dispatchEvent(new CustomEvent('schmoopie:biometric-result', { detail: $payload }));"
+    webView?.post {
+      webView?.evaluateJavascript(js, null)
+    }
+  }
+
+  private fun showNativeBiometricPrompt(reason: String) {
+    runOnUiThread {
+      try {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+          this,
+          executor,
+          object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+              dispatchBiometricResult(success = true)
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+              dispatchBiometricResult(success = false, error = errString.toString())
+            }
+
+            override fun onAuthenticationFailed() {
+              // User can retry within the system prompt; final cancel/lockout arrives in onAuthenticationError
+            }
+          }
+        )
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+          .setTitle("Schmoopie")
+          .setSubtitle(reason.ifBlank { "Unlock with biometrics" })
+          .setAllowedAuthenticators(
+            BiometricManager.Authenticators.BIOMETRIC_STRONG or
+              BiometricManager.Authenticators.BIOMETRIC_WEAK or
+              BiometricManager.Authenticators.DEVICE_CREDENTIAL
+          )
+          .build()
+        prompt.authenticate(promptInfo)
+      } catch (e: Exception) {
+        dispatchBiometricResult(success = false, error = e.message ?: "Biometric prompt failed.")
+      }
+    }
+  }
+
   private fun getCurrentNotificationStatus(): String {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       val granted = ContextCompat.checkSelfPermission(
@@ -486,6 +560,23 @@ class MainActivity : ComponentActivity() {
       runOnUiThread {
         launchGoogleSignInCustomTab()
       }
+    }
+
+    @JavascriptInterface
+    fun startPasskeySignIn() {
+      runOnUiThread {
+        launchPasskeySignInCustomTab()
+      }
+    }
+
+    @JavascriptInterface
+    fun isBiometricAvailable(): String {
+      return getBiometricAvailabilityStatus()
+    }
+
+    @JavascriptInterface
+    fun authenticateBiometrics(reason: String?) {
+      showNativeBiometricPrompt(reason ?: "Unlock Schmoopie")
     }
 
     @JavascriptInterface

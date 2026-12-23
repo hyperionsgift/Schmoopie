@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { signInWithCustomToken } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { markBiometricSessionUnlocked } from '@/lib/biometrics';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,16 +29,17 @@ function MobileGoogleAuthCompleteContent() {
     startedRef.current = true;
 
     if (!token) {
-      setError('Missing sign-in token. Please try Continue with Google again.');
+      setError('Missing sign-in token. Please try signing in again.');
       return;
     }
 
     signInWithCustomToken(auth, token)
-      .then(() => {
+      .then((cred) => {
+        markBiometricSessionUnlocked(cred.user.uid);
         router.replace('/dashboard');
       })
       .catch((err: any) => {
-        setError(err?.message || 'Could not complete Google Sign-In. Please try again.');
+        setError(err?.message || 'Could not complete sign-in. Please try again.');
       });
   }, [token, router]);
 
@@ -65,7 +67,7 @@ function MobileGoogleAuthCompleteContent() {
               </div>
               <CardTitle className="font-headline text-2xl">Welcome to Schmoopie</CardTitle>
               <CardDescription className="text-sm">
-                Finishing your Google Sign-In...
+                Finishing your sign-in...
               </CardDescription>
             </>
           )}
