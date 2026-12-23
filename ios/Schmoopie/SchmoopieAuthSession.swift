@@ -14,6 +14,11 @@ final class SchmoopieAuthSession: NSObject, ASWebAuthenticationPresentationConte
     startWebAuth(path: "/mobile-passkey-auth", activeOrigin: activeOrigin, onComplete: onComplete)
   }
 
+  func startPasskeySetup(setupToken: String, activeOrigin: String, onComplete: @escaping (URL) -> Void) {
+    let encoded = setupToken.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? setupToken
+    startWebAuth(path: "/mobile-passkey-setup?token=\(encoded)", activeOrigin: activeOrigin, onComplete: onComplete)
+  }
+
   private func startWebAuth(path: String, activeOrigin: String, onComplete: @escaping (URL) -> Void) {
     guard let authURL = URL(string: "\(activeOrigin)\(path)") else { return }
 

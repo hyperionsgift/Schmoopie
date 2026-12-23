@@ -2,6 +2,7 @@ package app.schmoopie.android
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -289,6 +290,14 @@ class MainActivity : FragmentActivity() {
       return "${getActiveOrigin()}/login"
     }
 
+    if (data.scheme.equals("schmoopie", ignoreCase = true) &&
+      data.host.equals("open", ignoreCase = true)
+    ) {
+      val path = data.getQueryParameter("path").orEmpty().ifBlank { "/dashboard" }
+      val cleanPath = if (path.startsWith("/")) path else "/$path"
+      return "${getActiveOrigin()}$cleanPath"
+    }
+
     val raw = intent.dataString
     if (!raw.isNullOrBlank() && raw.startsWith("https://")) {
       return raw
@@ -443,15 +452,41 @@ class MainActivity : FragmentActivity() {
     }
   }
 
+  private fun launchPasskeySetupCustomTab(setupToken: String) {
+    val setupUrl = Uri.parse("${getActiveOrigin()}/mobile-passkey-setup?token=${Uri.encode(setupToken)}")
+    try {
+      val customTabsIntent = CustomTabsIntent.Builder()
+        .setShowTitle(true)
+        .build()
+      customTabsIntent.launchUrl(this, setupUrl)
+    } catch (_: Exception) {
+      openExternalUri(setupUrl)
+    }
+  }
+
   private fun getBiometricAvailabilityStatus(): String {
-    val authenticators =
-      BiometricManager.Authenticators.BIOMETRIC_STRONG or
+    return try {
+      val bm = BiometricManager.from(this)
+      val weakOrCred =
         BiometricManager.Authenticators.BIOMETRIC_WEAK or
-        BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    return when (BiometricManager.from(this).canAuthenticate(authenticators)) {
-      BiometricManager.BIOMETRIC_SUCCESS -> "available"
-      BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> "none"
-      else -> "unavailable"
+          BiometricManager.Authenticators.DEVICE_CREDENTIAL
+      when (bm.canAuthenticate(weakOrCred)) {
+        BiometricManager.BIOMETRIC_SUCCESS -> return "available"
+        BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+          // Check if device PIN/pattern/password is enrolled as fallback
+          val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+          return if (km?.isDeviceSecure == true) "available" else "none"
+        }
+      }
+      if (bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS ||
+        bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
+      ) {
+        return "available"
+      }
+      val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+      if (km?.isDeviceSecure == true) "available" else "unavailable"
+    } catch (_: Exception) {
+      "unavailable"
     }
   }
 
@@ -491,8 +526,7 @@ class MainActivity : FragmentActivity() {
           .setTitle("Schmoopie")
           .setSubtitle(reason.ifBlank { "Unlock with biometrics" })
           .setAllowedAuthenticators(
-            BiometricManager.Authenticators.BIOMETRIC_STRONG or
-              BiometricManager.Authenticators.BIOMETRIC_WEAK or
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or
               BiometricManager.Authenticators.DEVICE_CREDENTIAL
           )
           .build()
@@ -567,6 +601,37 @@ class MainActivity : FragmentActivity() {
       runOnUiThread {
         launchPasskeySignInCustomTab()
       }
+    }
+
+    @JavascriptInterface
+    fun startPasskeySetup(setupToken: String?) {
+      val token = setupToken?.trim().orEmpty()
+      if (token.isBlank()) return
+      runOnUiThread {
+        launchPasskeySetupCustomTab(token)
+      }
+    }
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String?) {
+      val raw = url?.trim().orEmpty()
+      if (raw.isBlank()) return
+      runOnUiThread {
+        val parsed = Uri.parse(raw)
+        try {
+          val customTabsIntent = CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+          customTabsIntent.launchUrl(this@MainActivity, parsed)
+        } catch (_: Exception) {
+          openExternalUri(parsed)
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun getAppVersion(): String {
+      return "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
     }
 
     @JavascriptInterface

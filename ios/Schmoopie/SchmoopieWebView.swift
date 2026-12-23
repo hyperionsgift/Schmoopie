@@ -88,6 +88,26 @@ final class SchmoopieWebViewModel: ObservableObject {
     }
   }
 
+  func startPasskeySetup(setupToken: String) {
+    guard !setupToken.isEmpty else { return }
+    authSession.startPasskeySetup(setupToken: setupToken, activeOrigin: activeOrigin) { [weak self] resolvedURL in
+      guard let self else { return }
+      self.errorMessage = nil
+      self.load(url: resolvedURL)
+    }
+  }
+
+  func openExternalUrl(_ raw: String) {
+    guard let url = URL(string: raw) else { return }
+    UIApplication.shared.open(url)
+  }
+
+  static func currentAppVersion() -> String {
+    let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.7"
+    let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
+    return "\(short) (\(build))"
+  }
+
   static func currentBiometricAvailability() -> String {
     let context = LAContext()
     var error: NSError?
@@ -240,6 +260,7 @@ struct SchmoopieWebView: UIViewRepresentable {
     let initialPerm = SchmoopiePushManager.shared.permissionStatus.replacingOccurrences(of: "'", with: "\\'")
     let initialToken = SchmoopiePushManager.shared.fcmToken.replacingOccurrences(of: "'", with: "\\'")
     let initialBio = SchmoopieWebViewModel.currentBiometricAvailability()
+    let appVersion = SchmoopieWebViewModel.currentAppVersion().replacingOccurrences(of: "'", with: "\\'")
     let bridgeJS = """
     (function() {
       window.__schmoopiePushStatus = window.__schmoopiePushStatus || '\(initialPerm)';
@@ -247,6 +268,9 @@ struct SchmoopieWebView: UIViewRepresentable {
       window.__schmoopieBiometricStatus = '\(initialBio)';
       window.SchmoopieIOS = {
         platform: 'ios',
+        getAppVersion: function() {
+          return '\(appVersion)';
+        },
         startGoogleSignIn: function() {
           try {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startGoogleSignIn' });
@@ -255,6 +279,16 @@ struct SchmoopieWebView: UIViewRepresentable {
         startPasskeySignIn: function() {
           try {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startPasskeySignIn' });
+          } catch (e) {}
+        },
+        startPasskeySetup: function(setupToken) {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startPasskeySetup', setupToken: setupToken || '' });
+          } catch (e) {}
+        },
+        openExternalUrl: function(url) {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'openExternalUrl', url: url || '' });
           } catch (e) {}
         },
         isBiometricAvailable: function() {
@@ -350,6 +384,12 @@ struct SchmoopieWebView: UIViewRepresentable {
           viewModel.startGoogleSignIn()
         } else if action == "startPasskeySignIn" {
           viewModel.startPasskeySignIn()
+        } else if action == "startPasskeySetup" {
+          let token = (payload["setupToken"] as? String) ?? ""
+          viewModel.startPasskeySetup(setupToken: token)
+        } else if action == "openExternalUrl" {
+          let url = (payload["url"] as? String) ?? ""
+          viewModel.openExternalUrl(url)
         } else if action == "requestNativePushPermission" {
           viewModel.requestNativePushPermission()
         } else if action == "authenticateBiometrics" {

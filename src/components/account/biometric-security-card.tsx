@@ -16,7 +16,15 @@ import {
   type BiometricLockConfig,
   type StoredPasskey,
 } from '@/lib/biometrics';
-import { getNativeBiometricStatus, isNativeMobileApp } from '@/lib/mobile-app';
+import { auth } from '@/lib/firebase';
+import {
+  getNativeAppVersion,
+  getNativeBiometricStatus,
+  isNativeMobileApp,
+  openExternalInSystemBrowser,
+  startNativePasskeySetup,
+  supportsNativePasskeySetup,
+} from '@/lib/mobile-app';
 import {
   Card,
   CardContent,
@@ -36,7 +44,6 @@ import {
 } from '@/components/ui/select';
 import {
   CheckCircle2,
-  ExternalLink,
   Fingerprint,
   KeyRound,
   Loader2,
@@ -56,6 +63,8 @@ export function BiometricSecurityCard() {
   const [webPasskeyReady, setWebPasskeyReady] = useState(false);
   const [isMobileApp, setIsMobileApp] = useState(false);
   const [nativeBioStatus, setNativeBioStatus] = useState<'available' | 'none' | 'unavailable' | null>(null);
+  const [nativePasskeySetupReady, setNativePasskeySetupReady] = useState(false);
+  const [nativeAppVersion, setNativeAppVersion] = useState<string | null>(null);
 
   const [lockConfig, setLockConfig] = useState<BiometricLockConfig>({
     enabled: false,
@@ -66,18 +75,67 @@ export function BiometricSecurityCard() {
   useEffect(() => {
     setIsMobileApp(isNativeMobileApp());
     setNativeBioStatus(getNativeBiometricStatus());
+    setNativePasskeySetupReady(supportsNativePasskeySetup());
+    setNativeAppVersion(getNativeAppVersion());
     isWebPasskeySupported().then(setWebPasskeyReady).catch(() => setWebPasskeyReady(false));
   }, []);
 
   useEffect(() => {
     if (!user?.uid) return;
     setLockConfig(getBiometricLockConfig(user.uid));
+    const refreshPasskeys = () => {
+      listUserPasskeys()
+        .then(setPasskeys)
+        .catch(() => setPasskeys([]))
+        .finally(() => setIsLoadingPasskeys(false));
+    };
     setIsLoadingPasskeys(true);
-    listUserPasskeys()
-      .then(setPasskeys)
-      .catch(() => setPasskeys([]))
-      .finally(() => setIsLoadingPasskeys(false));
+    refreshPasskeys();
+
+    // Refresh automatically when returning from Chrome Custom Tab / Safari Passkey setup
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        refreshPasskeys();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+    return () => {
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
   }, [user?.uid]);
+
+  const handleStartMobilePasskeySetup = async () => {
+    const current = auth.currentUser;
+    if (!current) return;
+    setIsRegistering(true);
+    try {
+      const idToken = await current.getIdToken(true);
+      const res = await fetch('/api/auth/passkey/setup-handoff', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.customToken) {
+        throw new Error(data.error || 'Could not start passkey setup.');
+      }
+      const launched = startNativePasskeySetup(data.customToken);
+      if (!launched) {
+        openExternalInSystemBrowser(
+          `https://schmoopie.app/mobile-passkey-setup?token=${encodeURIComponent(data.customToken)}`
+        );
+      }
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could Not Open Passkey Setup',
+        description: err?.message || 'Please try again.',
+      });
+    } finally {
+      setIsRegistering(false);
+    }
+  };
 
   const handleRegisterPasskey = async () => {
     setIsRegistering(true);
@@ -243,9 +301,19 @@ export function BiometricSecurityCard() {
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
                     Native Biometrics Ready · Off
                   </Badge>
-                ) : isMobileApp ? (
+                ) : nativeBioStatus === 'none' ? (
+                  <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-amber-500 border-amber-500/40">
+                    Set up Fingerprint / Screen Lock in Phone Settings
+                  </Badge>
+                ) : nativeBioStatus === 'unavailable' ? (
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
-                    Update to v1.2.6+ for Native App Lock
+                    Biometrics Unavailable on This Device
+                  </Badge>
+                ) : isMobileApp ? (
+                  <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-amber-500 border-amber-500/40">
+                    {nativeAppVersion
+                      ? `Build v${nativeAppVersion} · Update Needed`
+                      : 'Installed App Is v1.2.5 or Older · Update in Play Store'}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
@@ -311,17 +379,25 @@ export function BiometricSecurityCard() {
                 )}
                 Add Passkey
               </Button>
-            ) : isMobileApp ? (
-              <Button asChild type="button" size="sm" variant="outline" className="rounded-full shrink-0 text-xs">
-                <a
-                  href="https://schmoopie.app/dashboard/settings"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Register in Chrome / Safari
-                  <ExternalLink className="h-3.5 w-3.5 ml-1.5" />
-                </a>
+            ) : isMobileApp && nativePasskeySetupReady ? (
+              <Button
+                type="button"
+                size="sm"
+                className="schmoopie-cta rounded-full shrink-0"
+                onClick={handleStartMobilePasskeySetup}
+                disabled={isRegistering}
+              >
+                {isRegistering ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
+                ) : (
+                  <Plus className="h-4 w-4 mr-1.5" />
+                )}
+                Add Passkey
               </Button>
+            ) : isMobileApp ? (
+              <Badge variant="outline" className="rounded-full px-3 py-1 text-xs text-muted-foreground shrink-0">
+                Open schmoopie.app in Chrome / Safari or update app to v1.2.7+
+              </Badge>
             ) : (
               <Badge variant="outline" className="rounded-full text-xs text-muted-foreground shrink-0">
                 Unsupported Browser
@@ -329,9 +405,9 @@ export function BiometricSecurityCard() {
             )}
           </div>
 
-          {isMobileApp && (
+          {isMobileApp && !nativePasskeySetupReady && (
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Tip: Register your passkey once in Chrome or Safari on your phone—Google Password Manager / iCloud Keychain syncs it so <strong>Sign in with Biometrics</strong> works inside the Schmoopie app too.
+              Tip: Open <strong>schmoopie.app</strong> directly in Chrome or Safari on your phone to save a passkey—or update Schmoopie to v1.2.7+ for 1-tap setup right here.
             </p>
           )}
 

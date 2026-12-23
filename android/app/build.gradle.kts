@@ -16,8 +16,8 @@ android {
     applicationId = "app.schmoopie.android"
     minSdk = 26
     targetSdk = 36
-    versionCode = 8
-    versionName = "1.2.6"
+    versionCode = 9
+    versionName = "1.2.7"
 
     buildConfigField("String", "PRIMARY_URL", "\"https://schmoopie.app\"")
     buildConfigField(

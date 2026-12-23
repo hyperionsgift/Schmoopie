@@ -3,6 +3,9 @@
 interface NativeMobileBridge {
   startGoogleSignIn?: () => void;
   startPasskeySignIn?: () => void;
+  startPasskeySetup?: (setupToken: string) => void;
+  openExternalUrl?: (url: string) => void;
+  getAppVersion?: () => string;
   consumePendingSharedPhotos?: () => string;
   getNativePushStatus?: () => string;
   getNativePushToken?: () => string;
@@ -181,6 +184,83 @@ export function startNativePasskeySignIn(): boolean {
     return true;
   }
   return false;
+}
+
+/**
+ * Returns true if the installed native Android/iOS build supports 1-tap in-app
+ * Passkey registration via Chrome Custom Tab / ASWebAuthenticationSession.
+ */
+export function supportsNativePasskeySetup(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+  return Boolean(
+    typeof win.SchmoopieAndroid?.startPasskeySetup === 'function' ||
+      typeof win.SchmoopieIOS?.startPasskeySetup === 'function'
+  );
+}
+
+/**
+ * Launches `/mobile-passkey-setup?token=<setupToken>` in the native system browser
+ * (Chrome Custom Tab / ASWebAuthenticationSession) so the user can save a Passkey
+ * to Google Password Manager / iCloud Keychain without re-authenticating.
+ */
+export function startNativePasskeySetup(setupToken: string): boolean {
+  if (typeof window === 'undefined' || !setupToken) return false;
+  const win = window as NativeMobileWindow;
+
+  if (typeof win.SchmoopieAndroid?.startPasskeySetup === 'function') {
+    win.SchmoopieAndroid.startPasskeySetup(setupToken);
+    return true;
+  }
+  if (typeof win.SchmoopieIOS?.startPasskeySetup === 'function') {
+    win.SchmoopieIOS.startPasskeySetup(setupToken);
+    return true;
+  }
+  if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+    win.webkit.messageHandlers.SchmoopieIOS.postMessage({
+      action: 'startPasskeySetup',
+      setupToken,
+    });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Opens a URL in the external system browser (Chrome / Safari), even if it's a schmoopie.app URL.
+ */
+export function openExternalInSystemBrowser(url: string): boolean {
+  if (typeof window === 'undefined' || !url) return false;
+  const win = window as NativeMobileWindow;
+
+  if (typeof win.SchmoopieAndroid?.openExternalUrl === 'function') {
+    win.SchmoopieAndroid.openExternalUrl(url);
+    return true;
+  }
+  if (typeof win.SchmoopieIOS?.openExternalUrl === 'function') {
+    win.SchmoopieIOS.openExternalUrl(url);
+    return true;
+  }
+  if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+    win.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'openExternalUrl', url });
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns the installed native Android/iOS binary version string (e.g. "1.2.7 (9)"),
+ * or null on web browsers or older native builds prior to v1.2.7.
+ */
+export function getNativeAppVersion(): string | null {
+  const bridge = getActiveNativeBridge();
+  if (!bridge || typeof bridge.getAppVersion !== 'function') return null;
+  try {
+    const v = bridge.getAppVersion()?.trim();
+    return v || null;
+  } catch {
+    return null;
+  }
 }
 
 /**

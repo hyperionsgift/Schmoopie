@@ -74,7 +74,7 @@ import { NotificationsSettingsCard } from '@/components/account/notifications-ca
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { Badge } from '@/components/ui/badge';
 import { APP_VERSION, CURRENT_LEGAL_EFFECTIVE_DATE, CURRENT_LEGAL_VERSION } from '@/lib/releases';
-import { getAppPlatformLabel } from '@/lib/mobile-app';
+import { getAppPlatformLabel, getNativeAppVersion, isNativeMobileApp } from '@/lib/mobile-app';
 
 export default function SettingsPage() {
   const { user } = useUser();
@@ -95,9 +95,13 @@ export default function SettingsPage() {
   const [selectedDriveBackup, setSelectedDriveBackup] = useState<DriveBackupFile | null>(null);
   const [isDriveRestoreConfirmOpen, setIsDriveRestoreConfirmOpen] = useState(false);
   const [platformLabel, setPlatformLabel] = useState<'Android App' | 'iOS App' | 'Web App'>('Web App');
+  const [nativeAppVersion, setNativeAppVersion] = useState<string | null>(null);
+  const [isNativeBuild, setIsNativeBuild] = useState(false);
 
   useEffect(() => {
     setPlatformLabel(getAppPlatformLabel());
+    setIsNativeBuild(isNativeMobileApp());
+    setNativeAppVersion(getNativeAppVersion());
   }, []);
 
   const importFileRef = useRef<HTMLInputElement>(null);
@@ -532,9 +536,17 @@ export default function SettingsPage() {
 
             <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
               <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
-                <span className="text-muted-foreground">Version</span>
+                <span className="text-muted-foreground">Web Version</span>
                 <span className="font-mono font-semibold">v{APP_VERSION}</span>
               </div>
+              {isNativeBuild && (
+                <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                  <span className="text-muted-foreground">Installed App Build</span>
+                  <span className="font-mono font-semibold">
+                    {nativeAppVersion ? `v${nativeAppVersion}` : 'v1.2.6 or earlier'}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
                 <span className="text-muted-foreground">Terms &amp; Privacy</span>
                 <span className="font-medium" title={`Effective ${CURRENT_LEGAL_EFFECTIVE_DATE}`}>
