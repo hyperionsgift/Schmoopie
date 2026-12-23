@@ -580,8 +580,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
     } catch (error: any) {
       if (error?.name === "NotAllowedError") {
         toast({
-          title: "Sign-In Cancelled",
-          description: "Biometric prompt was dismissed.",
+          title: "No Passkey Used",
+          description:
+            "Prompt cancelled or no passkey saved yet. Sign in with Google, Email, or Phone first, then add a passkey in Settings.",
         });
       } else {
         toast({

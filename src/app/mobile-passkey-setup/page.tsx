@@ -71,12 +71,23 @@ function MobilePasskeySetupContent() {
         returnToApp();
       }, 900);
     } catch (err: any) {
+      const msg = String(err?.message || '');
       if (err?.name === 'NotAllowedError') {
         setError('Biometric prompt was cancelled. Tap below to try again.');
+        setPhase('ready');
+      } else if (
+        err?.name === 'InvalidStateError' ||
+        /previously registered|already registered/i.test(msg)
+      ) {
+        setDeviceLabel('This device');
+        setPhase('done');
+        setTimeout(() => {
+          returnToApp();
+        }, 900);
       } else {
-        setError(err?.message || 'Could not save passkey on this device.');
+        setError(msg || 'Could not save passkey on this device.');
+        setPhase('ready');
       }
-      setPhase('ready');
     }
   };
 

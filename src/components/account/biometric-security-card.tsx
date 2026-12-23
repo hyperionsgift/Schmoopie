@@ -147,13 +147,23 @@ export function BiometricSecurityCard() {
         description: `${created.deviceLabel} can now sign you into Schmoopie with 1 tap.`,
       });
     } catch (err: any) {
+      const msg = String(err?.message || '');
       if (err?.name === 'NotAllowedError') {
         toast({ title: 'Setup Cancelled', description: 'Biometric prompt was dismissed.' });
+      } else if (
+        err?.name === 'InvalidStateError' ||
+        /previously registered|already registered/i.test(msg)
+      ) {
+        toast({
+          title: 'This Device Already Has a Passkey',
+          description:
+            'Your passkey is already saved below—you can use 1-tap biometric sign-in right away.',
+        });
       } else {
         toast({
           variant: 'destructive',
           title: 'Could Not Add Passkey',
-          description: err?.message || 'Please try again.',
+          description: msg || 'Please try again.',
         });
       }
     } finally {
@@ -203,7 +213,9 @@ export function BiometricSecurityCard() {
 
     setIsTogglingLock(true);
     try {
-      // On web browsers without a passkey yet, offer seamless 1-step registration first
+      let registeredJustNow = false;
+
+      // On web browsers without a passkey yet, register a passkey in 1 single biometric scan
       if (nativeBioStatus === null && passkeys.length === 0) {
         if (!webPasskeyReady) {
           toast({
@@ -211,23 +223,27 @@ export function BiometricSecurityCard() {
             title: 'Biometrics Not Available Here',
             description:
               isMobileApp
-                ? 'Update to Schmoopie Android v1.2.6+ or iOS for native Face ID / Fingerprint App Lock.'
+                ? 'Update to Schmoopie Android v1.2.7+ or iOS for native Face ID / Fingerprint App Lock.'
                 : 'Your current browser does not expose a built-in biometric authenticator.',
           });
           return;
         }
         const created = await registerUserPasskey();
         setPasskeys([created]);
+        registeredJustNow = true;
       }
 
-      const result = await verifyBiometricUnlock('Enable Schmoopie Biometric App Lock');
-      if (!result.success) {
-        toast({
-          variant: 'destructive',
-          title: 'Could Not Enable App Lock',
-          description: result.error || 'Biometric verification did not succeed.',
-        });
-        return;
+      // Skip redundant second biometric prompt if registration just verified the user
+      if (!registeredJustNow) {
+        const result = await verifyBiometricUnlock('Enable Schmoopie Biometric App Lock');
+        if (!result.success) {
+          toast({
+            variant: 'destructive',
+            title: 'Could Not Enable App Lock',
+            description: result.error || 'Biometric verification did not succeed.',
+          });
+          return;
+        }
       }
 
       const next: BiometricLockConfig = { ...lockConfig, enabled: true };
@@ -235,8 +251,12 @@ export function BiometricSecurityCard() {
       setBiometricLockConfig(user.uid, next);
       markBiometricSessionUnlocked(user.uid);
       toast({
-        title: 'Biometric App Lock Enabled',
-        description: 'Schmoopie will now ask for Face ID / Fingerprint when reopened on this device.',
+        title: registeredJustNow
+          ? 'Passkey Saved & App Lock Enabled!'
+          : 'Biometric App Lock Enabled',
+        description: registeredJustNow
+          ? 'Your passkey for this device is saved and Biometric App Lock is now active—no need to tap Add Passkey again.'
+          : 'Schmoopie will now ask for Face ID / Fingerprint when reopened on this device.',
       });
     } catch (err: any) {
       if (err?.name !== 'NotAllowedError') {
