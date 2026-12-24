@@ -11,8 +11,10 @@ import { LegalAcceptanceModal } from '@/components/dashboard/legal-acceptance-mo
 import { WhatsNewModal } from '@/components/dashboard/whats-new-modal';
 import { LiveNotificationWatcher } from '@/components/dashboard/live-notification-watcher';
 import { BiometricLockGate } from '@/components/dashboard/biometric-lock-gate';
+import { CallOverlay } from '@/components/messages/call-overlay';
 import { MobileBottomNav } from '@/components/dashboard/mobile-bottom-nav';
 import { QuickLogModal } from '@/components/dashboard/quick-log-modal';
+import { CallProvider } from '@/context/call-context';
 import { UserProvider, useUser } from '@/context/user-context';
 import { Loader2 } from 'lucide-react';
 
@@ -50,6 +52,7 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
         <WhatsNewModal />
         <BiometricLockGate />
         <LiveNotificationWatcher />
+        <CallOverlay />
         <QuickLogModal open={isQuickLogOpen} onOpenChange={setIsQuickLogOpen} />
         {children}
         <MobileBottomNav onQuickLog={() => setIsQuickLogOpen(true)} />
@@ -61,7 +64,9 @@ function DashboardLayoutContent({ children }: { children: ReactNode }) {
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
     <UserProvider>
-      <DashboardLayoutContent>{children}</DashboardLayoutContent>
+      <CallProvider>
+        <DashboardLayoutContent>{children}</DashboardLayoutContent>
+      </CallProvider>
     </UserProvider>
   );
 }

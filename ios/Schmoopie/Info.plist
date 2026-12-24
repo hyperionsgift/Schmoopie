@@ -38,7 +38,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Schmoopie uses your camera to take photos of shared moments, scan wine labels, menus, and Gin Rummy score sheets.</string>
+	<string>Schmoopie uses your camera for private video calls, taking photos of shared moments, and scanning wine labels, menus, and Gin Rummy score sheets.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Schmoopie uses your contacts only when you choose to pick a partner's phone number or email to send an invite.</string>
 	<key>NSFaceIDUsageDescription</key>
@@ -46,7 +46,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Schmoopie uses your location to find nearby movie theaters, restaurants, and venue check-ins.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Schmoopie may request microphone access if you capture video with sound.</string>
+	<string>Schmoopie uses your microphone for private voice and video calls with your partner.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Schmoopie saves photos to your library when you download shared moments.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

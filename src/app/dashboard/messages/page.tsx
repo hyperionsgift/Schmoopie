@@ -43,9 +43,13 @@ import {
   Loader2,
   Lock,
   MessageCircleHeart,
+  Phone,
+  PhoneCall,
+  PhoneMissed,
   Send,
   Sparkles,
   Utensils,
+  Video,
   Wine,
   X,
 } from 'lucide-react';
@@ -59,6 +63,7 @@ import { CameraCaptureModal } from '@/components/shared/camera-capture-modal';
 import { GifPickerDialog, type SelectedGif } from '@/components/shared/gif-picker-dialog';
 import { sendPartnerPushNotification } from '@/lib/notifications';
 import { trackEvent } from '@/lib/analytics';
+import { useCall } from '@/context/call-context';
 
 interface LinkedMoment {
   type: 'wine' | 'cocktail' | 'restaurant';
@@ -69,6 +74,13 @@ interface LinkedMoment {
   href: string;
 }
 
+interface CallLogMeta {
+  callId: string;
+  mode: 'audio' | 'video';
+  status: 'completed' | 'missed' | 'declined';
+  durationSeconds: number;
+}
+
 interface ChatMessage {
   id: string;
   senderUid: string;
@@ -77,6 +89,7 @@ interface ChatMessage {
   imageUrl?: string | null;
   gifUrl?: string | null;
   linkedMoment?: LinkedMoment | null;
+  callLog?: CallLogMeta | null;
   reactions?: Record<string, string>; // { [uid]: emoji }
   readBy?: string[];
   visibleTo: string[];
@@ -90,6 +103,7 @@ export default function MessagesPage() {
   const { user } = useUser();
   const { toast } = useToast();
   const logAndToastError = useErrorLogger();
+  const { startCall, status: callStatus } = useCall();
 
   const [partner, setPartner] = useState<User | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -454,12 +468,50 @@ export default function MessagesPage() {
             </h1>
             <p className="text-xs text-muted-foreground truncate">
               {partner
-                ? 'Private real-time chat · Share photos & moments'
+                ? 'Private chat · Voice & video calls'
                 : 'Pair with your partner to chat live (or leave notes here now)'}
             </p>
           </div>
         </div>
-        {!partner && (
+        {partner ? (
+          <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              size="icon"
+              variant="outline"
+              disabled={callStatus !== 'idle'}
+              onClick={() =>
+                startCall('audio', {
+                  uid: partner.uid,
+                  name: partner.name || partner.email || 'Your Partner',
+                  photoUrl: partner.profilePictureUrl,
+                })
+              }
+              className="h-10 w-10 rounded-full border-primary/35 hover:bg-primary/15 text-primary"
+              title="Start voice call"
+              aria-label="Start voice call"
+            >
+              <Phone className="h-4 w-4" />
+            </Button>
+            <Button
+              type="button"
+              size="icon"
+              disabled={callStatus !== 'idle'}
+              onClick={() =>
+                startCall('video', {
+                  uid: partner.uid,
+                  name: partner.name || partner.email || 'Your Partner',
+                  photoUrl: partner.profilePictureUrl,
+                })
+              }
+              className="h-10 w-10 rounded-full schmoopie-cta"
+              title="Start video call"
+              aria-label="Start video call"
+            >
+              <Video className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : (
           <Button asChild size="sm" variant="outline" className="rounded-full shrink-0">
             <Link href="/dashboard/account">
               <Heart className="h-3.5 w-3.5 mr-1.5 text-primary" />
@@ -570,10 +622,55 @@ export default function MessagesPage() {
                     </Link>
                   )}
 
-                  {msg.text && (
-                    <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
-                      {msg.text}
-                    </p>
+                  {msg.callLog ? (
+                    <div className="flex items-center gap-3">
+                      <div
+                        className={cn(
+                          'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
+                          msg.callLog.status === 'missed' || msg.callLog.status === 'declined'
+                            ? 'bg-destructive/20 text-destructive'
+                            : isMine
+                              ? 'bg-white/20 text-primary-foreground'
+                              : 'bg-primary/15 text-primary'
+                        )}
+                      >
+                        {msg.callLog.status === 'missed' || msg.callLog.status === 'declined' ? (
+                          <PhoneMissed className="h-4 w-4" />
+                        ) : msg.callLog.mode === 'video' ? (
+                          <Video className="h-4 w-4" />
+                        ) : (
+                          <PhoneCall className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold leading-tight">{msg.text}</p>
+                        {partner && (
+                          <button
+                            type="button"
+                            disabled={callStatus !== 'idle'}
+                            onClick={() =>
+                              startCall(msg.callLog!.mode, {
+                                uid: partner.uid,
+                                name: partner.name || partner.email || 'Your Partner',
+                                photoUrl: partner.profilePictureUrl,
+                              })
+                            }
+                            className={cn(
+                              'text-xs font-medium underline underline-offset-2 mt-0.5 disabled:opacity-50',
+                              isMine ? 'text-primary-foreground/90' : 'text-primary'
+                            )}
+                          >
+                            Call back
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    msg.text && (
+                      <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                        {msg.text}
+                      </p>
+                    )
                   )}
                 </div>
 

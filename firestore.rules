@@ -179,6 +179,18 @@ service cloud.firestore {
       allow create: if isSignedIn() && isNewDocSharedCorrectly();
     }
 
+    // 1-on-1 Couple Voice & Video Call WebRTC Signaling
+    match /couple_calls/{callId} {
+      allow read, update, delete: if isSignedIn() && canAccessShared(resource);
+      allow create: if isSignedIn() && isNewDocSharedCorrectly();
+    }
+    match /couple_calls/{callId}/callerCandidates/{candId} {
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/couple_calls/$(callId)));
+    }
+    match /couple_calls/{callId}/calleeCandidates/{candId} {
+      allow read, write: if isSignedIn() && canAccessShared(get(/databases/$(database)/documents/couple_calls/$(callId)));
+    }
+
     // Rummy Scoreboard Series & Games
     match /rummy_series/{seriesId} {
       allow read, update, delete: if isSignedIn() && canAccessShared(resource);
