@@ -243,7 +243,7 @@ export function MovieShowtimesModal({
         setTheaterError('Location permission denied. Enter your ZIP code or city below instead.');
         setIsLocating(false);
       },
-      { timeout: 8000 }
+      { enableHighAccuracy: false, timeout: 8000 }
     );
   };
 

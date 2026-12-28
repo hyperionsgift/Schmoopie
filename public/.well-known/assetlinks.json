@@ -1,0 +1,17 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.schmoopie.android",
+      "sha256_cert_fingerprints": [
+        "70:E5:69:44:18:21:23:1C:44:F3:C9:4B:23:04:65:EE:C2:9D:82:41:41:A7:32:CF:F0:EF:0B:05:B6:7F:E4:78",
+        "B5:6C:86:CD:09:5E:29:14:94:E3:ED:88:FA:6F:C2:32:57:C2:43:E3:8D:FF:F1:88:18:6A:F9:CD:FD:51:3A:3B",
+        "84:21:02:9A:3F:29:F6:95:B7:74:3F:1F:CA:FE:78:C6:BF:85:34:0C:F4:07:CA:4B:CB:CD:B8:8E:55:1A:0E:64"
+      ]
+    }
+  }
+]

@@ -143,10 +143,7 @@ class MainActivity : FragmentActivity() {
     }
 
   private val locationPermissionLauncher =
-    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-      val granted =
-        permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-          permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       pendingGeoCallback?.invoke(pendingGeoOrigin, granted, false)
       pendingGeoOrigin = null
       pendingGeoCallback = null
@@ -1091,28 +1088,18 @@ class MainActivity : FragmentActivity() {
                 callback: GeolocationPermissions.Callback?
               ) {
                 if (origin == null || callback == null) return
-                val hasFine =
-                  ContextCompat.checkSelfPermission(
-                    this@MainActivity,
-                    Manifest.permission.ACCESS_FINE_LOCATION
-                  ) == PackageManager.PERMISSION_GRANTED
                 val hasCoarse =
                   ContextCompat.checkSelfPermission(
                     this@MainActivity,
                     Manifest.permission.ACCESS_COARSE_LOCATION
                   ) == PackageManager.PERMISSION_GRANTED
 
-                if (hasFine || hasCoarse) {
+                if (hasCoarse) {
                   callback.invoke(origin, true, false)
                 } else {
                   pendingGeoOrigin = origin
                   pendingGeoCallback = callback
-                  locationPermissionLauncher.launch(
-                    arrayOf(
-                      Manifest.permission.ACCESS_FINE_LOCATION,
-                      Manifest.permission.ACCESS_COARSE_LOCATION
-                    )
-                  )
+                  locationPermissionLauncher.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
                 }
               }
             }

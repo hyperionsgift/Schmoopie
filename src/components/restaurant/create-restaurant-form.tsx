@@ -112,7 +112,8 @@ export function AddRestaurantForm() {
             }
             logAndToastError(error, "handleFetchLocation:getCurrentPosition", { title, description });
             setIsLocationLoading(false);
-        }
+        },
+        { enableHighAccuracy: false, timeout: 10000 }
     );
   }
 

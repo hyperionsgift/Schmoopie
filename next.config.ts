@@ -54,6 +54,23 @@ const nextConfig: NextConfig = {
       bodySizeLimit: '12mb',
     },
   },
+  async headers() {
+    return [
+      {
+        source: '/.well-known/assetlinks.json',
+        headers: [
+          {
+            key: 'Content-Type',
+            value: 'application/json; charset=utf-8',
+          },
+          {
+            key: 'Cache-Control',
+            value: 'public, max-age=3600',
+          },
+        ],
+      },
+    ];
+  },
   async rewrites() {
     const authBackend =
       process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ||
