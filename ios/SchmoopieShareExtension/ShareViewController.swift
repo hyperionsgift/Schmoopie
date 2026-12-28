@@ -170,10 +170,9 @@ final class ShareViewController: UIViewController {
   @discardableResult
   private func openContainingApp(url: URL) -> Bool {
     var responder: UIResponder? = self
-    let openSelector = sel_registerName("openURL:")
     while let current = responder {
-      if current.responds(to: openSelector) {
-        _ = current.perform(openSelector, with: url)
+      if let application = current as? UIApplication {
+        application.open(url, options: [:], completionHandler: nil)
         return true
       }
       responder = current.next

@@ -102,5 +102,10 @@ struct ContentView: View {
     .onOpenURL { url in
       viewModel.handleIncomingURL(url)
     }
+    .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+      if let url = activity.webpageURL {
+        viewModel.handleIncomingURL(url)
+      }
+    }
   }
 }

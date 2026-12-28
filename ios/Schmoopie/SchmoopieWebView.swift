@@ -103,7 +103,7 @@ final class SchmoopieWebViewModel: ObservableObject {
   }
 
   static func currentAppVersion() -> String {
-    let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.7"
+    let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.9"
     let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
     return "\(short) (\(build))"
   }
@@ -333,8 +333,9 @@ struct SchmoopieWebView: UIViewRepresentable {
     webView.scrollView.contentInsetAdjustmentBehavior = .automatic
 
     // Clean Safari-like User-Agent suffix so web APIs & OAuth pages render cleanly
+    let shortVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.9"
     webView.customUserAgent =
-      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1 SchmoopieIOS/1.0"
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1 SchmoopieIOS/\(shortVersion)"
 
     // Native pull-to-refresh
     let refreshControl = UIRefreshControl()

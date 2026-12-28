@@ -66,13 +66,7 @@ final class SchmoopiePushManager: NSObject {
         if granted {
           UIApplication.shared.registerForRemoteNotifications()
           self.fetchFcmTokenIfAvailable()
-          #if !canImport(FirebaseMessaging)
-          self.broadcastState(
-            error: "Notifications enabled! Add FirebaseMessaging SPM + APNs key in Xcode to activate background iOS push."
-          )
-          #else
           self.broadcastState()
-          #endif
         } else {
           self.broadcastState(error: error?.localizedDescription)
         }
