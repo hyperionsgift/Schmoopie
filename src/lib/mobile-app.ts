@@ -2,6 +2,7 @@
 
 interface NativeMobileBridge {
   startGoogleSignIn?: () => void;
+  startAppleSignIn?: () => void;
   startPasskeySignIn?: () => void;
   startPasskeySetup?: (setupToken: string) => void;
   openExternalUrl?: (url: string) => void;
@@ -79,6 +80,37 @@ export function startNativeGoogleSignIn(): boolean {
 
   if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
     win.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startGoogleSignIn' });
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Triggers native mobile Sign in with Apple handoff (ASWebAuthenticationSession on iOS,
+ * Chrome Custom Tab on Android) if running inside a native mobile build.
+ */
+export function startNativeAppleSignIn(): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+
+  if (typeof win.SchmoopieIOS?.startAppleSignIn === 'function') {
+    win.SchmoopieIOS.startAppleSignIn();
+    return true;
+  }
+
+  if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+    win.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startAppleSignIn' });
+    return true;
+  }
+
+  if (typeof win.SchmoopieAndroid?.startAppleSignIn === 'function') {
+    win.SchmoopieAndroid.startAppleSignIn();
+    return true;
+  }
+
+  if (typeof win.SchmoopieAndroid?.openExternalUrl === 'function') {
+    win.SchmoopieAndroid.openExternalUrl('https://schmoopie.app/mobile-apple-auth');
     return true;
   }
 

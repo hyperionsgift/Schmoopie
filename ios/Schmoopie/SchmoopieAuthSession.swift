@@ -10,6 +10,10 @@ final class SchmoopieAuthSession: NSObject, ASWebAuthenticationPresentationConte
     startWebAuth(path: "/mobile-google-auth", activeOrigin: activeOrigin, onComplete: onComplete)
   }
 
+  func startAppleSignIn(activeOrigin: String, onComplete: @escaping (URL) -> Void) {
+    startWebAuth(path: "/mobile-apple-auth", activeOrigin: activeOrigin, onComplete: onComplete)
+  }
+
   func startPasskeySignIn(activeOrigin: String, onComplete: @escaping (URL) -> Void) {
     startWebAuth(path: "/mobile-passkey-auth", activeOrigin: activeOrigin, onComplete: onComplete)
   }

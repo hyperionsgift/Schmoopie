@@ -1,0 +1,21 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "SM2TWD4W7Q.app.schmoopie.ios"
+        ],
+        "components": [
+          {
+            "/": "/*"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "SM2TWD4W7Q.app.schmoopie.ios"
+    ]
+  }
+}

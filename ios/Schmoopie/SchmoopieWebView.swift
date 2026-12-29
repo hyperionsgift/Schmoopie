@@ -80,6 +80,14 @@ final class SchmoopieWebViewModel: ObservableObject {
     }
   }
 
+  func startAppleSignIn() {
+    authSession.startAppleSignIn(activeOrigin: activeOrigin) { [weak self] resolvedURL in
+      guard let self else { return }
+      self.errorMessage = nil
+      self.load(url: resolvedURL)
+    }
+  }
+
   func startPasskeySignIn() {
     authSession.startPasskeySignIn(activeOrigin: activeOrigin) { [weak self] resolvedURL in
       guard let self else { return }
@@ -276,6 +284,11 @@ struct SchmoopieWebView: UIViewRepresentable {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startGoogleSignIn' });
           } catch (e) {}
         },
+        startAppleSignIn: function() {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startAppleSignIn' });
+          } catch (e) {}
+        },
         startPasskeySignIn: function() {
           try {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'startPasskeySignIn' });
@@ -383,6 +396,8 @@ struct SchmoopieWebView: UIViewRepresentable {
       Task { @MainActor in
         if action == "startGoogleSignIn" {
           viewModel.startGoogleSignIn()
+        } else if action == "startAppleSignIn" {
+          viewModel.startAppleSignIn()
         } else if action == "startPasskeySignIn" {
           viewModel.startPasskeySignIn()
         } else if action == "startPasskeySetup" {

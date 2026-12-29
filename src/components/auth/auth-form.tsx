@@ -19,7 +19,7 @@ import {
   AuthErrorCodes,
   type ConfirmationResult,
 } from "firebase/auth";
-import { auth, db, googleProvider } from "@/lib/firebase";
+import { auth, db, googleProvider, appleProvider } from "@/lib/firebase";
 import { doc, setDoc, updateDoc, serverTimestamp, getDoc } from "firebase/firestore";
 
 import { Button } from "@/components/ui/button";
@@ -42,7 +42,7 @@ import { logError } from "@/lib/error-logger";
 import { formatPhoneNumber, normalizePhoneNumber } from "@/lib/phone";
 import { detectInAppBrowser } from "@/lib/account-linking";
 import { CURRENT_LEGAL_VERSION } from "@/lib/releases";
-import { isNativeMobileApp, startNativeGoogleSignIn, startNativePasskeySignIn } from "@/lib/mobile-app";
+import { isNativeMobileApp, startNativeGoogleSignIn, startNativeAppleSignIn, startNativePasskeySignIn } from "@/lib/mobile-app";
 import { isWebPasskeySupported, markBiometricSessionUnlocked, signInWithPasskey } from "@/lib/biometrics";
 
 interface AuthFormProps {
@@ -58,9 +58,16 @@ const GoogleIcon = () => (
   </svg>
 );
 
+const AppleIcon = () => (
+  <svg viewBox="0 0 24 24" className="h-5 w-5 fill-current" aria-hidden="true">
+    <path d="M17.05 20.28c-.98.95-2.05.8-3.08.35-1.09-.46-2.09-.48-3.24 0-1.44.62-2.2.44-3.06-.35C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" />
+  </svg>
+);
+
 export default function AuthForm({ mode }: AuthFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [isAppleLoading, setIsAppleLoading] = useState(false);
   const [isBiometricLoading, setIsBiometricLoading] = useState(false);
   const [canUseBiometricSignIn, setCanUseBiometricSignIn] = useState(false);
   const [isPhoneLoading, setIsPhoneLoading] = useState(false);
@@ -562,6 +569,80 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   }
 
+  async function handleAppleSignIn() {
+    if (startNativeAppleSignIn()) {
+      setIsAppleLoading(true);
+      setTimeout(() => setIsAppleLoading(false), 1500);
+      return;
+    }
+
+    setIsAppleLoading(true);
+    try {
+      const result = await signInWithPopup(auth, appleProvider);
+      const firebaseUser = result.user;
+      const userDocRef = doc(db, 'users', firebaseUser.uid);
+      const docSnap = await getDoc(userDocRef);
+
+      if (!docSnap.exists()) {
+        await setDoc(userDocRef, {
+          uid: firebaseUser.uid,
+          name: firebaseUser.displayName || null,
+          email: firebaseUser.email?.toLowerCase() || null,
+          phoneNumber: firebaseUser.phoneNumber || null,
+          createdAt: serverTimestamp(),
+          coupleId: null,
+          partnerUid: null,
+          profilePictureUrl: firebaseUser.photoURL || null,
+          onboardingCompleted: true,
+          ...(mode === 'signup'
+            ? {
+                legalAcceptedVersion: CURRENT_LEGAL_VERSION,
+                legalAcceptedAt: serverTimestamp(),
+              }
+            : {}),
+          preferences: {
+            enableNotifications: true,
+            theme: 'neo-glass',
+          },
+        });
+      }
+      toast({
+        title: "Login Successful!",
+        description: "Welcome to Schmoopie.",
+      });
+      router.replace('/dashboard');
+    } catch (error: any) {
+      if (
+        error?.code === 'auth/popup-blocked' ||
+        error?.code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, appleProvider);
+          return;
+        } catch {
+          // fall through to user-friendly error below
+        }
+      }
+
+      let title = "Sign-In Failed";
+      let description = "An unexpected error occurred. Please try again.";
+
+      if (error.code === 'auth/popup-closed-by-user') {
+        title = "Sign-In Cancelled";
+        description = "You closed the sign-in window before completing the process.";
+      } else if (error.code === 'auth/account-exists-with-different-credential') {
+        title = "Email already in use";
+        description = "An account with this email already exists using a different sign-in method (e.g., Google or password). Try logging in with that method.";
+      }
+
+      const currentUrl = typeof window !== 'undefined' ? window.location.href : 'URL not available';
+      logError(error, null, 'handleAppleSignIn', currentUrl);
+      toast({ variant: 'destructive', title, description });
+    } finally {
+      setIsAppleLoading(false);
+    }
+  }
+
   const handleBiometricSignIn = async () => {
     // Inside native Android / iOS builds, hand off to Chrome Custom Tab / ASWebAuthenticationSession
     if (startNativePasskeySignIn()) {
@@ -598,7 +679,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
     }
   };
 
-  const anyLoading = isLoading || isGoogleLoading || isPhoneLoading || isBiometricLoading;
+  const anyLoading = isLoading || isGoogleLoading || isAppleLoading || isPhoneLoading || isBiometricLoading;
 
   return (
     <div className="space-y-4">
@@ -613,6 +694,23 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </p>
         </div>
       )}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full h-11 font-medium"
+        onClick={handleAppleSignIn}
+        disabled={!isHydrated || anyLoading}
+      >
+        {isAppleLoading ? (
+          <Loader2 className="animate-spin" />
+        ) : (
+          <>
+            <AppleIcon />
+            <span>Continue with Apple</span>
+          </>
+        )}
+      </Button>
+
       <Button
         type="button"
         variant="outline"

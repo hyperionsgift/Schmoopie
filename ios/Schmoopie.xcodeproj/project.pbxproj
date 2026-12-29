@@ -22,6 +22,8 @@
 		A10000090000000000000001 /* SchmoopieConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000050000000000000001 /* SchmoopieConfig.swift */; };
 		A10000100000000000000001 /* SharePayloadStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000060000000000000001 /* SharePayloadStore.swift */; };
 		A10000110000000000000001 /* SchmoopieShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A20000210000000000000001 /* SchmoopieShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000160000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = B20000010000000000000001 /* FirebaseCore */; };
+		A10000170000000000000001 /* FirebaseMessaging in Frameworks */ = {isa = PBXBuildFile; productRef = B20000020000000000000001 /* FirebaseMessaging */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -73,6 +75,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000160000000000000001 /* FirebaseCore in Frameworks */,
+				A10000170000000000000001 /* FirebaseMessaging in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -151,6 +155,10 @@
 				A80000020000000000000001 /* PBXTargetDependency */,
 			);
 			name = Schmoopie;
+			packageProductDependencies = (
+				B20000010000000000000001 /* FirebaseCore */,
+				B20000020000000000000001 /* FirebaseMessaging */,
+			);
 			productName = Schmoopie;
 			productReference = A20000200000000000000001 /* Schmoopie.app */;
 			productType = "com.apple.product-type.application";
@@ -199,6 +207,9 @@
 				Base,
 			);
 			mainGroup = A30000010000000000000001;
+			packageReferences = (
+				B10000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+			);
 			productRefGroup = A30000040000000000000001 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -316,6 +327,7 @@
 				CODE_SIGN_ENTITLEMENTS = Schmoopie/Schmoopie.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SM2TWD4W7Q;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Schmoopie/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -338,8 +350,10 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = Schmoopie/Schmoopie.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SM2TWD4W7Q;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Schmoopie/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -349,6 +363,7 @@
 				MARKETING_VERSION = 1.2.9;
 				PRODUCT_BUNDLE_IDENTIFIER = app.schmoopie.ios;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "Schmoopie App Store";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -363,6 +378,7 @@
 				CODE_SIGN_ENTITLEMENTS = SchmoopieShareExtension/SchmoopieShareExtension.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SM2TWD4W7Q;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SchmoopieShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -385,8 +401,10 @@
 			buildSettings = {
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = SchmoopieShareExtension/SchmoopieShareExtension.entitlements;
-				CODE_SIGN_STYLE = Automatic;
+				CODE_SIGN_IDENTITY = "Apple Distribution";
+				CODE_SIGN_STYLE = Manual;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = SM2TWD4W7Q;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = SchmoopieShareExtension/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -397,6 +415,7 @@
 				MARKETING_VERSION = 1.2.9;
 				PRODUCT_BUNDLE_IDENTIFIER = app.schmoopie.ios.ShareExtension;
 				PRODUCT_NAME = "$(TARGET_NAME)";
+				PROVISIONING_PROFILE_SPECIFIER = "Schmoopie Share Extension App Store";
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
@@ -435,6 +454,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		B10000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 11.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		B20000010000000000000001 /* FirebaseCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseCore;
+		};
+		B20000020000000000000001 /* FirebaseMessaging */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B10000010000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseMessaging;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A90000010000000000000001 /* Project object */;
 }
