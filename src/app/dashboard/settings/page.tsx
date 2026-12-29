@@ -46,7 +46,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { format } from 'date-fns';
-import { deleteUser } from 'firebase/auth';
+import { signOut } from 'firebase/auth';
 import {
   collection,
   doc,
@@ -116,65 +116,31 @@ export default function SettingsPage() {
     setIsDeletingAccount(true);
 
     try {
-      // 0. Irreversibly nuke all archived couple vaults, shared media & dating profile server-side
+      const token = await firebaseUser.getIdToken(true);
+      const res = await fetch('/api/account/delete', {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not delete your account. Please try again.');
+      }
+
       try {
-        const token = await firebaseUser.getIdToken(true);
-        await fetch('/api/couple/vault?all=true', {
-          method: 'DELETE',
-          headers: { Authorization: `Bearer ${token}` },
-        });
-      } catch (vaultErr) {
-        console.warn('Server vault purge warning during account delete:', vaultErr);
+        await signOut(auth);
+      } catch {
+        // User record already deleted server-side
       }
-
-      const batch = writeBatch(db);
-
-      // 1. Unpair partner if exists
-      if (user.partnerUid) {
-        const partnerDocRef = doc(db, 'users', user.partnerUid);
-        batch.update(partnerDocRef, { coupleId: null, partnerUid: null });
-      }
-
-      // 2. Find and delete all invitations involving the user
-      const myIdentifiers = [
-        user.email ? user.email.toLowerCase() : null,
-        normalizePhoneNumber(user.phoneNumber),
-      ].filter((v): v is string => Boolean(v));
-
-      if (myIdentifiers.length > 0) {
-        const invitationsQuery = query(
-          collection(db, 'invitations'),
-          where('participants', 'array-contains-any', myIdentifiers)
-        );
-        const invitationsSnapshot = await getDocs(invitationsQuery);
-        invitationsSnapshot.forEach((invitationDoc) => {
-          batch.delete(invitationDoc.ref);
-        });
-      }
-
-      // 3. Delete the user's document
-      const userDocRef = doc(db, 'users', firebaseUser.uid);
-      batch.delete(userDocRef);
-
-      // Commit all Firestore changes before deleting the auth user
-      await batch.commit();
-
-      // 4. Finally, delete the user from Firebase Authentication
-      await deleteUser(firebaseUser);
 
       toast({
         title: 'Account Deleted',
         description: 'Your account and all data have been permanently removed.',
       });
+      window.location.href = '/';
     } catch (error: any) {
-      let description = 'An error occurred while deleting your account.';
-      if (error.code === 'auth/requires-recent-login') {
-        description =
-          'This is a sensitive operation. Please log out and log back in before trying again.';
-      }
       logAndToastError(error, 'handleDeleteAccount', {
         title: 'Failed to Delete Account',
-        description,
+        description: error?.message || 'An error occurred while deleting your account.',
       });
     } finally {
       setIsDeletingAccount(false);

@@ -223,7 +223,7 @@ export function BiometricSecurityCard() {
             title: 'Biometrics Not Available Here',
             description:
               isMobileApp
-                ? 'Update to Schmoopie Android v1.2.7+ or iOS for native Face ID / Fingerprint App Lock.'
+                ? 'Update Schmoopie to the latest version for native Face ID / Touch ID App Lock.'
                 : 'Your current browser does not expose a built-in biometric authenticator.',
           });
           return;
@@ -333,7 +333,7 @@ export function BiometricSecurityCard() {
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-amber-500 border-amber-500/40">
                     {nativeAppVersion
                       ? `Build v${nativeAppVersion} · Update Needed`
-                      : 'Installed App Is v1.2.5 or Older · Update in Play Store'}
+                      : 'Update Required for Native App Lock'}
                   </Badge>
                 ) : (
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
@@ -416,7 +416,7 @@ export function BiometricSecurityCard() {
               </Button>
             ) : isMobileApp ? (
               <Badge variant="outline" className="rounded-full px-3 py-1 text-xs text-muted-foreground shrink-0">
-                Open schmoopie.app in Chrome / Safari or update app to v1.2.7+
+                Open schmoopie.app in your browser or update Schmoopie
               </Badge>
             ) : (
               <Badge variant="outline" className="rounded-full text-xs text-muted-foreground shrink-0">
@@ -427,7 +427,7 @@ export function BiometricSecurityCard() {
 
           {isMobileApp && !nativePasskeySetupReady && (
             <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Tip: Open <strong>schmoopie.app</strong> directly in Chrome or Safari on your phone to save a passkey—or update Schmoopie to v1.2.7+ for 1-tap setup right here.
+              Tip: Open <strong>schmoopie.app</strong> directly in your system browser to save a passkey, or update Schmoopie to the latest build for 1-tap setup right here.
             </p>
           )}
 

@@ -20,6 +20,7 @@ const AUTH_ROUTES = [
   '/signup',
   '/link-account',
   '/mobile-google-auth',
+  '/mobile-apple-auth',
   '/mobile-passkey-auth',
   '/mobile-passkey-setup',
 ];

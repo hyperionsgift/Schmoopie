@@ -202,7 +202,7 @@ export function WhatsNewModal({
                 </Badge>
               ) : notifPerm === 'unsupported' ? (
                 <p className="text-xs text-muted-foreground text-center">
-                  Browser notifications aren&apos;t supported on this browser, or you can enable them in Account Settings on desktop/Android.
+                  Notifications aren&apos;t supported in this browser, or you can manage notification preferences anytime in Account Settings.
                 </p>
               ) : (
                 <Button

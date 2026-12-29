@@ -76,7 +76,7 @@ export default function TermsOfServicePage() {
               Find My Schmoopie is a strictly opt-in feature available only to unpaired adults (18+) who choose to enable discovery. Only the bio details, taste signals, and photos you explicitly opt in are shown to potential matches, and all discovery features are automatically hidden the moment you pair with a partner.
             </p>
             <p>
-              We have zero tolerance for harassment, hate speech, impersonation, spam, or non-consensual or intimate imagery. You can block or report any user at any time, and we may suspend or terminate accounts that violate these rules. The Arx Group LLC does not conduct criminal background checks on users—please use sound personal judgment and meet in public spaces if you ever meet a match in person.
+              We have zero tolerance for objectionable content, harassment, hate speech, impersonation, spam, or non-consensual or intimate imagery. You can block or report any user directly inside the app at any time—blocking immediately removes that user and their content from your feed and deletes any active match chat. Our moderation team reviews all safety reports within 24 hours, removes violating content, and suspends or permanently terminates offending accounts. The Arx Group LLC does not conduct criminal background checks on users—please use sound personal judgment and meet in public spaces if you ever meet a match in person.
             </p>
           </section>
 

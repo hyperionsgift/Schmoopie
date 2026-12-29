@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   addDoc,
@@ -17,6 +18,7 @@ import {
 import { auth, db } from '@/lib/firebase';
 import { useUser } from '@/context/user-context';
 import { useToast } from '@/hooks/use-toast';
+import { containsObjectionableContent } from '@/lib/content-moderation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -357,6 +359,20 @@ export default function FindMySchmoopiePage() {
       return;
     }
 
+    if (
+      containsObjectionableContent(displayName) ||
+      containsObjectionableContent(bio) ||
+      containsObjectionableContent(coarseCity)
+    ) {
+      toast({
+        variant: 'destructive',
+        title: 'Content Not Allowed',
+        description:
+          'Your Find My Schmoopie profile contains language that violates our zero-tolerance Community Guidelines. Please edit and try again.',
+      });
+      return;
+    }
+
     setIsSavingProfile(true);
     try {
       await setDoc(
@@ -429,6 +445,15 @@ export default function FindMySchmoopiePage() {
     e.preventDefault();
     const text = chatDraft.trim();
     if (!text || !selectedMatchId || !user?.uid) return;
+    if (containsObjectionableContent(text)) {
+      toast({
+        variant: 'destructive',
+        title: 'Message Blocked',
+        description:
+          'This message contains language that violates our zero-tolerance Community Guidelines.',
+      });
+      return;
+    }
     setIsSendingChat(true);
     try {
       await addDoc(collection(db, 'dating_matches', selectedMatchId, 'messages'), {
@@ -982,7 +1007,11 @@ export default function FindMySchmoopiePage() {
                   className="mt-0.5"
                 />
                 <Label htmlFor="age-18-confirm" className="text-xs leading-relaxed cursor-pointer">
-                  I confirm I am at least <strong>18 years old</strong> and agree to treat other members respectfully under Schmoopie&apos;s Terms &amp; Safety guidelines.
+                  I confirm I am at least <strong>18 years old</strong> and agree to Schmoopie&apos;s{' '}
+                  <Link href="/terms" className="text-primary underline">
+                    Terms of Service &amp; EULA
+                  </Link>
+                  , including our zero-tolerance policy for objectionable content or abusive behavior.
                 </Label>
               </div>
 
