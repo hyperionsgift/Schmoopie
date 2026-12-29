@@ -155,12 +155,27 @@ export default function SettingsPage() {
     setIsExporting(true);
     try {
       const backupJson = await exportUserData(user);
+      const timestamp = new Date().toISOString().replace(/:/g, '-').slice(0, 19);
+      const filename = `schmoopie-backup-${timestamp}.json`;
+
+      if (isNativeBuild && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          const file = new File([backupJson], filename, { type: 'application/json' });
+          if (typeof navigator.canShare !== 'function' || navigator.canShare({ files: [file] })) {
+            await navigator.share({ title: 'Schmoopie Backup', files: [file] });
+            toast({ title: 'Backup Ready', description: 'Save or share your backup file from the share sheet.' });
+            return;
+          }
+        } catch (shareErr: any) {
+          if (shareErr?.name === 'AbortError') return;
+        }
+      }
+
       const blob = new Blob([backupJson], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      const timestamp = new Date().toISOString().replace(/:/g, '-').slice(0, 19);
-      a.download = `schmoopie-backup-${timestamp}.json`;
+      a.download = filename;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -398,6 +413,7 @@ export default function SettingsPage() {
               </AlertDescription>
             </Alert>
 
+            {!isNativeBuild && (
             <div className="space-y-2">
               <p className="text-sm font-semibold">Google Drive</p>
               <div className="flex flex-wrap gap-3">
@@ -437,8 +453,9 @@ export default function SettingsPage() {
                 </div>
               )}
             </div>
+            )}
 
-            <div className="space-y-2 border-t pt-4">
+            <div className={isNativeBuild ? 'space-y-2' : 'space-y-2 border-t pt-4'}>
               <p className="text-sm font-semibold">Local File</p>
               <input
                 type="file"
@@ -501,15 +518,17 @@ export default function SettingsPage() {
             </div>
 
             <div className="grid gap-2.5 sm:grid-cols-2 text-xs">
-              <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
-                <span className="text-muted-foreground">Web Version</span>
-                <span className="font-mono font-semibold">v{APP_VERSION}</span>
-              </div>
+              {!isNativeBuild && (
+                <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
+                  <span className="text-muted-foreground">Web Version</span>
+                  <span className="font-mono font-semibold">v{APP_VERSION}</span>
+                </div>
+              )}
               {isNativeBuild && (
                 <div className="flex items-center justify-between rounded-xl border border-border/60 bg-background/40 px-3.5 py-2.5">
-                  <span className="text-muted-foreground">Installed App Build</span>
+                  <span className="text-muted-foreground">App Version</span>
                   <span className="font-mono font-semibold">
-                    {nativeAppVersion ? `v${nativeAppVersion}` : 'v1.2.6 or earlier'}
+                    {nativeAppVersion ? `v${nativeAppVersion}` : `v${APP_VERSION}`}
                   </span>
                 </div>
               )}

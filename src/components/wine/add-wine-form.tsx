@@ -182,7 +182,7 @@ export function AddWineForm() {
     } catch (error: any) {
         let description = "Could not save the wine. Please try again.";
         if (error.code === 'storage/unauthorized') {
-            description = "Photo upload failed due to a permission issue. Please check your Firebase Storage rules are set up correctly."
+            description = "Photo upload could not be completed right now. Please try again in a moment."
         }
         logAndToastError(error, "onSubmit:addWine", {
             title: "Error Saving Wine",

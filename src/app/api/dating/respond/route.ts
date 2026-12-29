@@ -239,7 +239,7 @@ export async function POST(request: Request) {
           senderUid: uid,
           senderName: myUser.name || 'Your Match',
           type: 'partner',
-          message: 'wants to go exclusive and pair up as Schmoopies! Review the invite in Account Settings.',
+          message: 'wants to go exclusive and pair up as Schmoopies! Review the invite in Profile.',
           link: '/dashboard/account',
           isRead: false,
           createdAt: FieldValue.serverTimestamp(),

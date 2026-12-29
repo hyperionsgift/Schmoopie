@@ -543,7 +543,7 @@ export async function requestOrCompleteVaultRestore(callerUid: string) {
         senderName: userData.name || 'Your Schmoopie',
         type: 'partner',
         message:
-          'requested to restore your archived photos & chat vault! Visit Account Settings to confirm.',
+          'requested to restore your archived photos & chat vault! Visit Settings to confirm.',
         link: '/dashboard/account',
         isRead: false,
         createdAt: FieldValue.serverTimestamp(),

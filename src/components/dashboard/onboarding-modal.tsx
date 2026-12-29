@@ -294,7 +294,7 @@ export function OnboardingModal() {
                     Works in any browser
                   </p>
                   <p className="leading-relaxed">
-                    Clicking the link from your email app will open Schmoopie in Safari or Chrome and merge your phone number automatically—no need to return to this tab.
+                    Clicking the link from your email app will open Schmoopie in your browser and merge your phone number automatically—no need to return to this tab.
                   </p>
                 </div>
               ) : null}
@@ -445,7 +445,7 @@ export function OnboardingModal() {
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                You can also invite or text them a link later from Account Settings.
+                You can also invite or text them a link later from Profile.
               </p>
             </div>
           )}

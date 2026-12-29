@@ -244,11 +244,16 @@ service cloud.firestore {
 
     // Mutual Dating Matches & Match Messages
     match /dating_matches/{matchId} {
-      allow read, update: if isSignedIn() && request.auth.uid in resource.data.get('members', []);
+      allow read, update: if isSignedIn() && (
+        request.auth.uid in resource.data.get('memberUids', [])
+        || request.auth.uid in resource.data.get('members', [])
+      );
     }
     match /dating_matches/{matchId}/messages/{messageId} {
-      allow read, create: if isSignedIn()
-        && request.auth.uid in get(/databases/$(database)/documents/dating_matches/$(matchId)).data.get('members', []);
+      allow read, create: if isSignedIn() && (
+        request.auth.uid in get(/databases/$(database)/documents/dating_matches/$(matchId)).data.get('memberUids', [])
+        || request.auth.uid in get(/databases/$(database)/documents/dating_matches/$(matchId)).data.get('members', [])
+      );
     }
 
     // Server-only locked vaults, dating signals, safety reports, and analytics telemetry

@@ -22,6 +22,25 @@ final class SchmoopiePushManager: NSObject {
   private let tokenKey = "schmoopie_ios_fcm_token"
   private(set) var permissionStatus: String = "default"
   private(set) var fcmToken: String = ""
+  private var pendingNotificationHref: String?
+
+  func setPendingNotificationHref(_ href: String) {
+    pendingNotificationHref = href
+  }
+
+  func consumePendingNotificationHref() -> String? {
+    let href = pendingNotificationHref
+    pendingNotificationHref = nil
+    return href
+  }
+
+  func clearBadgeCount() {
+    if #available(iOS 16.0, *) {
+      UNUserNotificationCenter.current().setBadgeCount(0) { _ in }
+    } else {
+      UIApplication.shared.applicationIconBadgeNumber = 0
+    }
+  }
 
   private override init() {
     super.init()
@@ -129,6 +148,7 @@ final class SchmoopieAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
 
     UNUserNotificationCenter.current().delegate = self
     Task { @MainActor in
+      SchmoopiePushManager.shared.clearBadgeCount()
       SchmoopiePushManager.shared.refreshAuthorizationStatus(broadcast: false)
     }
     return true
@@ -169,11 +189,15 @@ final class SchmoopieAppDelegate: NSObject, UIApplicationDelegate, UNUserNotific
   ) {
     let userInfo = response.notification.request.content.userInfo
     if let href = userInfo["href"] as? String, href.hasPrefix("/") {
-      NotificationCenter.default.post(
-        name: .schmoopieOpenNotificationHref,
-        object: nil,
-        userInfo: ["href": href]
-      )
+      Task { @MainActor in
+        SchmoopiePushManager.shared.clearBadgeCount()
+        SchmoopiePushManager.shared.setPendingNotificationHref(href)
+        NotificationCenter.default.post(
+          name: .schmoopieOpenNotificationHref,
+          object: nil,
+          userInfo: ["href": href]
+        )
+      }
     }
     completionHandler()
   }

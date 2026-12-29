@@ -300,12 +300,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
             description = "The email or password you entered is incorrect.";
             break;
           case 'auth/operation-not-allowed':
-            title = "Sign-In Method Disabled";
-            description = "Email/Password sign-in is not enabled in Firebase Authentication yet. Try signing in with Google or enable Email/Password in the Firebase Console.";
+            title = "Sign-In Method Unavailable";
+            description = "Email/Password sign-in is currently unavailable. Please try another sign-in option.";
             break;
           case 'permission-denied':
-            title = "Firestore Rules Error";
-            description = "Could not create user profile. Please ensure your Firestore security rules allow new user documents to be created.";
+            title = "Unable to Create Profile";
+            description = "We couldn't finish setting up your profile right now. Please try again in a moment.";
             break;
           default:
             title = "Authentication Failed";
@@ -376,16 +376,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
       switch (error?.code) {
         case "auth/operation-not-allowed":
-          title = "Phone Sign-In Not Enabled";
-          description = "Enable the Phone sign-in provider in Firebase Console → Authentication → Sign-in method.";
+          title = "Phone Sign-In Unavailable";
+          description = "Phone sign-in is temporarily unavailable. Please sign in with Apple, Google, or Email.";
           break;
         case "auth/billing-not-enabled":
-          title = "Firebase Blaze Required for Real SMS";
-          description = "Upgrade to Firebase Blaze for live SMS, or add a test phone number in Firebase Console → Authentication → Phone.";
+          title = "SMS Temporarily Unavailable";
+          description = "SMS verification is temporarily unavailable. Please sign in with Apple, Google, or Email.";
           break;
         case "auth/invalid-app-credential":
-          title = "App Verification Rejected";
-          description = "reCAPTCHA verification was rejected in this browser window. Try opening http://localhost:9002/login in your regular Chrome or Safari browser.";
+          title = "Verification Could Not Complete";
+          description = "We couldn't verify this request right now. Please try again or sign in with Apple, Google, or Email.";
           break;
         case "auth/invalid-phone-number":
           title = "Invalid Phone Number";
@@ -741,7 +741,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
           ) : (
             <>
               <Fingerprint className="h-5 w-5 text-primary" />
-              <span>Sign in with Face ID / Fingerprint</span>
+              <span>Sign in with Biometrics</span>
             </>
           )}
         </Button>

@@ -97,13 +97,13 @@ export default function SupportPage() {
             <div>
               <p className="font-semibold">How do I link my phone number with my Google account?</p>
               <p className="text-muted-foreground mt-1">
-                Sign into your account and open <strong>Account Settings → Connected Sign-In Methods</strong>. You can link your phone via SMS code or merge a separate phone login with a single verification email.
+                Sign into your account and open <strong>Settings → Connected Sign-In Methods</strong>. You can link your phone via SMS code or merge a separate phone login with a single verification email.
               </p>
             </div>
             <div>
               <p className="font-semibold">How do I pair with my partner?</p>
               <p className="text-muted-foreground mt-1">
-                Go to <strong>Account Settings</strong> and invite your partner by email or phone number. Once they accept, your feed, albums, calendar, games, wines, cocktails, restaurants, and private chat sync automatically.
+                Go to <strong>Profile</strong> and invite your partner by email or phone number. Once they accept, your feed, albums, calendar, games, wines, cocktails, restaurants, and private chat sync automatically.
               </p>
             </div>
             <div>

@@ -135,7 +135,7 @@ export function BiometricLockGate() {
               <span className="font-headline text-xl font-bold">Schmoopie Locked</span>
             </div>
             <p className="text-xs text-muted-foreground">
-              Verify with Face ID, Touch ID, or Fingerprint to continue as{' '}
+              Verify with your device biometrics to continue as{' '}
               <span className="font-medium text-foreground">{user.name || user.email}</span>.
             </p>
           </div>

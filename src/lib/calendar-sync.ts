@@ -5,6 +5,7 @@ import {
   reauthenticateWithPopup,
 } from 'firebase/auth';
 import type { Timestamp } from 'firebase/firestore';
+import { isNativeMobileApp, openExternalInSystemBrowser } from '@/lib/mobile-app';
 
 export type CoupleEventCategory =
   | 'date_night'
@@ -194,6 +195,19 @@ export function downloadIcsEvent(event: {
   lines.push(`DESCRIPTION:${escapeIcsText(desc)}`);
   lines.push('END:VEVENT', 'END:VCALENDAR');
 
+  if (isNativeMobileApp() && typeof window !== 'undefined') {
+    const params = new URLSearchParams({
+      title: event.title,
+      start: event.startDate.toISOString(),
+    });
+    if (event.endDate) params.set('end', event.endDate.toISOString());
+    if (event.allDay) params.set('allDay', '1');
+    if (event.location) params.set('location', event.location);
+    if (event.notes) params.set('notes', event.notes);
+    openExternalInSystemBrowser(`${window.location.origin}/api/calendar/ics?${params.toString()}`);
+    return;
+  }
+
   const blob = new Blob([lines.join('\r\n')], {
     type: 'text/calendar;charset=utf-8',
   });
@@ -257,6 +271,12 @@ export async function pushEventToGoogleCalendarApi(event: {
   location?: string | null;
   notes?: string | null;
 }): Promise<{ id: string; htmlLink: string }> {
+  if (isNativeMobileApp()) {
+    const quickUrl = buildGoogleCalendarQuickAddUrl(event);
+    openExternalInSystemBrowser(quickUrl);
+    return { id: 'external-quick-add', htmlLink: quickUrl };
+  }
+
   const token = await getGoogleCalendarAccessToken();
   const timeZone =
     Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago';

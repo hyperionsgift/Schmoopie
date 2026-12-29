@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+  @Environment(\.scenePhase) private var scenePhase
   @StateObject private var viewModel = SchmoopieWebViewModel()
 
   private let bgColor = Color(red: 10 / 255, green: 10 / 255, blue: 18 / 255)
@@ -105,6 +106,11 @@ struct ContentView: View {
     .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
       if let url = activity.webpageURL {
         viewModel.handleIncomingURL(url)
+      }
+    }
+    .onChange(of: scenePhase) { newPhase in
+      if newPhase == .active {
+        SchmoopiePushManager.shared.clearBadgeCount()
       }
     }
   }

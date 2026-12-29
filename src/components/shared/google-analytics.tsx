@@ -9,19 +9,22 @@ import {
   subscribeAnalyticsConsent,
   type AnalyticsConsentStatus,
 } from '@/lib/consent';
+import { isNativeMobileApp } from '@/lib/mobile-app';
 
 export function GoogleAnalytics() {
   const pathname = usePathname();
   const [consent, setConsent] = useState<AnalyticsConsentStatus>('unset');
+  const [isNative, setIsNative] = useState(false);
   const lastTrackedRef = useRef<string | null>(null);
 
   useEffect(() => {
+    setIsNative(isNativeMobileApp());
     setConsent(getStoredAnalyticsConsent());
     return subscribeAnalyticsConsent(setConsent);
   }, []);
 
   useEffect(() => {
-    if (!pathname || consent !== 'granted') return;
+    if (isNative || !pathname || consent !== 'granted') return;
     if (GA_MEASUREMENT_ID) {
       trackPageView(pathname);
     }
@@ -37,9 +40,8 @@ export function GoogleAnalytics() {
     }).catch(() => {});
   }, [pathname, consent]);
 
-  // Strict EU/UK ePrivacy & GDPR compliance: do NOT load googletagmanager.com
-  // or send any third-party analytics requests until the user explicitly opts in.
-  if (!GA_MEASUREMENT_ID || consent !== 'granted') return null;
+  // Strict privacy compliance: never load third-party analytics in native mobile apps or without explicit web opt-in.
+  if (isNative || !GA_MEASUREMENT_ID || consent !== 'granted') return null;
 
   return (
     <>

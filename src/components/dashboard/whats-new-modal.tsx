@@ -134,7 +134,7 @@ export function WhatsNewModal({
         toast({
           variant: 'destructive',
           title: 'Blocked by Browser',
-          description: 'You can enable notifications anytime in your browser settings or Account Settings.',
+          description: 'You can enable notifications anytime in your device settings or Settings.',
         });
       }
     } finally {
@@ -202,7 +202,7 @@ export function WhatsNewModal({
                 </Badge>
               ) : notifPerm === 'unsupported' ? (
                 <p className="text-xs text-muted-foreground text-center">
-                  Notifications aren&apos;t supported in this browser, or you can manage notification preferences anytime in Account Settings.
+                  Notifications aren&apos;t available here yet, or you can manage notification preferences anytime in Settings.
                 </p>
               ) : (
                 <Button

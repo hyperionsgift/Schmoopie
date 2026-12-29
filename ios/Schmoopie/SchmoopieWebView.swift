@@ -16,6 +16,7 @@ final class SchmoopieWebViewModel: ObservableObject {
   fileprivate weak var webView: WKWebView?
   private let authSession = SchmoopieAuthSession()
   private var pendingURLBeforeReady: URL?
+  fileprivate var pendingSharedPhotosJSON: String?
   private var cancellables = Set<AnyCancellable>()
 
   init() {
@@ -37,18 +38,29 @@ final class SchmoopieWebViewModel: ObservableObject {
               let href = note.userInfo?["href"] as? String,
               let targetURL = URL(string: "\(self.activeOrigin)\(href)")
         else { return }
+        _ = SchmoopiePushManager.shared.consumePendingNotificationHref()
         self.errorMessage = nil
+        if self.webView == nil {
+          self.pendingURLBeforeReady = targetURL
+          return
+        }
         self.load(url: targetURL)
       }
       .store(in: &cancellables)
   }
 
   func loadInitialURL() {
-    let target = pendingURLBeforeReady ?? SchmoopieConfig.primaryURL
+    var target = pendingURLBeforeReady
+    if target == nil,
+       let pendingHref = SchmoopiePushManager.shared.consumePendingNotificationHref(),
+       let pushURL = URL(string: "\(activeOrigin)\(pendingHref)")
+    {
+      target = pushURL
+    }
     pendingURLBeforeReady = nil
     errorMessage = nil
     isLoading = true
-    load(url: target)
+    load(url: target ?? SchmoopieConfig.primaryURL)
   }
 
   func retry() {
@@ -212,21 +224,19 @@ final class SchmoopieWebViewModel: ObservableObject {
       return
     }
 
-    // If incoming share includes photos, inject the JSON payload before navigating
+    // If incoming share includes photos, stage one-shot payload to inject on page finish
     if let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
        components.queryItems?.contains(where: { $0.name == "sharePhotos" && $0.value == "1" }) == true
     {
-      let photosJSON = SharePayloadStore.consumePendingPhotosJSON()
-      injectPendingPhotos(json: photosJSON, into: webView) {
-        webView.load(URLRequest(url: url))
-      }
-      return
+      pendingSharedPhotosJSON = SharePayloadStore.consumePendingPhotosJSON()
     }
 
     webView.load(URLRequest(url: url))
   }
 
-  private func injectPendingPhotos(json: String, into webView: WKWebView, completion: @escaping () -> Void) {
+  fileprivate func flushPendingSharedPhotosIfNeeded(into webView: WKWebView) {
+    guard let json = pendingSharedPhotosJSON else { return }
+    pendingSharedPhotosJSON = nil
     let escaped = json
       .replacingOccurrences(of: "\\", with: "\\\\")
       .replacingOccurrences(of: "'", with: "\\'")
@@ -234,15 +244,7 @@ final class SchmoopieWebViewModel: ObservableObject {
       .replacingOccurrences(of: "\r", with: "")
 
     let scriptSource = "window.__schmoopiePendingSharedPhotos = '\(escaped)';"
-    let userScript = WKUserScript(
-      source: scriptSource,
-      injectionTime: .atDocumentStart,
-      forMainFrameOnly: true
-    )
-    webView.configuration.userContentController.addUserScript(userScript)
-    webView.evaluateJavaScript(scriptSource) { _, _ in
-      completion()
-    }
+    webView.evaluateJavaScript(scriptSource, completionHandler: nil)
   }
 }
 
@@ -460,6 +462,7 @@ struct SchmoopieWebView: UIViewRepresentable {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
       webView.scrollView.refreshControl?.endRefreshing()
       Task { @MainActor in
+        viewModel.flushPendingSharedPhotosIfNeeded(into: webView)
         if viewModel.errorMessage == nil {
           viewModel.isLoading = false
           viewModel.hasInitialLoadCompleted = true
@@ -468,7 +471,8 @@ struct SchmoopieWebView: UIViewRepresentable {
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-      handleNavigationError(error, failingURL: webView.url)
+      let failingURL = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? webView.url
+      handleNavigationError(error, failingURL: failingURL)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

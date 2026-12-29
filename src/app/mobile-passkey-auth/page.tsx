@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
 import { startAuthentication } from '@simplewebauthn/browser';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { Button } from '@/components/ui/button';
@@ -23,7 +22,7 @@ import { AlertCircle, CheckCircle2, ExternalLink, Fingerprint, Loader2 } from 'l
 export default function MobilePasskeyAuthPage() {
   const [status, setStatus] = useState<'ready' | 'working' | 'returning' | 'error'>('ready');
   const [message, setMessage] = useState(
-    'Tap below to authenticate with Face ID, Touch ID, or Fingerprint and return straight into Schmoopie.'
+    'Tap below to authenticate with your device biometrics and return straight into Schmoopie.'
   );
   const [deepLinkUrl, setDeepLinkUrl] = useState<string | null>(null);
 
@@ -123,12 +122,12 @@ export default function MobilePasskeyAuthPage() {
               ) : (
                 <Fingerprint className="h-4 w-4 mr-1.5" />
               )}
-              {status === 'working' ? 'Verifying...' : 'Continue with Face ID / Fingerprint'}
+              {status === 'working' ? 'Verifying...' : 'Continue with Biometrics'}
             </Button>
           )}
 
           <Button asChild variant="ghost" className="w-full rounded-full text-xs text-muted-foreground">
-            <Link href="/login">Back to Web Login</Link>
+            <a href="schmoopie://open?path=/login">Return to Schmoopie</a>
           </Button>
         </CardContent>
       </Card>

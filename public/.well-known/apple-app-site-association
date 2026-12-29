@@ -7,6 +7,18 @@
         ],
         "components": [
           {
+            "/": "/__/auth/*",
+            "exclude": true
+          },
+          {
+            "/": "/mobile-*",
+            "exclude": true
+          },
+          {
+            "/": "/api/*",
+            "exclude": true
+          },
+          {
             "/": "/*"
           }
         ]

@@ -206,7 +206,7 @@ export function BiometricSecurityCard() {
       setBiometricLockConfig(user.uid, next);
       toast({
         title: 'Biometric App Lock Turned Off',
-        description: 'Schmoopie will open directly without asking for Face ID / Fingerprint.',
+        description: 'Schmoopie will open directly without asking for biometric verification.',
       });
       return;
     }
@@ -256,7 +256,7 @@ export function BiometricSecurityCard() {
           : 'Biometric App Lock Enabled',
         description: registeredJustNow
           ? 'Your passkey for this device is saved and Biometric App Lock is now active—no need to tap Add Passkey again.'
-          : 'Schmoopie will now ask for Face ID / Fingerprint when reopened on this device.',
+          : 'Schmoopie will now ask for biometric verification when reopened on this device.',
       });
     } catch (err: any) {
       if (err?.name !== 'NotAllowedError') {
@@ -296,7 +296,7 @@ export function BiometricSecurityCard() {
           Biometrics &amp; App Lock
         </CardTitle>
         <CardDescription>
-          Sign in with 1 tap using Face ID, Touch ID, or Fingerprint (Passkeys), and optionally lock Schmoopie when reopened on this device.
+          Sign in with 1 tap using Passkeys, and optionally lock Schmoopie with your device biometrics when reopened on this device.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -309,7 +309,7 @@ export function BiometricSecurityCard() {
                 Biometric App Lock (This Device)
               </p>
               <p className="text-xs text-muted-foreground">
-                Require Face ID, Touch ID, or Fingerprint when opening Schmoopie or returning from the background.
+                Require device biometrics (Face ID, Touch ID, or passcode) when opening Schmoopie or returning from the background.
               </p>
               <div className="flex flex-wrap items-center gap-2 pt-1">
                 {lockConfig.enabled ? (
@@ -323,7 +323,7 @@ export function BiometricSecurityCard() {
                   </Badge>
                 ) : nativeBioStatus === 'none' ? (
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-amber-500 border-amber-500/40">
-                    Set up Fingerprint / Screen Lock in Phone Settings
+                    Set up Biometrics or Passcode in Device Settings
                   </Badge>
                 ) : nativeBioStatus === 'unavailable' ? (
                   <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
@@ -380,7 +380,7 @@ export function BiometricSecurityCard() {
                 Biometric Sign-In (Passkeys)
               </p>
               <p className="text-xs text-muted-foreground">
-                Save a passkey to iCloud Keychain, Google Password Manager, or this device for 1-tap login on the sign-in screen.
+                Save a passkey to your password manager or this device for 1-tap login on the sign-in screen.
               </p>
             </div>
 

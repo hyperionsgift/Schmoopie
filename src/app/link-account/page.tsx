@@ -85,7 +85,7 @@ function LinkAccountContent() {
       let friendly = err?.message || 'Could not complete account linking.';
       if (err?.code === 'auth/invalid-action-code') {
         friendly =
-          'This verification link has already been used or expired. Request a fresh link from Account Settings or onboarding.';
+          'This verification link has already been used or expired. Request a fresh link from Settings or onboarding.';
       } else if (err?.code === 'auth/invalid-email') {
         friendly = 'Please enter the exact email address the link was sent to.';
       }

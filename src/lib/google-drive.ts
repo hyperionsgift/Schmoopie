@@ -132,7 +132,7 @@ async function requestTokenViaFirebaseAuth(): Promise<string> {
     }
     if (code === 'auth/credential-already-in-use' || code === 'auth/provider-already-linked') {
       throw new Error(
-        'That Google account is already linked to another Schmoopie login. Sign in with Google directly (or configure NEXT_PUBLIC_GOOGLE_CLIENT_ID) to use Google Drive backup.'
+        'That Google account is already linked to another Schmoopie login. Please sign in with Google directly to use Google Drive backup.'
       );
     }
     throw err;

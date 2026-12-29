@@ -342,13 +342,13 @@ export default function CoupleCalendarPage() {
                 Anniversaries &amp; Milestones
               </CardTitle>
               <CardDescription className="text-xs">
-                Manage annual milestones in Account Settings.
+                Manage annual milestones in Profile.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2.5">
               {upcomingMilestones.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No milestones added yet. Add your anniversary or birthdays in Account Settings!
+                  No milestones added yet. Add your anniversary or birthdays in Profile!
                 </p>
               ) : (
                 upcomingMilestones.map((m) => (

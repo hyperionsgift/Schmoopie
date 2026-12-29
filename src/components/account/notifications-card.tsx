@@ -232,18 +232,23 @@ export function NotificationsSettingsCard() {
 
       if (pushRes.sent > 0) {
         toast({
-          title: `Web Push Delivered (${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'})`,
-          description:
-            'If you did not see a system banner, check macOS/Windows System Notifications for your browser or Focus / Do Not Disturb.',
+          title: isNativeMobileApp()
+            ? `Push Notification Sent (${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'})`
+            : `Web Push Delivered (${pushRes.sent} device${pushRes.sent === 1 ? '' : 's'})`,
+          description: isNativeMobileApp()
+            ? 'If you did not see a banner, check your device Notification settings or Focus / Do Not Disturb.'
+            : 'If you did not see a system banner, check your system notification settings or Focus / Do Not Disturb.',
         });
       } else {
         const reasonText =
           pushRes.error ||
           synced.error ||
-          'Local alert sent. Background push requires a supported browser (Chrome, Edge, Firefox, or installed Safari PWA).';
+          (isNativeMobileApp()
+            ? 'Make sure Notifications are enabled for Schmoopie in device Settings.'
+            : 'Local alert sent. Background push requires a supported browser with notifications enabled.');
         setPushNote(reasonText);
         toast({
-          title: 'Local Test Alert Sent',
+          title: 'Test Alert Sent',
           description: reasonText,
         });
       }
@@ -261,7 +266,9 @@ export function NotificationsSettingsCard() {
             Notifications, Privacy &amp; Tour
           </CardTitle>
           <CardDescription>
-            Manage browser alerts, analytics cookie preferences, legal policies, and the What&apos;s New feature tour.
+            {isNativeMobileApp()
+              ? 'Manage push alerts, legal policies, and the What\'s New feature tour.'
+              : 'Manage browser alerts, analytics cookie preferences, legal policies, and the What\'s New feature tour.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -269,7 +276,9 @@ export function NotificationsSettingsCard() {
           <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1 min-w-0">
-                <p className="text-sm font-semibold">Push &amp; Browser Notifications</p>
+                <p className="text-sm font-semibold">
+                  {isNativeMobileApp() ? 'Push Notifications' : 'Push & Browser Notifications'}
+                </p>
                 <p className="text-xs text-muted-foreground">
                   Get instant alerts for partner messages, calendar plans, and shared moments.
                 </p>
@@ -288,7 +297,7 @@ export function NotificationsSettingsCard() {
                     </>
                   ) : permission === 'denied' ? (
                     <Badge variant="destructive" className="rounded-full px-2.5 py-0.5 text-xs">
-                      Blocked in Browser Settings
+                      {isNativeMobileApp() ? 'Blocked in Device Settings' : 'Blocked in Browser Settings'}
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-xs text-muted-foreground">
@@ -346,7 +355,8 @@ export function NotificationsSettingsCard() {
             )}
           </div>
 
-          {/* Analytics Cookie Preference */}
+          {/* Analytics Cookie Preference (web only; disabled in native mobile apps) */}
+          {!isNativeMobileApp() && (
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-border/70 bg-muted/25 p-3.5">
             <div className="space-y-0.5 min-w-0">
               <p className="text-sm font-semibold flex items-center gap-1.5">
@@ -370,6 +380,7 @@ export function NotificationsSettingsCard() {
               }}
             />
           </div>
+          )}
 
           {/* Tour + Legal Policy Links */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">

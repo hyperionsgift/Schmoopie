@@ -11,6 +11,7 @@ import {
   subscribeOpenCookiePreferences,
   type AnalyticsConsentStatus,
 } from '@/lib/consent';
+import { isNativeMobileApp } from '@/lib/mobile-app';
 import { Button } from '@/components/ui/button';
 import { Cookie, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -44,9 +45,9 @@ export function CookieConsentBanner() {
     };
   }, []);
 
-  // Never cover authentication forms or handoff screens on mobile unless user explicitly opened preferences
+  // Never show web cookie consent banners inside native mobile apps, and never cover auth screens on web
   const isAuthScreen = AUTH_ROUTES.some((prefix) => pathname.startsWith(prefix));
-  if (!mounted || (!forceOpen && (status !== 'unset' || isAuthScreen))) return null;
+  if (!mounted || isNativeMobileApp() || (!forceOpen && (status !== 'unset' || isAuthScreen))) return null;
 
   const isDashboard = pathname.startsWith('/dashboard');
 

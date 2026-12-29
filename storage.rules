@@ -54,6 +54,11 @@ service firebase.storage {
       allow read, write: if isOwnerOrPartner(userId);
     }
 
+    // Venue check-in photos
+    match /checkins/{userId}/{allPaths=**} {
+      allow read, write: if isOwnerOrPartner(userId);
+    }
+
     // Dish photos are scoped by restaurantId membership
     match /dishes/{restaurantId}/{allPaths=**} {
       allow read, write: if request.auth != null && isRestaurantMember(restaurantId);

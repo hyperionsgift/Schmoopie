@@ -23,32 +23,43 @@ export function MobileReturningUserRedirect() {
     // Strictly native mobile app builds only — never redirect web visitors
     if (!isNativeMobileApp()) return;
 
-    // Only auto-route returning users who have accepted cookies
-    const consent = getStoredAnalyticsConsent();
-    if (consent !== 'granted') return;
-
-    setIsRedirecting(true);
+    // On native mobile apps, skip the marketing landing page when a user already has an active session
+    // or has visited before (never gated on analytics consent).
+    const hasLaunchedBefore = (() => {
+      try {
+        const seen = localStorage.getItem('schmoopie_native_launched_v1') === '1';
+        if (!seen) localStorage.setItem('schmoopie_native_launched_v1', '1');
+        return seen || getStoredAnalyticsConsent() !== 'unset';
+      } catch {
+        return false;
+      }
+    })();
 
     let settled = false;
     const go = (target: '/dashboard' | '/login') => {
       if (settled) return;
       settled = true;
+      setIsRedirecting(true);
       router.replace(target);
     };
 
     const fallbackTimer = setTimeout(() => {
-      go('/login');
+      if (hasLaunchedBefore) go('/login');
     }, 1800);
 
     const unsub = onAuthStateChanged(
       auth,
       (firebaseUser) => {
         clearTimeout(fallbackTimer);
-        go(firebaseUser ? '/dashboard' : '/login');
+        if (firebaseUser) {
+          go('/dashboard');
+        } else if (hasLaunchedBefore) {
+          go('/login');
+        }
       },
       () => {
         clearTimeout(fallbackTimer);
-        go('/login');
+        if (hasLaunchedBefore) go('/login');
       }
     );
 

@@ -1,8 +1,11 @@
+import ImageIO
 import UIKit
 import UniformTypeIdentifiers
 
 final class ShareViewController: UIViewController {
   private var didStartProcessing = false
+  private var didCompleteExtension = false
+  private let imageDecodeQueue = DispatchQueue(label: "app.schmoopie.share.decode", qos: .userInitiated)
 
   override func viewDidLoad() {
     super.viewDidLoad()
@@ -39,6 +42,36 @@ final class ShareViewController: UIViewController {
     processIncomingShare()
   }
 
+  private func downsampleImage(from data: Any?) -> UIImage? {
+    let maxPixel = Int(SharePayloadStore.maxDimension)
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceShouldCacheImmediately: true,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+    ]
+
+    if let fileURL = data as? URL,
+       let src = CGImageSourceCreateWithURL(fileURL as CFURL, nil),
+       let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
+    {
+      return UIImage(cgImage: cgImg)
+    }
+
+    if let raw = data as? Data,
+       let src = CGImageSourceCreateWithData(raw as CFData, nil),
+       let cgImg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary)
+    {
+      return UIImage(cgImage: cgImg)
+    }
+
+    if let directImage = data as? UIImage {
+      return directImage
+    }
+
+    return nil
+  }
+
   private func processIncomingShare() {
     guard let items = extensionContext?.inputItems as? [NSExtensionItem], !items.isEmpty else {
       completeExtension()
@@ -65,22 +98,30 @@ final class ShareViewController: UIViewController {
       for provider in providers {
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
           group.enter()
-          provider.loadItem(forTypeIdentifier: UTType.image.identifier, options: nil) { data, _ in
-            defer { group.leave() }
-            var image: UIImage?
-            if let directImage = data as? UIImage {
-              image = directImage
-            } else if let fileURL = data as? URL, let raw = try? Data(contentsOf: fileURL) {
-              image = UIImage(data: raw)
-            } else if let raw = data as? Data {
-              image = UIImage(data: raw)
+          provider.loadItem(forTypeIdentifier: UTType.image.identifier, options: nil) { [weak self] data, _ in
+            guard let self else {
+              group.leave()
+              return
             }
-            if let image, let uri = SharePayloadStore.encodeImageAsJPEGDataURI(image) {
-              lock.lock()
-              if encodedPhotos.count < SharePayloadStore.maxPhotos {
-                encodedPhotos.append(uri)
+            // Serialize & downsample via ImageIO to stay well under the ~120 MB extension memory limit
+            self.imageDecodeQueue.async {
+              defer { group.leave() }
+              autoreleasepool {
+                lock.lock()
+                let alreadyFull = encodedPhotos.count >= SharePayloadStore.maxPhotos
+                lock.unlock()
+                guard !alreadyFull else { return }
+
+                if let image = self.downsampleImage(from: data),
+                   let uri = SharePayloadStore.encodeImageAsJPEGDataURI(image)
+                {
+                  lock.lock()
+                  if encodedPhotos.count < SharePayloadStore.maxPhotos {
+                    encodedPhotos.append(uri)
+                  }
+                  lock.unlock()
+                }
               }
-              lock.unlock()
             }
           }
           continue
@@ -144,10 +185,10 @@ final class ShareViewController: UIViewController {
         shareText: combinedText.isEmpty ? nil : combinedText,
         hasPhotos: !encodedPhotos.isEmpty
       ) {
-        self.openContainingApp(url: deepLink)
-      }
-
-      DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+        self.openContainingApp(url: deepLink) {
+          self.completeExtension()
+        }
+      } else {
         self.completeExtension()
       }
     }
@@ -167,21 +208,35 @@ final class ShareViewController: UIViewController {
     return nil
   }
 
-  @discardableResult
-  private func openContainingApp(url: URL) -> Bool {
+  private func openContainingApp(url: URL, completion: @escaping () -> Void) {
+    // Safety net in case completionHandler never fires on a future iOS release
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+      completion()
+    }
+
     var responder: UIResponder? = self
     while let current = responder {
       if let application = current as? UIApplication {
-        application.open(url, options: [:], completionHandler: nil)
-        return true
+        application.open(url, options: [:]) { _ in
+          DispatchQueue.main.async {
+            completion()
+          }
+        }
+        return
       }
       responder = current.next
     }
-    extensionContext?.open(url, completionHandler: nil)
-    return false
+
+    extensionContext?.open(url) { _ in
+      DispatchQueue.main.async {
+        completion()
+      }
+    }
   }
 
   private func completeExtension() {
+    guard !didCompleteExtension else { return }
+    didCompleteExtension = true
     extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
   }
 }

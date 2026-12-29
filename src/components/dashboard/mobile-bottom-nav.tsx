@@ -29,7 +29,7 @@ export function MobileBottomNav({ onQuickLog }: MobileBottomNavProps) {
     <nav
       aria-label="Mobile navigation"
       className={cn(
-        'fixed bottom-3 inset-x-3 z-30 sm:hidden transition-all duration-300 ease-out will-change-transform',
+        'fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom))] inset-x-3 z-30 sm:hidden transition-all duration-300 ease-out will-change-transform',
         isNavVisible
           ? 'translate-y-0 opacity-100'
           : 'translate-y-[140%] opacity-0 pointer-events-none'

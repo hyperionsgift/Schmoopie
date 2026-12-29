@@ -233,7 +233,7 @@ export async function verifyBiometricUnlock(
         success: false,
         error:
           nativeStatus === 'none'
-            ? 'Set up a Fingerprint, Face Unlock, or device PIN in your phone Settings first.'
+            ? 'Set up Face ID, Touch ID, or a device passcode in your device Settings first.'
             : 'Biometric authentication is not available on this device.',
       };
     }

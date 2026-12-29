@@ -46,9 +46,10 @@ export function ConnectedSignInCard() {
 
   const providers = user?.authProviders || [];
   const hasGoogle = providers.includes('google.com');
+  const hasApple = providers.includes('apple.com');
   const hasPassword = providers.includes('password');
   const hasPhoneAuth = providers.includes('phone');
-  const isPhoneOnlyAccount = hasPhoneAuth && !hasGoogle && !hasPassword;
+  const isPhoneOnlyAccount = hasPhoneAuth && !hasGoogle && !hasApple && !hasPassword;
 
   // Direction 1 (Phone-only account -> merge into existing Email/Google account)
   const [mergeEmail, setMergeEmail] = useState(user?.email || '');
@@ -276,11 +277,17 @@ export function ConnectedSignInCard() {
             Connected Sign-In Methods &amp; Account Linking
           </CardTitle>
           <CardDescription>
-            Keep your email, Google, and phone number connected to one single Schmoopie account.
+            Keep your email, Apple, Google, and phone number connected to one single Schmoopie account.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-2">
+            {hasApple && (
+              <Badge variant="secondary" className="rounded-full px-3 py-1 gap-1.5">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                Apple ({user.email || 'Private Relay'})
+              </Badge>
+            )}
             {hasGoogle && (
               <Badge variant="secondary" className="rounded-full px-3 py-1 gap-1.5">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
@@ -363,7 +370,7 @@ export function ConnectedSignInCard() {
                     Verification Link Sent to {mergeLinkSentTo}
                   </p>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Open your email inbox and click the sign-in link to confirm ownership and merge your accounts. It works even if the link opens in Safari or Chrome!
+                    Open your email inbox and click the sign-in link to confirm ownership and merge your accounts. It works seamlessly in your default browser too.
                   </p>
                   <Button
                     type="button"

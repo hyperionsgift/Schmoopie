@@ -122,7 +122,7 @@ function MobilePasskeySetupContent() {
               </div>
               <CardTitle className="font-headline text-2xl">Save Biometric Passkey</CardTitle>
               <CardDescription className="text-sm">
-                Save a passkey to Google Password Manager or iCloud Keychain for 1-tap Fingerprint / Face ID sign-in.
+                Save a passkey to your password manager for 1-tap biometric sign-in.
               </CardDescription>
             </>
           )}

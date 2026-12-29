@@ -485,7 +485,7 @@ export default function FindMySchmoopiePage() {
           title: 'Exclusive Invite Sent!',
           description:
             data.message ||
-            'When they accept in Account Settings, Date Mode turns off automatically for both of you.',
+            'When they accept in Profile, Date Mode turns off automatically for both of you.',
         });
       }
     } catch (err: any) {
