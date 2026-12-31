@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.webkit.CookieManager
@@ -267,6 +268,7 @@ class MainActivity : FragmentActivity() {
   }
 
   override fun onDestroy() {
+    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     SchmoopieFirebaseMessagingService.onTokenRefreshedListener = null
     filePathCallback?.onReceiveValue(null)
     filePathCallback = null
@@ -666,6 +668,17 @@ class MainActivity : FragmentActivity() {
     @JavascriptInterface
     fun authenticateBiometrics(reason: String?) {
       showNativeBiometricPrompt(reason ?: "Unlock Schmoopie")
+    }
+
+    @JavascriptInterface
+    fun setSecureScreen(enabled: Boolean) {
+      runOnUiThread {
+        if (enabled) {
+          window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+          window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+      }
     }
 
     @JavascriptInterface

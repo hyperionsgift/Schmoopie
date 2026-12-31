@@ -122,6 +122,50 @@ final class SchmoopieWebViewModel: ObservableObject {
     UIApplication.shared.open(url)
   }
 
+  func openPrivateSnap(
+    messageId: String,
+    dataUrl: String,
+    durationSeconds: Int,
+    senderName: String,
+    caption: String
+  ) {
+    let base64Part: String
+    if let commaIndex = dataUrl.firstIndex(of: ",") {
+      base64Part = String(dataUrl[dataUrl.index(after: commaIndex)...])
+    } else {
+      base64Part = dataUrl
+    }
+    guard let imgData = Data(base64Encoded: base64Part, options: .ignoreUnknownCharacters),
+          let image = UIImage(data: imgData)
+    else { return }
+
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    var top = scenes.flatMap(\.windows).first(where: { $0.isKeyWindow })?.rootViewController
+    while let presented = top?.presentedViewController {
+      top = presented
+    }
+    guard let presenter = top else { return }
+
+    let viewer = SchmoopieSnapViewerController(
+      messageId: messageId,
+      image: image,
+      durationSeconds: durationSeconds,
+      senderName: senderName,
+      caption: caption
+    ) { [weak self] flaggedMessageId in
+      self?.dispatchSnapScreenshotAlert(messageId: flaggedMessageId)
+    }
+    presenter.present(viewer, animated: true)
+  }
+
+  private func dispatchSnapScreenshotAlert(messageId: String) {
+    let escaped = messageId
+      .replacingOccurrences(of: "\\", with: "\\\\")
+      .replacingOccurrences(of: "'", with: "\\'")
+    let js = "window.dispatchEvent(new CustomEvent('schmoopie:snap-screenshot', { detail: { messageId: '\(escaped)' } }));"
+    webView?.evaluateJavaScript(js, completionHandler: nil)
+  }
+
   static func currentAppVersion() -> String {
     let short = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.2.9"
     let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "1"
@@ -329,6 +373,11 @@ struct SchmoopieWebView: UIViewRepresentable {
           try {
             window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'requestNativePushPermission' });
           } catch (e) {}
+        },
+        openPrivateSnap: function(payloadJson) {
+          try {
+            window.webkit.messageHandlers.SchmoopieIOS.postMessage({ action: 'openPrivateSnap', payloadJson: payloadJson || '{}' });
+          } catch (e) {}
         }
       };
     })();
@@ -413,6 +462,28 @@ struct SchmoopieWebView: UIViewRepresentable {
         } else if action == "authenticateBiometrics" {
           let reason = (payload["reason"] as? String) ?? "Unlock Schmoopie"
           viewModel.authenticateBiometrics(reason: reason)
+        } else if action == "openPrivateSnap" {
+          var parsed: [String: Any] = payload
+          if let jsonStr = payload["payloadJson"] as? String,
+             let jsonData = jsonStr.data(using: .utf8),
+             let obj = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any]
+          {
+            parsed = obj
+          }
+          let messageId = (parsed["messageId"] as? String) ?? ""
+          let dataUrl = (parsed["dataUrl"] as? String) ?? ""
+          let duration = (parsed["durationSeconds"] as? Int) ?? Int((parsed["durationSeconds"] as? Double) ?? 10)
+          let senderName = (parsed["senderName"] as? String) ?? "Your Schmoopie"
+          let caption = (parsed["caption"] as? String) ?? ""
+          if !dataUrl.isEmpty {
+            viewModel.openPrivateSnap(
+              messageId: messageId,
+              dataUrl: dataUrl,
+              durationSeconds: duration,
+              senderName: senderName,
+              caption: caption
+            )
+          }
         }
       }
     }

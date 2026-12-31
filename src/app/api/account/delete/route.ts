@@ -36,6 +36,7 @@ const STORAGE_PREFIXES = [
   'restaurants',
   'messages',
   'albums',
+  'ephemeral',
 ] as const;
 
 /**

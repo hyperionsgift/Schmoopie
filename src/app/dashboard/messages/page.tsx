@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useUser, type User } from '@/context/user-context';
-import { db, storage } from '@/lib/firebase';
+import { auth, db, storage } from '@/lib/firebase';
 import {
   addDoc,
   arrayUnion,
@@ -37,6 +37,8 @@ import {
   CalendarPlus,
   Camera,
   CheckCheck,
+  EyeOff,
+  Flame,
   GlassWater,
   Heart,
   ImagePlus,
@@ -47,6 +49,8 @@ import {
   PhoneCall,
   PhoneMissed,
   Send,
+  ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Utensils,
   Video,
@@ -64,6 +68,26 @@ import { GifPickerDialog, type SelectedGif } from '@/components/shared/gif-picke
 import { sendPartnerPushNotification } from '@/lib/notifications';
 import { trackEvent } from '@/lib/analytics';
 import { useCall } from '@/context/call-context';
+import {
+  getNativePrivateSnapSupport,
+  openNativeIosPrivateSnap,
+  setAndroidSecureScreen,
+} from '@/lib/mobile-app';
+import {
+  PrivateSnapViewer,
+  type ActivePrivateSnap,
+} from '@/components/messages/private-snap-viewer';
+
+interface SnapMeta {
+  status: 'unopened' | 'opened';
+  storagePath?: string | null;
+  durationSeconds?: number;
+  mimeType?: string;
+  openedAt?: Timestamp | null;
+  openedByUid?: string | null;
+  screenshotAttemptedAt?: Timestamp | null;
+  screenshotByName?: string | null;
+}
 
 interface LinkedMoment {
   type: 'wine' | 'cocktail' | 'restaurant';
@@ -88,6 +112,7 @@ interface ChatMessage {
   text: string;
   imageUrl?: string | null;
   gifUrl?: string | null;
+  snap?: SnapMeta | null;
   linkedMoment?: LinkedMoment | null;
   callLog?: CallLogMeta | null;
   reactions?: Record<string, string>; // { [uid]: emoji }
@@ -111,6 +136,10 @@ export default function MessagesPage() {
   const [draft, setDraft] = useState('');
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [isPrivateSnap, setIsPrivateSnap] = useState(false);
+  const [snapDuration, setSnapDuration] = useState<5 | 10>(10);
+  const [openingSnapId, setOpeningSnapId] = useState<string | null>(null);
+  const [activeAndroidSnap, setActiveAndroidSnap] = useState<ActivePrivateSnap | null>(null);
   const [selectedGif, setSelectedGif] = useState<SelectedGif | null>(null);
   const [isCameraOpen, setIsCameraOpen] = useState(false);
   const [isGifPickerOpen, setIsGifPickerOpen] = useState(false);
@@ -273,6 +302,7 @@ export default function MessagesPage() {
   const clearAttachments = () => {
     setPhotoFile(null);
     setPhotoPreview(null);
+    setIsPrivateSnap(false);
     setSelectedGif(null);
     setSelectedMoment(null);
     if (photoInputRef.current) photoInputRef.current.value = '';
@@ -323,6 +353,103 @@ export default function MessagesPage() {
     };
   }, []);
 
+  // Listen for native iOS screenshot alerts during a Private Snap
+  useEffect(() => {
+    const onSnapScreenshot = async (ev: CustomEvent<{ messageId?: string }>) => {
+      const messageId = ev.detail?.messageId;
+      if (!messageId || !auth.currentUser) return;
+      try {
+        const idToken = await auth.currentUser.getIdToken();
+        await fetch('/api/messages/snap/screenshot', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({ messageId }),
+        });
+      } catch {
+        // best-effort alert
+      }
+    };
+    window.addEventListener('schmoopie:snap-screenshot', onSnapScreenshot as unknown as EventListener);
+    return () => {
+      window.removeEventListener('schmoopie:snap-screenshot', onSnapScreenshot as unknown as EventListener);
+    };
+  }, []);
+
+  const handleOpenPrivateSnap = async (msg: ChatMessage) => {
+    if (!msg.snap || msg.snap.status !== 'unopened' || !user?.uid) return;
+    if (msg.senderUid === user.uid) return;
+    if (openingSnapId) return;
+
+    const nativeSupport = getNativePrivateSnapSupport();
+    if (!nativeSupport) {
+      toast({
+        title: 'Open in the Schmoopie App',
+        description:
+          'Private Snaps are screenshot-protected and can only be viewed in the Schmoopie iOS or Android app (v1.3.0+). Your snap is still unopened.',
+      });
+      return;
+    }
+
+    setOpeningSnapId(msg.id);
+    if (nativeSupport === 'android') {
+      // Engage FLAG_SECURE before the image bytes ever enter memory
+      setAndroidSecureScreen(true);
+    }
+
+    try {
+      const idToken = await auth.currentUser?.getIdToken(true);
+      if (!idToken) throw new Error('Please sign in again to view this Private Snap.');
+
+      const res = await fetch('/api/messages/snap/open', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ messageId: msg.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.dataUrl) {
+        throw new Error(data.error || 'Could not open this Private Snap.');
+      }
+
+      if (nativeSupport === 'ios') {
+        const opened = openNativeIosPrivateSnap({
+          messageId: msg.id,
+          dataUrl: data.dataUrl,
+          durationSeconds: data.durationSeconds || msg.snap.durationSeconds || 10,
+          senderName: data.senderName || msg.senderName || 'Your Schmoopie',
+          caption: data.caption || '',
+        });
+        if (!opened) {
+          throw new Error('Could not launch the secure iOS viewer. Please update Schmoopie.');
+        }
+      } else {
+        setActiveAndroidSnap({
+          messageId: msg.id,
+          dataUrl: data.dataUrl,
+          durationSeconds: data.durationSeconds || msg.snap.durationSeconds || 10,
+          senderName: data.senderName || msg.senderName || 'Your Schmoopie',
+          caption: data.caption || '',
+        });
+      }
+    } catch (err: any) {
+      if (nativeSupport === 'android') {
+        setAndroidSecureScreen(false);
+      }
+      toast({
+        variant: 'destructive',
+        title: 'Private Snap Unavailable',
+        description: err?.message || 'This Private Snap could not be opened.',
+      });
+    } finally {
+      setOpeningSnapId(null);
+    }
+  };
+
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSendingRef.current) return;
@@ -341,11 +468,29 @@ export default function MessagesPage() {
     setIsSending(true);
     try {
       let imageUrl: string | null = null;
+      let snapPayload: SnapMeta | null = null;
+
       if (photoFile) {
         const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const fileRef = storageRef(storage, `messages/${user.uid}/${Date.now()}-${safeName}`);
-        await uploadBytes(fileRef, photoFile);
-        imageUrl = await getDownloadURL(fileRef);
+        if (isPrivateSnap) {
+          const storagePath = `ephemeral/${user.uid}/${Date.now()}-${safeName}`;
+          const fileRef = storageRef(storage, storagePath);
+          await uploadBytes(fileRef, photoFile);
+          snapPayload = {
+            status: 'unopened',
+            storagePath,
+            durationSeconds: snapDuration,
+            mimeType: photoFile.type || 'image/jpeg',
+            openedAt: null,
+            openedByUid: null,
+            screenshotAttemptedAt: null,
+            screenshotByName: null,
+          };
+        } else {
+          const fileRef = storageRef(storage, `messages/${user.uid}/${Date.now()}-${safeName}`);
+          await uploadBytes(fileRef, photoFile);
+          imageUrl = await getDownloadURL(fileRef);
+        }
       }
 
       const visibleTo = user.partnerUid ? [user.uid, user.partnerUid] : [user.uid];
@@ -355,6 +500,7 @@ export default function MessagesPage() {
         text: trimmed,
         imageUrl,
         gifUrl: selectedGif?.url || null,
+        snap: snapPayload,
         linkedMoment: selectedMoment,
         reactions: {},
         readBy: [user.uid],
@@ -365,16 +511,19 @@ export default function MessagesPage() {
 
       sendPartnerPushNotification({
         title: `${user.name || 'Your Schmoopie'} sent a message`,
-        body: trimmed
-          ? trimmed.slice(0, 120)
-          : selectedGif
-            ? 'Sent a GIF'
-            : 'Sent a photo or shared moment',
+        body: snapPayload
+          ? 'Sent a Private Snap 🔒 (view once)'
+          : trimmed
+            ? trimmed.slice(0, 120)
+            : selectedGif
+              ? 'Sent a GIF'
+              : 'Sent a photo or shared moment',
         href: '/dashboard/messages',
       });
       trackEvent('chat_message_sent', {
         has_photo: Boolean(imageUrl),
         has_gif: Boolean(selectedGif),
+        has_snap: Boolean(snapPayload),
       });
 
       setDraft('');
@@ -559,6 +708,72 @@ export default function MessagesPage() {
                       : 'bg-secondary/90 text-secondary-foreground rounded-bl-sm border border-border/60'
                   )}
                 >
+                  {msg.snap && (
+                    <div className="space-y-1.5">
+                      {msg.snap.status === 'unopened' ? (
+                        isMine ? (
+                          <div className="flex items-center gap-2.5 rounded-xl bg-black/20 px-3 py-2.5">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15">
+                              <Flame className="h-4 w-4 text-amber-200" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold leading-tight">
+                                Private Snap · Unopened
+                              </p>
+                              <p className="text-[11px] opacity-80">
+                                Single view ({msg.snap.durationSeconds || 10}s) · Screenshot-protected
+                              </p>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={openingSnapId === msg.id}
+                            onClick={() => handleOpenPrivateSnap(msg)}
+                            className="flex w-full items-center gap-3 rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-rose-500 px-3.5 py-2.5 text-left text-white shadow-md transition hover:brightness-110 active:scale-[0.99] disabled:opacity-70"
+                          >
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/20">
+                              {openingSnapId === msg.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Flame className="h-4 w-4" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-bold leading-tight">
+                                {openingSnapId === msg.id ? 'Unlocking Snap...' : 'Tap to View Private Snap'}
+                              </p>
+                              <p className="text-[11px] text-white/85 flex items-center gap-1 mt-0.5">
+                                <ShieldCheck className="h-3 w-3 shrink-0" />
+                                Single view · {msg.snap.durationSeconds || 10}s · Protected
+                              </p>
+                            </div>
+                          </button>
+                        )
+                      ) : (
+                        <div
+                          className={cn(
+                            'flex items-center gap-2 rounded-xl px-3 py-2 text-xs',
+                            isMine ? 'bg-black/15 text-primary-foreground/85' : 'bg-muted/70 text-muted-foreground'
+                          )}
+                        >
+                          <EyeOff className="h-3.5 w-3.5 shrink-0" />
+                          <span className="font-medium">
+                            Private Snap · Opened &amp; permanently erased
+                          </span>
+                        </div>
+                      )}
+                      {msg.snap.screenshotAttemptedAt && (
+                        <div className="flex items-center gap-1.5 rounded-lg bg-destructive/20 border border-destructive/35 px-2.5 py-1 text-[11px] font-semibold text-destructive">
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                          <span>
+                            {msg.snap.screenshotByName || 'Partner'} attempted a screenshot
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {msg.imageUrl && (
                     <div className="relative overflow-hidden rounded-xl border border-white/15">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -666,7 +881,7 @@ export default function MessagesPage() {
                       </div>
                     </div>
                   ) : (
-                    msg.text && (
+                    msg.text && !msg.snap && (
                       <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
                         {msg.text}
                       </p>
@@ -760,19 +975,56 @@ export default function MessagesPage() {
         {(photoPreview || selectedGif || selectedMoment) && (
           <div className="flex flex-wrap items-center gap-2">
             {photoPreview && (
-              <div className="relative h-14 w-14 overflow-hidden rounded-lg border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photoPreview} alt="Upload preview" className="h-full w-full object-cover" />
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="relative h-14 w-14 overflow-hidden rounded-lg border">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={photoPreview}
+                    alt="Upload preview"
+                    className={cn('h-full w-full object-cover', isPrivateSnap && 'blur-[3px]')}
+                  />
+                  {isPrivateSnap && (
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/35">
+                      <Flame className="h-5 w-5 text-fuchsia-300" />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPhotoFile(null);
+                      setPhotoPreview(null);
+                      setIsPrivateSnap(false);
+                    }}
+                    className="absolute -top-1 -right-1 rounded-full bg-destructive p-0.5 text-destructive-foreground"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    setPhotoFile(null);
-                    setPhotoPreview(null);
-                  }}
-                  className="absolute -top-1 -right-1 rounded-full bg-destructive p-0.5 text-destructive-foreground"
+                  onClick={() => setIsPrivateSnap((v) => !v)}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition',
+                    isPrivateSnap
+                      ? 'border-fuchsia-500/60 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-sm'
+                      : 'border-border bg-muted/60 text-muted-foreground hover:text-foreground'
+                  )}
                 >
-                  <X className="h-3 w-3" />
+                  <Flame className="h-3.5 w-3.5" />
+                  {isPrivateSnap ? 'Private Snap (View Once)' : 'Make View Once'}
                 </button>
+
+                {isPrivateSnap && (
+                  <button
+                    type="button"
+                    onClick={() => setSnapDuration((d) => (d === 10 ? 5 : 10))}
+                    className="inline-flex items-center rounded-full border border-primary/35 bg-primary/10 px-2.5 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition"
+                    title="Toggle view timer (5s or 10s)"
+                  >
+                    {snapDuration}s
+                  </button>
+                )}
               </div>
             )}
             {selectedGif && (
@@ -855,10 +1107,28 @@ export default function MessagesPage() {
             </Button>
             <Button
               type="button"
+              variant="secondary"
+              size="sm"
+              className="h-8 rounded-full px-3 text-xs font-semibold shrink-0 bg-fuchsia-500/15 text-fuchsia-600 dark:text-fuchsia-300 hover:bg-fuchsia-500/25 border border-fuchsia-500/30"
+              onClick={() => {
+                setIsPrivateSnap(true);
+                setIsCameraOpen(true);
+              }}
+              disabled={isSending}
+              title="Send a single-view screenshot-protected Private Snap"
+            >
+              <Flame className="h-3.5 w-3.5 mr-1" />
+              Snap
+            </Button>
+            <Button
+              type="button"
               variant="ghost"
               size="sm"
               className="h-8 rounded-full px-2.5 text-xs shrink-0 text-muted-foreground hover:text-foreground"
-              onClick={() => setIsCameraOpen(true)}
+              onClick={() => {
+                setIsPrivateSnap(false);
+                setIsCameraOpen(true);
+              }}
               disabled={isSending}
               title="Take photo with camera"
             >
@@ -999,6 +1269,10 @@ export default function MessagesPage() {
         open={isGifPickerOpen}
         onOpenChange={setIsGifPickerOpen}
         onSelectGif={(gif) => setSelectedGif(gif)}
+      />
+      <PrivateSnapViewer
+        snap={activeAndroidSnap}
+        onClose={() => setActiveAndroidSnap(null)}
       />
     </main>
   );

@@ -38,6 +38,11 @@ const nextConfig: NextConfig = {
       './node_modules/lru-cache/**/*',
       './node_modules/jwks-rsa/**/*',
     ],
+    '/api/messages/**/*': [
+      './node_modules/lru-memoizer/**/*',
+      './node_modules/lru-cache/**/*',
+      './node_modules/jwks-rsa/**/*',
+    ],
     '/api/dating/**/*': [
       './node_modules/lru-memoizer/**/*',
       './node_modules/lru-cache/**/*',

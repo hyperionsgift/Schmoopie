@@ -13,6 +13,8 @@ interface NativeMobileBridge {
   requestNativePushPermission?: () => void;
   isBiometricAvailable?: () => string;
   authenticateBiometrics?: (reason: string) => void;
+  setSecureScreen?: (enabled: boolean) => void;
+  openPrivateSnap?: (payloadJson: string) => void;
 }
 
 interface NativeMobileWindow extends Window {
@@ -367,4 +369,70 @@ export function promptNativeBiometricUnlock(
       finish(false, err?.message || 'Could not start biometric prompt.');
     }
   });
+}
+
+/**
+ * Returns which native secure Private Snap viewer is available in the current runtime:
+ * - 'ios': iOS v1.3.0+ native Swift secure-layer viewer (blackout + screen recording block + screenshot alert)
+ * - 'android': Android v1.3.0+ FLAG_SECURE hardware screenshot/recording block
+ * - null: web browser or older native build without screenshot protection
+ */
+export function getNativePrivateSnapSupport(): 'ios' | 'android' | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as NativeMobileWindow;
+  if (typeof win.SchmoopieIOS?.openPrivateSnap === 'function') {
+    return 'ios';
+  }
+  if (typeof win.SchmoopieAndroid?.setSecureScreen === 'function') {
+    return 'android';
+  }
+  return null;
+}
+
+/**
+ * Toggles Android WindowManager.LayoutParams.FLAG_SECURE (hardware screenshot & screen-recording block).
+ */
+export function setAndroidSecureScreen(enabled: boolean): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+  if (typeof win.SchmoopieAndroid?.setSecureScreen === 'function') {
+    try {
+      win.SchmoopieAndroid.setSecureScreen(Boolean(enabled));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Opens the native iOS full-screen secure Private Snap viewer (UITextField secure canvas +
+ * UIScreen.isCaptured guard + press-and-hold timer + screenshot alert).
+ */
+export function openNativeIosPrivateSnap(payload: {
+  messageId: string;
+  dataUrl: string;
+  durationSeconds: number;
+  senderName?: string;
+  caption?: string;
+}): boolean {
+  if (typeof window === 'undefined') return false;
+  const win = window as NativeMobileWindow;
+  try {
+    if (typeof win.SchmoopieIOS?.openPrivateSnap === 'function') {
+      win.SchmoopieIOS.openPrivateSnap(JSON.stringify(payload));
+      return true;
+    }
+    if (typeof win.webkit?.messageHandlers?.SchmoopieIOS?.postMessage === 'function') {
+      win.webkit.messageHandlers.SchmoopieIOS.postMessage({
+        action: 'openPrivateSnap',
+        ...payload,
+      });
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
