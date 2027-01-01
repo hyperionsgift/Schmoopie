@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useUser, type User } from '@/context/user-context';
@@ -58,7 +58,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
+import { format, isSameDay, isThisYear, isToday, isYesterday } from 'date-fns';
 import { useToast } from '@/hooks/use-toast';
 import { useErrorLogger } from '@/hooks/use-error-logger';
 import { detectPlanInMessage, type EventDraft } from '@/lib/calendar-sync';
@@ -123,6 +123,19 @@ interface ChatMessage {
 }
 
 const QUICK_REACTIONS = ['❤️', '🍷', '🔥', '😂'];
+
+function formatMessageDateDivider(date: Date): string {
+  if (isToday(date)) return 'Today';
+  if (isYesterday(date)) return 'Yesterday';
+  return isThisYear(date) ? format(date, 'EEE, MMM d') : format(date, 'EEE, MMM d, yyyy');
+}
+
+function formatMessageTimestamp(date: Date): string {
+  if (isToday(date)) return format(date, 'p');
+  return isThisYear(date)
+    ? format(date, "MMM d · p")
+    : format(date, "MMM d, yyyy · p");
+}
 
 export default function MessagesPage() {
   const { user } = useUser();
@@ -689,15 +702,27 @@ export default function MessagesPage() {
             </div>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, idx) => {
             const isMine = msg.senderUid === user?.uid;
             const seenByPartner =
               isMine && user?.partnerUid && (msg.readBy || []).includes(user.partnerUid);
             const reactionList = Object.values(msg.reactions || {});
+            const msgDate = msg.createdAt?.toDate?.() || null;
+            const prevMsgDate = idx > 0 ? messages[idx - 1]?.createdAt?.toDate?.() || null : null;
+            const showDateDivider = Boolean(
+              msgDate && (!prevMsgDate || !isSameDay(msgDate, prevMsgDate))
+            );
 
             return (
+              <Fragment key={msg.id}>
+                {showDateDivider && msgDate && (
+                  <div className="flex items-center justify-center py-2">
+                    <span className="rounded-full border border-border/70 bg-background/75 px-3 py-0.5 text-[11px] font-semibold tracking-wide text-muted-foreground shadow-sm backdrop-blur-sm">
+                      {formatMessageDateDivider(msgDate)}
+                    </span>
+                  </div>
+                )}
               <div
-                key={msg.id}
                 className={cn('group flex flex-col gap-1', isMine ? 'items-end' : 'items-start')}
               >
                 <div
@@ -918,7 +943,7 @@ export default function MessagesPage() {
                     </span>
                   )}
                   <span className="text-[11px] text-muted-foreground">
-                    {msg.createdAt ? format(msg.createdAt.toDate(), 'p') : 'Sending...'}
+                    {msgDate ? formatMessageTimestamp(msgDate) : 'Sending...'}
                   </span>
                   {seenByPartner && (
                     <span className="inline-flex items-center gap-0.5 text-[11px] text-primary">
@@ -964,6 +989,7 @@ export default function MessagesPage() {
                   </div>
                 </div>
               </div>
+              </Fragment>
             );
           })
         )}

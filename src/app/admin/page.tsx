@@ -14,7 +14,6 @@ import { auth } from '@/lib/firebase';
 import { formatPhoneNumber } from '@/lib/phone';
 import { startNativeGoogleSignIn } from '@/lib/mobile-app';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
-import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { useToast } from '@/hooks/use-toast';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -795,7 +794,6 @@ function AdminPanelContent() {
               />
               <span className="hidden sm:inline">Refresh</span>
             </Button>
-            <ThemeSwitcher />
             <Button asChild variant="ghost" size="sm" className="rounded-full hidden sm:inline-flex">
               <Link href="/dashboard">
                 <ArrowLeft className="h-3.5 w-3.5 mr-1" />

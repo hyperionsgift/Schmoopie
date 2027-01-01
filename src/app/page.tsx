@@ -2,7 +2,6 @@ import { Button } from '@/components/ui/button';
 import Link from 'next/link';
 import { Sparkles } from 'lucide-react';
 import { BrandHero } from '@/components/shared/brand-hero';
-import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { MobileReturningUserRedirect } from '@/components/shared/mobile-returning-user-redirect';
 import { CookiePreferencesButton } from '@/components/shared/cookie-preferences-button';
@@ -21,7 +20,6 @@ export default function Home() {
             <SchmoopieLogo className="h-8 w-8 sm:h-9 sm:w-9" />
             <span className="font-headline">Schmoopie</span>
           </Link>
-          <ThemeSwitcher />
         </div>
       </header>
       <main className="flex-grow flex items-center py-8 sm:py-12">

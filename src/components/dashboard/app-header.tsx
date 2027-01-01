@@ -45,7 +45,6 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useUser } from '@/context/user-context';
 import { db } from '@/lib/firebase';
 import { NotificationBell } from './notification-bell';
-import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { collection, query, limit, onSnapshot } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useUnreadMessagesCount } from '@/hooks/use-unread-messages';
@@ -259,8 +258,6 @@ export function AppHeader({ onQuickLog }: AppHeaderProps) {
             Quick Log
           </Button>
         )}
-
-        <ThemeSwitcher />
 
         <NotificationBell />
 
