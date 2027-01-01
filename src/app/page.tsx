@@ -6,6 +6,7 @@ import { ThemeSwitcher } from '@/components/shared/theme-switcher';
 import { SchmoopieLogo } from '@/components/shared/schmoopie-logo';
 import { MobileReturningUserRedirect } from '@/components/shared/mobile-returning-user-redirect';
 import { CookiePreferencesButton } from '@/components/shared/cookie-preferences-button';
+import { StoreDownloadBadges } from '@/components/shared/store-download-badges';
 
 export default function Home() {
   return (
@@ -49,6 +50,7 @@ export default function Home() {
                   <Link href="/login">Log In</Link>
                 </Button>
               </div>
+              <StoreDownloadBadges />
               <div className="mt-7 max-w-xl mx-auto md:mx-0 rounded-2xl border border-border/70 bg-muted/30 px-4 py-3 text-left text-xs sm:text-sm text-muted-foreground leading-relaxed">
                 <span className="font-semibold text-foreground">Flying solo?</span>{' '}
                 Log the places, flavors, and movies you love, then opt into{' '}

@@ -69,6 +69,9 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: 'Schmoopie',
   },
+  itunes: {
+    appId: '6853399677',
+  },
   alternates: {
     canonical: 'https://schmoopie.app',
   },
